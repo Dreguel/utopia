@@ -354,36 +354,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  /// Filet de sécurité : si le serveur a ignoré le départ demandé, on saute nous-mêmes
-  /// (plusieurs essais, certains serveurs refusent le premier saut juste après l'ouverture).
+  /// Filet de sécurité : si la vidéo a quand même démarré au début, on saute à la bonne
+  /// position — une fois la lecture vraiment lancée (jamais pendant le chargement,
+  /// sinon chaque saut relance le téléchargement et rien ne démarre sur une connexion lente).
   Future<void> _ensureResumed(Duration target, int gen) async {
-    _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 8));
-    for (var i = 0; i < 4; i++) {
-      await Future.delayed(Duration(milliseconds: i == 0 ? 400 : 1200));
+    _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 30));
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    var tries = 0;
+    while (DateTime.now().isBefore(deadline)) {
+      await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted || gen != _gen || casting) return;
-      final pos = player.state.position;
-      if ((pos - target).abs() < const Duration(seconds: 15)) return;
-      if (pos > target + const Duration(seconds: 15)) return; // l'utilisateur a avancé lui-même
-      _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 6));
+      final st = player.state;
+      if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
+      final pos = st.position;
+      if (pos >= target - const Duration(seconds: 15)) return; // c'est bon (ou l'utilisateur a avancé)
+      if (tries >= 2) return;
+      tries++;
+      _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 10));
       await player.seek(target);
+      await Future.delayed(const Duration(seconds: 3));
     }
   }
 
-  /// Ouvre le flux. La reprise passe par l'option « start » de mpv : la lecture
-  /// démarre directement au bon endroit (plus fiable et plus rapide qu'un saut après coup).
+  /// Ouvre le flux, en démarrant directement à la position de reprise si besoin.
   Future<void> _openMedia() async {
-    final at = _pendingSeek;
-    final start = !isLive && at != null && at > const Duration(seconds: 5) ? (at.inMilliseconds / 1000).toStringAsFixed(1) : 'none';
-    try {
-      await (player.platform as dynamic).setProperty('start', start);
-    } catch (_) {}
     await player.open(_media(), play: true);
   }
 
-  Media _media() => Media(
-        item.urls[urlIndex % item.urls.length],
-        httpHeaders: {'User-Agent': AppState.I.userAgent},
-      );
+  Media _media() {
+    final at = _pendingSeek;
+    final resume = !isLive && at != null && at > const Duration(seconds: 5);
+    return Media(
+      item.urls[urlIndex % item.urls.length],
+      httpHeaders: {'User-Agent': AppState.I.userAgent},
+      start: resume ? at : null,
+    );
+  }
 
   Future<void> _openCurrent() async {
     await _configured;
