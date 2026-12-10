@@ -68,7 +68,7 @@ String audioLabel(AudioTrack t, int i, {String? variant}) {
   // Le titre n'apporte rien s'il redit la langue ou la variante (VFQ, VFF, French…)
   final redundant = title.isEmpty ||
       title.toLowerCase() == lang.toLowerCase() ||
-      (v != null && RegExp(r'^(vf[qfi]?|vq|truefrench|fran[cç]ais|french|qu[eé]b[eé]cois|fr(-ca|-fr)?)\$', caseSensitive: false)
+      (v != null && RegExp(r'^(vf[qfi]?|vq|truefrench|fran[cç]ais|french|qu[eé]b[eé]cois|fr(-ca|-fr)?)$', caseSensitive: false)
           .hasMatch(title));
   if (lang.isNotEmpty && !redundant) return '$lang · $title';
   if (lang.isNotEmpty) return lang;
