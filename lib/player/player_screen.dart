@@ -118,6 +118,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final rootFocus = FocusNode(debugLabel: 'player-root');
   final playFocus = FocusNode(debugLabel: 'player-play');
   final seekFocus = FocusNode(debugLabel: 'player-seek');
+  final actionFocus = FocusNode(debugLabel: 'player-action');
+
+  /// Action du moment (Passer l'intro / Épisode suivant), mise en avant partout.
+  bool get _nextOffered => (_nearEnd || _countdown != null || _creditsShown) && !_nextDismissed && hasNext;
+  bool get _hasAction => !isLive && !casting && (_activeSeg != null || _nextOffered);
+  String get _actionLabel => _activeSeg != null ? _activeSeg!.label : 'Épisode suivant';
+  void _doAction() {
+    if (_activeSeg != null) {
+      _skip(_activeSeg!);
+    } else if (_nextOffered) {
+      _playNext();
+    }
+  }
   // Télécommande : les contrôles sont rangés en lignes (haut, centre, barre, options).
   // ↑/↓ passe d'une ligne à l'autre (en revenant sur le dernier bouton utilisé), ←/→ reste dans la ligne.
   final _rowTop = FocusNode(debugLabel: 'ligne-haut', canRequestFocus: false, skipTraversal: true);
@@ -138,6 +151,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (row == _rowCenter) {
       playFocus.requestFocus();
+      return;
+    }
+    if (row == _rowChips && _hasAction && actionFocus.context != null) {
+      actionFocus.requestFocus();
       return;
     }
     final first = row.traversalDescendants.where((n) => n.canRequestFocus && n.context != null).firstOrNull;
@@ -186,10 +203,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       if (_pendingSeek != null && d > Duration.zero) {
         final target = _pendingSeek!;
         _pendingSeek = null;
-        if (target < d - const Duration(seconds: 10)) {
-          _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 4));
-          player.seek(target);
-        }
+        if (target < d - const Duration(seconds: 10)) _ensureResumed(target, _gen);
       }
       if (d > Duration.zero && !_segsLoading && _segs.isEmpty) _loadSegments(d);
     }));
@@ -270,6 +284,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// Filet de sécurité : si le serveur a ignoré le départ demandé, on saute nous-mêmes
+  /// (plusieurs essais, certains serveurs refusent le premier saut juste après l'ouverture).
+  Future<void> _ensureResumed(Duration target, int gen) async {
+    _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 8));
+    for (var i = 0; i < 4; i++) {
+      await Future.delayed(Duration(milliseconds: i == 0 ? 400 : 1200));
+      if (!mounted || gen != _gen || casting) return;
+      final pos = player.state.position;
+      if ((pos - target).abs() < const Duration(seconds: 15)) return;
+      if (pos > target + const Duration(seconds: 15)) return; // l'utilisateur a avancé lui-même
+      _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 6));
+      await player.seek(target);
+    }
+  }
+
+  /// Ouvre le flux. La reprise passe par l'option « start » de mpv : la lecture
+  /// démarre directement au bon endroit (plus fiable et plus rapide qu'un saut après coup).
+  Future<void> _openMedia() async {
+    final at = _pendingSeek;
+    final start = !isLive && at != null && at > const Duration(seconds: 5) ? (at.inMilliseconds / 1000).toStringAsFixed(1) : 'none';
+    try {
+      await (player.platform as dynamic).setProperty('start', start);
+    } catch (_) {}
+    await player.open(_media(), play: true);
+  }
+
   Media _media() => Media(
         item.urls[urlIndex % item.urls.length],
         httpHeaders: {'User-Agent': AppState.I.userAgent},
@@ -307,7 +347,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
     setState(() {});
-    await player.open(_media(), play: true);
+    await _openMedia();
     if (isLive && item.streamId != null) {
       AppState.I.pushRecentChannel(item.streamId!);
       _loadEpg();
@@ -493,7 +533,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
     try {
-      await player.open(_media(), play: true);
+      await _openMedia();
     } catch (_) {}
     if (gen == _gen) _retrying = false;
   }
@@ -631,7 +671,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _scheduleHide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final target = focus ?? playFocus;
+      final target = focus ?? (_hasAction ? actionFocus : playFocus);
       if (!(FocusManager.instance.primaryFocus?.ancestors.contains(rootFocus) ?? false) ||
           FocusManager.instance.primaryFocus == rootFocus ||
           focus != null) {
@@ -976,6 +1016,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _rowCenter.dispose();
     _rowSeek.dispose();
     _rowChips.dispose();
+    actionFocus.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
@@ -1054,8 +1095,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   ),
                 ),
               ),
-              if ((_nearEnd || _creditsShown) && !_nextDismissed && hasNext && !showChannels) _buildNextCard(),
-              if (_activeSeg != null && !showChannels && !casting) _buildSkipButton(_activeSeg!),
+              if ((_nearEnd || _creditsShown) && !_nextDismissed && hasNext && !showChannels && _activeSeg == null &&
+                  !(Native.isTv && controlsVisible))
+                _buildNextCard(),
+              if (_activeSeg != null && !showChannels && !casting && !(Native.isTv && controlsVisible))
+                _buildSkipButton(_activeSeg!),
               if (_zapIndex != null && !showChannels) _buildZapBanner(widget.playlist[_zapIndex!]),
               if (showChannels) _buildChannelPanel(),
               if (_toast != null)
@@ -1147,7 +1191,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
-    await player.open(_media(), play: true);
+    await _openMedia();
     _showControls();
   }
 
@@ -1468,6 +1512,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
+                      if (_hasAction)
+                        _CtrlChip(
+                          focusNode: actionFocus,
+                          highlight: true,
+                          icon: _activeSeg != null ? Icons.fast_forward_rounded : Icons.skip_next_rounded,
+                          label: _actionLabel,
+                          onTap: _doAction,
+                        ),
                       if (isLive && widget.playlist.length > 1)
                         _CtrlChip(
                           icon: Icons.list_rounded,
@@ -1490,7 +1542,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (Native.airPlaySupported)
                         _CtrlChip(icon: Icons.airplay_rounded, label: 'AirPlay', onTap: _airPlay),
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
-                      if (hasNext) _CtrlChip(icon: Icons.skip_next_rounded, label: 'Épisode suivant', onTap: _playNext),
+                      if (hasNext && !(_hasAction && _activeSeg == null))
+                        _CtrlChip(icon: Icons.skip_next_rounded, label: 'Épisode suivant', onTap: _playNext),
                     ],
                   ),
                   ),
@@ -1564,6 +1617,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               Row(
                 children: [
                   PillButton(label: 'Lire', icon: Icons.play_arrow_rounded, primary: true, onTap: _playNext),
+                  if (Native.isTv) ...[const SizedBox(width: 8), const _OkHint()],
                   const SizedBox(width: 8),
                   PillButton(
                       label: 'Masquer',
@@ -1585,22 +1639,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Bouton « Passer l'intro » (OK à la télécommande quand les commandes sont cachées).
   Widget _buildSkipButton(Segment g) {
+    // Toujours affiché « sélectionné » : OK à la télécommande le déclenche directement.
     return Positioned(
       right: 32,
       bottom: controlsVisible ? 150 : 48,
       child: Focusable(
         onTap: () => _skip(g),
-        radius: 10,
+        radius: 12,
         focusScale: 1.05,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-          decoration: const BoxDecoration(color: Colors.white),
+          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 18)],
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.fast_forward_rounded, color: Colors.black, size: 22),
-              const SizedBox(width: 8),
-              Text(g.label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 15)),
+              const Icon(Icons.fast_forward_rounded, color: Colors.black, size: 26),
+              const SizedBox(width: 10),
+              Text(g.label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 18)),
+              if (Native.isTv) ...[const SizedBox(width: 12), const _OkHint(dark: true)],
             ],
           ),
         ),
@@ -1864,7 +1924,9 @@ class _CtrlChip extends StatefulWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _CtrlChip({required this.icon, required this.label, required this.onTap});
+  final FocusNode? focusNode;
+  final bool highlight;
+  const _CtrlChip({required this.icon, required this.label, required this.onTap, this.focusNode, this.highlight = false});
 
   @override
   State<_CtrlChip> createState() => _CtrlChipState();
@@ -1876,6 +1938,7 @@ class _CtrlChipState extends State<_CtrlChip> {
   @override
   Widget build(BuildContext context) {
     return FocusableActionDetector(
+      focusNode: widget.focusNode,
       onFocusChange: (f) => setState(() => focused = f),
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
@@ -1889,8 +1952,9 @@ class _CtrlChipState extends State<_CtrlChip> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: focused ? Colors.white : Colors.white.withValues(alpha: 0.08),
+            color: focused ? Colors.white : (widget.highlight ? C.accent.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.08)),
             borderRadius: BorderRadius.circular(20),
+            border: widget.highlight && !focused ? Border.all(color: C.accent, width: 1.5) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1909,6 +1973,22 @@ class _CtrlChipState extends State<_CtrlChip> {
       ),
     );
   }
+}
+
+/// Petite pastille « OK » : indique que la touche OK de la télécommande déclenche le bouton.
+class _OkHint extends StatelessWidget {
+  final bool dark;
+  const _OkHint({this.dark = false});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          border: Border.all(color: dark ? Colors.black45 : Colors.white38),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text('OK', style: TextStyle(color: dark ? Colors.black54 : Colors.white60, fontSize: 12, fontWeight: FontWeight.w800)),
+      );
 }
 
 class _DoubleTapRipple extends StatelessWidget {
