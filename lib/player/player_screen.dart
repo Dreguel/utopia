@@ -371,19 +371,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 30));
     final deadline = DateTime.now().add(const Duration(seconds: 25));
     var tries = 0;
+    void log(String m) => ErrorLog.add('ℹ︎ Reprise « ${item.title} » : $m', null, where: 'lecteur');
     while (DateTime.now().isBefore(deadline)) {
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted || gen != _gen || casting) return;
       final st = player.state;
       if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
       final pos = st.position;
-      if (pos >= target - const Duration(seconds: 15)) return; // c'est bon (ou l'utilisateur a avancé)
-      if (tries >= 2) return;
+      if (pos >= target - const Duration(seconds: 15)) {
+        log('OK, demandé ${fmtDuration(target)}, lecture à ${fmtDuration(pos)}${tries > 0 ? ' (après $tries saut(s))' : ''}');
+        return;
+      }
+      if (tries >= 3) {
+        log('ÉCHEC, demandé ${fmtDuration(target)}, le serveur reste à ${fmtDuration(pos)}');
+        if (mounted) _flash('Impossible de reprendre : le serveur refuse le saut');
+        return;
+      }
       tries++;
       _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 10));
-      await player.seek(target);
+      try {
+        await player.seek(target);
+      } catch (e) {
+        log('saut refusé ($e)');
+      }
       await Future.delayed(const Duration(seconds: 3));
     }
+    log('pas de démarrage en 25 s (demandé ${fmtDuration(target)})');
   }
 
   /// Ouvre le flux, en démarrant directement à la position de reprise si besoin.
@@ -427,6 +440,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final p = AppState.I.progressFor(item.key);
       if (p != null && p['done'] != true && asInt(p['pos']) > 20) {
         _pendingSeek = Duration(seconds: asInt(p['pos']));
+        _flash('Reprise à ${fmtDuration(_pendingSeek!)}');
       }
     }
     _lastPos = Duration.zero;
