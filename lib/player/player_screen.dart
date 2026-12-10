@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../core/app_state.dart';
 import '../core/epg_cache.dart';
+import '../core/errors.dart';
 import '../core/launcher.dart';
 import '../core/segments.dart';
 import '../core/cast.dart';
@@ -71,6 +72,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool reconnecting = false;
   String? fatalError;
   DateTime _lastProgressAt = DateTime.now();
+  Duration _lastBuffer = Duration.zero;
   DateTime _openedAt = DateTime.now();
   Duration _lastPos = Duration.zero;
   Duration? _pendingSeek;
@@ -218,11 +220,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
       setState(() {});
     }));
     _subs.add(player.stream.tracks.listen(_applyPreferredTracks));
+    // Le cache qui se remplit = la connexion vit : pas de reconnexion pendant un chargement
+    // lent (partage de connexion, 4G), sinon chaque relance repart de zéro et rien ne démarre.
+    _subs.add(player.stream.buffer.listen((b) {
+      if (b > _lastBuffer) _lastProgressAt = DateTime.now();
+      _lastBuffer = b;
+    }));
     _subs.add(player.stream.error.listen((e) {
       debugPrint('[UTOPIA] erreur lecteur: $e');
       // Échec d'ouverture = on relance tout de suite ; sinon seulement si rien n'avance
       final openFailed = e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error');
-      if (openFailed || DateTime.now().difference(_lastProgressAt) > const Duration(seconds: 3)) {
+      // Films / séries : un message d'erreur pendant le chargement n'est pas une panne
+      final quiet = isLive ? const Duration(seconds: 3) : const Duration(seconds: 12);
+      if (openFailed || DateTime.now().difference(_lastProgressAt) > quiet) {
         _recover(e);
       }
     }));
@@ -420,6 +430,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
     }
     _lastPos = Duration.zero;
+    _lastBuffer = Duration.zero;
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
     setState(() {});
@@ -574,7 +585,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _checkStall() {
     if (!mounted || fatalError != null || _retrying || casting) return;
     if (!player.state.playing) return;
-    final limit = isLive ? const Duration(seconds: 12) : const Duration(seconds: 25);
+    // Premier chargement d'un film plus long sur une connexion lente
+    final starting = player.state.position <= const Duration(seconds: 1);
+    final limit = isLive ? const Duration(seconds: 12) : Duration(seconds: starting ? 45 : 30);
     if (DateTime.now().difference(_lastProgressAt) > limit) {
       _recover('Le flux ne répond plus');
     }
@@ -587,6 +600,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _retrying = true;
     retries++;
     debugPrint('[UTOPIA] reconnexion #$retries : $reason');
+    if (!isLive) ErrorLog.add('Lecture « ${item.title} » : reconnexion n°$retries ($reason)', null, where: 'lecteur');
     if (retries > 6) {
       setState(() {
         fatalError = reason;
@@ -606,6 +620,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (gen != _gen) return; // l'utilisateur a changé de chaîne entre-temps
     _tracksApplied = false;
     if (resumeAt != null && resumeAt > Duration.zero) _pendingSeek = resumeAt;
+    _lastBuffer = Duration.zero;
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
     try {
