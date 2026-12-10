@@ -324,6 +324,10 @@ class AppState extends ChangeNotifier {
   int get channelSort => optInt('channelSort', 0);
   int get subSize => optInt('subSize', 100);
   bool get subBackground => opt('subBackground', false);
+  /// 0 = blanc, 1 = jaune
+  int get subColor => optInt('subColor', 0);
+  /// Position verticale mpv (100 = tout en bas)
+  int get subPos => optInt('subPos', 100);
   /// Heure de la recharge automatique du catalogue (-1 = jamais)
   int get refreshHour => optInt('refreshHour', 1);
   bool get autoUpdate => opt('autoUpdate', true);

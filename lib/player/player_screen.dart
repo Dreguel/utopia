@@ -258,6 +258,78 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  /// Style des sous-titres (réglable depuis le lecteur, appliqué tout de suite).
+  double _subDelay = 0;
+  Map<String, String> _subProps() {
+    final s = AppState.I;
+    return {
+      'sub-scale': (s.subSize / 100).toStringAsFixed(2),
+      'sub-border-style': s.subBackground ? 'opaque-box' : 'outline-and-shadow',
+      'sub-back-color': s.subBackground ? '#B3000000' : '#00000000',
+      'sub-color': s.subColor == 1 ? '#FFE14D' : '#FFFFFF',
+      'sub-pos': '${s.subPos}',
+      'sub-delay': _subDelay.toStringAsFixed(2),
+      // Sous-titres stylés (ASS) : la taille suit toujours, la couleur / le fond seulement si on les a changés
+      'sub-ass-override': s.subColor == 1 || s.subBackground ? 'force' : 'scale',
+    };
+  }
+
+  Future<void> _applySubStyle() async {
+    for (final e in _subProps().entries) {
+      try {
+        await (player.platform as dynamic).setProperty(e.key, e.value);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _openSubStyle() async {
+    _hideTimer?.cancel();
+    final s = AppState.I;
+    var again = true;
+    while (again && mounted) {
+      again = false;
+      void set(Future<void> Function() f) {
+        again = true;
+        f().then((_) => _applySubStyle());
+      }
+
+      String delay(double d) => d == 0 ? 'Aucun' : '${d > 0 ? '+' : ''}${d.toStringAsFixed(1).replaceAll('.', ',')} s';
+      await showPanel(
+        context,
+        title: 'Style des sous-titres',
+        subtitle: 'Appliqué tout de suite, gardé pour les prochaines vidéos',
+        columns: true,
+        sections: [
+          PanelSection('Taille', [
+            for (final e in const [MapEntry(75, 'Petite'), MapEntry(100, 'Normale'), MapEntry(130, 'Grande'), MapEntry(165, 'Très grande')])
+              PanelOption(label: e.value, selected: s.subSize == e.key, onTap: () => set(() => s.setOpt('subSize', e.key))),
+          ]),
+          PanelSection('Couleur et fond', [
+            PanelOption(label: 'Blanc', selected: s.subColor == 0, onTap: () => set(() => s.setOpt('subColor', 0))),
+            PanelOption(label: 'Jaune', selected: s.subColor == 1, onTap: () => set(() => s.setOpt('subColor', 1))),
+            PanelOption(
+                label: 'Fond noir',
+                sublabel: s.subBackground ? 'Activé' : 'Désactivé',
+                selected: s.subBackground,
+                onTap: () => set(() => s.setOpt('subBackground', !s.subBackground))),
+          ]),
+          PanelSection('Position', [
+            for (final e in const [MapEntry(100, 'Tout en bas'), MapEntry(92, 'Un peu plus haut'), MapEntry(82, 'Plus haut')])
+              PanelOption(label: e.value, selected: s.subPos == e.key, onTap: () => set(() => s.setOpt('subPos', e.key))),
+          ]),
+          PanelSection('Décalage (${delay(_subDelay)})', [
+            PanelOption(label: 'En avance de 0,5 s', sublabel: 'Les sous-titres arrivent trop tard', selected: false,
+                onTap: () => set(() async => _subDelay -= 0.5)),
+            PanelOption(label: 'En retard de 0,5 s', sublabel: 'Les sous-titres arrivent trop tôt', selected: false,
+                onTap: () => set(() async => _subDelay += 0.5)),
+            PanelOption(label: 'Remettre à zéro', selected: _subDelay == 0, onTap: () => set(() async => _subDelay = 0)),
+          ]),
+        ],
+      );
+    }
+    if (mounted) _showControls();
+  }
+
   Future<void> _configureNative() async {
     final props = <String, String>{
       'user-agent': AppState.I.userAgent,
@@ -271,9 +343,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-initial': 'no',
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
-      'sub-scale': (AppState.I.subSize / 100).toStringAsFixed(2),
-      if (AppState.I.subBackground) 'sub-border-style': 'opaque-box',
-      if (AppState.I.subBackground) 'sub-back-color': '#B3000000',
+      ..._subProps(),
     };
     for (final e in props.entries) {
       try {
@@ -569,7 +639,26 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (pick == null && s.audioLang.isNotEmpty) {
       pick = audios.where((a) => sameLang(a.language, s.audioLang)).firstOrNull;
     }
+    if (pick == null && s.audioLang.toLowerCase().startsWith('fr')) {
+      pick = audios.where((a) => (a.language ?? '').toLowerCase().startsWith('fr')).firstOrNull;
+    }
+    // Même variante du français que la dernière fois (québécois / France), même si les titres diffèrent
+    final variants = frenchVariants(audios);
+    final want = frenchVariant(s.audioLang, s.audioTitle);
+    if (want != null) {
+      final i = variants.indexOf(want);
+      if (i >= 0 && (pick == null || variants[audios.indexOf(pick)] != want)) pick = audios[i];
+    }
     if (pick != null && pick.id != player.state.track.audio.id) player.setAudioTrack(pick);
+    // Deux versions françaises (ou piste québécoise) : on dit laquelle est jouée
+    final shown = pick ?? audios.where((a) => a.id == player.state.track.audio.id).firstOrNull ?? audios.first;
+    final sv = variants[audios.indexOf(shown)];
+    final frenchCount = audios.where((a) => frenchVariant(a.language, a.title) != null || (a.language ?? '').toLowerCase().startsWith('fr')).length;
+    if (sv == 'qc' || (sv != null && frenchCount > 1)) {
+      Future.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted) _flash('Audio : ${sv == 'qc' ? 'Français (Québec)' : 'Français (France)'}');
+      });
+    }
     if (s.subtitleLang.isNotEmpty) {
       final sub = realSubs(t).where((x) => sameLang(x.language, s.subtitleLang)).firstOrNull;
       if (sub != null) player.setSubtitleTrack(sub);
@@ -886,7 +975,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final t = player.state.tracks;
     final cur = player.state.track;
     final audios = realAudio(t);
+    final variants = frenchVariants(audios);
     final subs = realSubs(t);
+    var openStyle = false;
     await showPanel(
       context,
       title: 'Audio et sous-titres',
@@ -897,12 +988,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
           if (audios.isEmpty) PanelOption(label: 'Piste unique', selected: true, onTap: () {}),
           for (var i = 0; i < audios.length; i++)
             PanelOption(
-              label: audioLabel(audios[i], i),
+              label: audioLabel(audios[i], i, variant: variants[i]),
               sublabel: _trackDetailsOf(audios[i]),
               selected: audios[i].id == cur.audio.id,
               onTap: () {
                 player.setAudioTrack(audios[i]);
-                AppState.I.setAudioPref(audios[i].language ?? '', audios[i].title ?? '');
+                final v = variants[i];
+                AppState.I.setAudioPref(v == 'qc' ? 'fr-CA' : (v == 'fr' ? 'fr-FR' : audios[i].language ?? ''), audios[i].title ?? '');
               },
             ),
         ]),
@@ -924,9 +1016,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 AppState.I.setSubtitlePref(subs[i].language ?? '');
               },
             ),
+          PanelOption(
+            label: 'Style des sous-titres…',
+            sublabel: 'Taille, couleur, fond, position, décalage',
+            icon: Icons.tune_rounded,
+            selected: false,
+            onTap: () => openStyle = true,
+          ),
         ]),
       ],
     );
+    if (openStyle && mounted) return _openSubStyle();
     if (mounted) _showControls();
   }
 

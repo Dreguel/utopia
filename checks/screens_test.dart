@@ -13,6 +13,8 @@ import 'package:onde/core/models.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
+import 'package:onde/player/tracks.dart';
+import 'package:media_kit/media_kit.dart' show AudioTrack;
 import 'package:onde/main.dart';
 import 'package:onde/screens/catalog_screen.dart';
 import 'package:onde/screens/details_screens.dart';
@@ -153,6 +155,22 @@ void main() {
     await s.applyLook(const Look(), 'UTOPIA ORIGINAL');
     await s.deleteProfile(p2);
     expect(C.accent, const Color(0xFF8B5CF6));
+  });
+
+  test('audio : version québécoise / France reconnue', () {
+    expect(frenchVariant('fre', 'VFQ'), 'qc');
+    expect(frenchVariant('fra', 'Français (Québec)'), 'qc');
+    expect(frenchVariant('fr-CA', ''), 'qc');
+    expect(frenchVariant('fre', 'VFF'), 'fr');
+    expect(frenchVariant('fre', 'TrueFrench'), 'fr');
+    expect(frenchVariant('fre', ''), null);
+    expect(frenchVariant('eng', 'English'), null);
+    final pair = [AudioTrack('1', 'VFQ', 'fre'), AudioTrack('2', '', 'fre'), AudioTrack('3', '', 'eng')];
+    final v = frenchVariants(pair);
+    expect(v, ['qc', 'fr', null]);
+    expect(audioLabel(pair[0], 0, variant: v[0]), 'Français (Québec)');
+    expect(audioLabel(pair[1], 1, variant: v[1]), 'Français (France)');
+    expect(audioLabel(AudioTrack('4', 'VFQ AC3 5.1', 'fre'), 3), 'Français (Québec) · VFQ AC3 5.1');
   });
 
   test('le filtre adulte masque la catégorie XXX', () {
