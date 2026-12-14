@@ -656,6 +656,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final audios = realAudio(t);
     if (audios.isEmpty) return;
     _tracksApplied = true;
+    _addExternalSubs();
     final s = AppState.I;
     AudioTrack? pick;
     bool sameLang(String? a, String b) {
@@ -697,6 +698,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (s.subtitleLang.isNotEmpty) {
       final sub = realSubs(t).where((x) => sameLang(x.language, s.subtitleLang)).firstOrNull;
       if (sub != null) player.setSubtitleTrack(sub);
+    }
+  }
+
+  /// Fichiers de sous-titres à part (Mes vidéos : .srt à côté du film dans Drive).
+  /// Ajoutés à la liste « Audio & sous-titres » ; celui de ta langue préférée est activé.
+  Future<void> _addExternalSubs() async {
+    final raw = item.meta['subs'];
+    if (raw is! List || raw.isEmpty) return;
+    final pref = AppState.I.subtitleLang.toLowerCase();
+    final gen = _gen;
+    var selected = false;
+    for (final e in raw) {
+      if (e is! Map || !mounted || gen != _gen) return;
+      final url = '${e['url']}', lang = '${e['lang'] ?? ''}';
+      final title = '${e['title'] ?? 'Sous-titres'}';
+      final want = !selected && lang.isNotEmpty && pref.isNotEmpty && pref.startsWith(lang);
+      try {
+        await (player.platform as dynamic).command(['sub-add', url, want ? 'select' : 'auto', title, lang]);
+        if (want) selected = true;
+      } catch (_) {
+        // Ancienne version du lecteur : on ne peut en charger qu'un, on prend le premier
+        try {
+          await player.setSubtitleTrack(SubtitleTrack.uri(url, title: title, language: lang));
+        } catch (_) {}
+        return;
+      }
     }
   }
 

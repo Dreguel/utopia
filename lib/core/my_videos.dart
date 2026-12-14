@@ -12,6 +12,8 @@ import 'tmdb.dart';
 class MyVideo {
   final String id; // identifiant du fichier Drive
   final String fileName;
+  /// Sous-titres trouvés à côté dans le dossier (même nom de fichier) : url, langue, nom.
+  List<Map<String, String>> subs = [];
   String title;
   String year;
   String poster;
@@ -27,7 +29,7 @@ class MyVideo {
 
   /// Lien de lecture direct (gros fichiers : « confirm=t » saute la page d'avertissement de Google).
   List<String> get urls => [
-        'https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t',
+        driveUrl(id),
         'https://drive.google.com/uc?export=download&id=$id&confirm=t',
       ];
 
@@ -47,8 +49,21 @@ class MyVideo {
           'image': poster,
           'poster': poster,
           'backdrop': backdrop,
+          if (subs.isNotEmpty) 'subs': subs,
         },
       );
+
+  static String driveUrl(String id) => 'https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t';
+}
+
+/// Langue d'un fichier de sous-titres d'après son nom (Film.fr.srt, Film.VF.srt, Film.english.srt…).
+String subLangOf(String name) {
+  final n = name.toLowerCase();
+  if (RegExp(r'[._ -](fr|fre|fra|vf|vff|vfq|french|fran[cç]ais)([._ -]|$)').hasMatch(n)) return 'fr';
+  if (RegExp(r'[._ -](en|eng|english|anglais|vo|vost)([._ -]|$)').hasMatch(n)) return 'en';
+  if (RegExp(r'[._ -](pt|por|portuguese|portugu[eê]s)([._ -]|$)').hasMatch(n)) return 'pt';
+  if (RegExp(r'[._ -](es|spa|spanish|espa[nñ]ol)([._ -]|$)').hasMatch(n)) return 'es';
+  return '';
 }
 
 /// « Mes vidéos » : les films de l'utilisateur dans un dossier Google Drive partagé
@@ -57,6 +72,7 @@ class MyVideos extends ChangeNotifier {
   MyVideos._();
   static final I = MyVideos._();
 
+  static const subExts = {'srt', 'ass', 'ssa', 'vtt', 'sub'};
   static const exts = {'mkv', 'mp4', 'm4v', 'mov', 'avi', 'webm', 'ts', 'm2ts', 'wmv', 'mpg', 'mpeg'};
 
   String folderId = '';
@@ -146,10 +162,22 @@ class MyVideos extends ChangeNotifier {
       final entry = RegExp(r'id="entry-([\w-]+)"[\s\S]*?class="flip-entry-title">([^<]*)<');
       final old = {for (final v in list) v.id: v};
       final found = <MyVideo>[];
+      final subFiles = <(String, String)>[];
       for (final m in entry.allMatches(html)) {
         final id = m.group(1)!, name = _unescape(m.group(2)!);
+        final ext = name.contains('.') ? name.substring(name.lastIndexOf('.') + 1).toLowerCase() : '';
+        if (subExts.contains(ext)) subFiles.add((id, name));
         if (!_isVideo(name)) continue;
         found.add(old[id] ?? MyVideo(id, name));
+      }
+      // Sous-titres : un fichier qui commence par le nom de la vidéo (ou le seul film du dossier)
+      for (final v in found) {
+        final base = MyVideo.stripExt(v.fileName).toLowerCase();
+        v.subs = [
+          for (final (id, name) in subFiles)
+            if (name.toLowerCase().startsWith(base) || found.length == 1)
+              {'url': MyVideo.driveUrl(id), 'lang': subLangOf(name), 'title': MyVideo.stripExt(name)},
+        ];
       }
       if (found.isEmpty && !html.contains('flip-entry')) {
         error = html.contains('accounts.google.com')
