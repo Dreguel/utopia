@@ -382,7 +382,7 @@ class _SectionBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppState.I,
+      listenable: Listenable.merge([AppState.I, MyVideos.I]),
       builder: (context, _) {
         final rows = _rows(context, AppState.I);
         return ListView(
@@ -846,10 +846,7 @@ class _SectionBody extends StatelessWidget {
                 ? 'Lien enregistré sur cet appareil'
                 : 'Colle le lien d\'un dossier partagé (« Tous les utilisateurs disposant du lien »)',
             value: mv.configured ? 'Changer' : 'Ajouter',
-            onTap: () async {
-              await askMyVideosFolder(context);
-              if (mounted) setState(() {});
-            },
+            onTap: () => askMyVideosFolder(context),
           ),
         ];
 
