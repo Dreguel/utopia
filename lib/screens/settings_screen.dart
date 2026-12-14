@@ -843,7 +843,7 @@ class _SectionBody extends StatelessWidget {
             icon: Icons.add_to_drive_rounded,
             title: 'Dossier Google Drive',
             subtitle: mv.configured
-                ? 'Lien enregistré sur cet appareil'
+                ? (mv.folderId == MyVideos.defaultFolder ? 'Ton dossier « Films »' : 'Autre dossier choisi sur cet appareil')
                 : 'Colle le lien d\'un dossier partagé (« Tous les utilisateurs disposant du lien »)',
             value: mv.configured ? 'Changer' : 'Ajouter',
             onTap: () => askMyVideosFolder(context),

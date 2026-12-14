@@ -75,6 +75,9 @@ class MyVideos extends ChangeNotifier {
   static const subExts = {'srt', 'ass', 'ssa', 'vtt', 'sub'};
   static const exts = {'mkv', 'mp4', 'm4v', 'mov', 'avi', 'webm', 'ts', 'm2ts', 'wmv', 'mpg', 'mpeg'};
 
+  /// Dossier « Films » d'André dans Google Drive : connu de tous les appareils d'office.
+  static const defaultFolder = '1w25p9QehBEr9gKZL_UhI6aw4xVIpkmyU';
+
   String folderId = '';
   List<MyVideo> list = [];
   bool loading = false;
@@ -96,7 +99,7 @@ class MyVideos extends ChangeNotifier {
     if (_ready) return;
     _ready = true;
     final p = await SharedPreferences.getInstance();
-    folderId = p.getString('myVideos.folder') ?? '';
+    folderId = p.getString('myVideos.folder') ?? defaultFolder;
     final cached = p.getString('myVideos.list');
     if (cached != null) {
       try {
