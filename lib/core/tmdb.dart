@@ -20,6 +20,11 @@ class TmdbItem {
   factory TmdbItem.fromJson(Map<String, dynamic> j) => TmdbItem(asInt(j['id']), asStr(j['t']), asStr(j['o']), asStr(j['y']));
 }
 
+class TmdbMovie {
+  final String title, year, poster, backdrop, plot;
+  const TmdbMovie(this.title, this.year, this.poster, this.backdrop, this.plot);
+}
+
 /// The Movie Database : tendances (Top 10) et bandes-annonces.
 /// La clé vient du secret GitHub TMDB_KEY (compilation) ou des réglages.
 class Tmdb {
@@ -106,6 +111,23 @@ class Tmdb {
     final j = await _get('/search/tv', {'query': q, 'language': 'fr-FR', if (year.length == 4) 'first_air_date_year': year});
     final res = (j?['results'] as List?) ?? const [];
     return res.isEmpty ? null : asInt((res.first as Map)['id']);
+  }
+
+  /// Fiche d'un film d'après un nom de fichier (pour « Mes vidéos »).
+  static Future<TmdbMovie?> searchMovie(String name, String year) async {
+    final q = cleanTitle(name.replaceAll(RegExp(r'[._]+'), ' '));
+    if (q.isEmpty) return null;
+    var j = await _get('/search/movie', {'query': q, 'language': 'fr-FR', if (year.length == 4) 'year': year});
+    var res = (j?['results'] as List?) ?? const [];
+    if (res.isEmpty && year.isNotEmpty) {
+      j = await _get('/search/movie', {'query': q, 'language': 'fr-FR'});
+      res = (j?['results'] as List?) ?? const [];
+    }
+    if (res.isEmpty) return null;
+    final m = Map<String, dynamic>.from(res.first as Map);
+    String img(dynamic p, int w) => asStr(p).isEmpty ? '' : 'https://image.tmdb.org/t/p/w$w${asStr(p)}';
+    return TmdbMovie(asStr(m['title']), _yearOf(m['release_date']), img(m['poster_path'], 500), img(m['backdrop_path'], 1280),
+        asStr(m['overview']));
   }
 
   static Future<int?> findMovie(String name, String year) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../player/player_screen.dart';
 import '../screens/details_screens.dart';
+import '../screens/my_videos_screen.dart';
 import '../widgets/item_menu.dart';
 import 'app_state.dart';
 import 'models.dart';
@@ -91,6 +92,7 @@ class Launcher {
 
   /// Reprend une entrée de "Continuer à regarder".
   static Future<void> resume(BuildContext context, String key, Map<String, dynamic> meta) async {
+    if (meta['type'] == 'drive') return resumeMyVideo(context, meta);
     if (meta['type'] == 'movie') {
       final m = findMovie(asInt(meta['id'])) ??
           Movie(
