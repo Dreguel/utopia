@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
+import '../core/my_videos.dart';
+import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/backup.dart';
 import '../core/errors.dart';
@@ -30,6 +32,7 @@ class _Sec {
 const _sections = [
   _Sec('profil', 'Profil', 'Qui regarde, profils', Icons.person_rounded),
   _Sec('compte', 'Compte et abonnement', 'Expiration, mise à jour du catalogue', Icons.account_circle_rounded),
+  _Sec('mesvideos', 'Mes vidéos', 'Tes films à toi, via Google Drive', Icons.video_library_rounded),
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
@@ -679,6 +682,7 @@ class _SectionBody extends StatelessWidget {
       case 'accueil':
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
+          MapEntry('myvideos', 'Mes vidéos (Google Drive)'),
           MapEntry('top10', 'Top 10 de la semaine'),
           MapEntry('newepisodes', 'Nouveaux épisodes'),
           MapEntry('mychannels', 'Mes chaînes (favoris)'),
@@ -823,6 +827,30 @@ class _SectionBody extends StatelessWidget {
                 if (context.mounted) showToast(context, 'Code PIN supprimé');
               },
             ),
+        ];
+
+      case 'mesvideos':
+        final mv = MyVideos.I;
+        return [
+          _Row(
+            icon: Icons.video_library_rounded,
+            title: 'Ouvrir Mes vidéos',
+            subtitle: mv.configured ? '${mv.list.length} vidéo(s) dans ton dossier' : 'Pas encore de dossier',
+            chevron: true,
+            onTap: () => MyVideosScreen.open(context),
+          ),
+          _Row(
+            icon: Icons.add_to_drive_rounded,
+            title: 'Dossier Google Drive',
+            subtitle: mv.configured
+                ? 'Lien enregistré sur cet appareil'
+                : 'Colle le lien d\'un dossier partagé (« Tous les utilisateurs disposant du lien »)',
+            value: mv.configured ? 'Changer' : 'Ajouter',
+            onTap: () async {
+              await askMyVideosFolder(context);
+              if (mounted) setState(() {});
+            },
+          ),
         ];
 
       case 'sauvegarde':

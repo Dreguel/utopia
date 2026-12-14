@@ -104,6 +104,7 @@ class Look {
 
   static const defaultRailOrder = [
     'continue',
+    'myvideos',
     'top10',
     'newepisodes',
     'mychannels',
@@ -292,7 +293,15 @@ class Look {
       }
     }
     for (final r in defaultRailOrder) {
-      if (!order.contains(r)) order.add(r); // rubrique ajoutée depuis : à la fin
+      if (order.contains(r)) continue;
+      // Rubrique ajoutée depuis : à sa place par défaut (après celle qui la précède)
+      final before = defaultRailOrder.indexOf(r) - 1;
+      final at = before >= 0 ? order.indexOf(defaultRailOrder[before]) : -1;
+      if (at >= 0) {
+        order.insert(at + 1, r);
+      } else {
+        order.add(r);
+      }
     }
     return Look(
       colors: cols,

@@ -12,6 +12,8 @@ import '../core/errors.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/my_videos.dart';
+import 'my_videos_screen.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 
@@ -209,7 +211,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
-      listenable: s,
+      listenable: Listenable.merge([s, MyVideos.I]),
       builder: (context, _) {
         _compute();
         final cont = s.continueWatching;
@@ -264,6 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'mychannels': show('mychannels') ? favChannels.length : 0,
           'recents': show('recents') ? recentCh.length : 0,
           'mylist': show('mylist') ? favMovies.length + favSeries.length : 0,
+          'myvideos': show('myvideos') ? MyVideos.I.list.length : 0,
           'newmovies': show('newmovies') ? recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
@@ -417,6 +420,31 @@ class _HomeScreenState extends State<HomeScreen> {
                     onLongPress: () => Menus.channel(context, row, i),
                   ),
                 ),
+            Rail(
+              title: 'Mes vidéos',
+              group: 'myvideos',
+              actionLabel: 'Tout voir',
+              actionNode: wide ? _actionNode('myvideos') : null,
+              onAction: () => MyVideosScreen.open(context),
+              count: show('myvideos') ? MyVideos.I.list.length : 0,
+              itemWidth: pw,
+              height: posterH,
+              builder: (_, i) {
+                final v = MyVideos.I.list[i];
+                return PosterCard(
+                  width: pw,
+                  scrollAlignment: align,
+                  autofocus: first('myvideos', i),
+                  title: v.shownTitle,
+                  image: v.poster,
+                  progress: myVideoProgress(v),
+                  watched: s.isWatched(v.key),
+                  onTap: () => playMyVideo(context, v),
+                  onLongPress: () => myVideoMenu(context, v),
+                  onFocus: spotOn(() => _Spot(kicker: 'MES VIDÉOS', title: v.shownTitle, image: v.backdrop.isNotEmpty ? v.backdrop : v.poster, landscape: v.backdrop.isNotEmpty, meta: [v.year].where((x) => x.isNotEmpty).join(' · '), plot: v.plot)),
+                );
+              },
+            ),
             Rail(
               title: 'Ma liste',
               group: 'mylist',
@@ -619,6 +647,10 @@ class _Spot {
 /// Image d'un titre en cours : image paysage si on en a une, sinon l'affiche (portrait = vrai).
 (String, bool) continueArt(Map<String, dynamic> m) {
   final img = asStr(m['image']);
+  if (m['type'] == 'drive') {
+    final bd = asStr(m['backdrop']);
+    return bd.isNotEmpty ? (bd, false) : (img, true);
+  }
   if (m['type'] == 'movie') {
     final bd = asStr(m['backdrop']).isNotEmpty ? asStr(m['backdrop']) : (AppState.I.movieArt[asInt(m['id'])] ?? '');
     return bd.isNotEmpty ? (bd, false) : (img, true);

@@ -14,6 +14,7 @@ import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/player/tracks.dart';
+import 'package:onde/core/my_videos.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack;
 import 'package:onde/main.dart';
 import 'package:onde/screens/catalog_screen.dart';
@@ -155,6 +156,17 @@ void main() {
     await s.applyLook(const Look(), 'UTOPIA ORIGINAL');
     await s.deleteProfile(p2);
     expect(C.accent, const Color(0xFF8B5CF6));
+  });
+
+  test('Mes vidéos : lien de dossier Drive reconnu', () {
+    expect(MyVideos.parseFolder('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUvWxYz012345?usp=sharing'),
+        '1AbCdEfGhIjKlMnOpQrStUvWxYz012345');
+    expect(MyVideos.parseFolder('https://drive.google.com/open?id=1AbCdEfGhIjKlMnOp'), '1AbCdEfGhIjKlMnOp');
+    expect(MyVideos.parseFolder('  1AbCdEfGhIjKlMnOp '), '1AbCdEfGhIjKlMnOp');
+    expect(MyVideos.parseFolder('bonjour'), '');
+    final v = MyVideo('x', 'Le.Film.2019.1080p.MULTI.mkv');
+    expect(v.urls.first, contains('id=x'));
+    expect(v.key, 'drive:x');
   });
 
   test('audio : version québécoise / France reconnue', () {
