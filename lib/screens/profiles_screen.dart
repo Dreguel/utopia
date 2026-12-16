@@ -292,7 +292,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       textAlign: wide ? TextAlign.start : TextAlign.center,
-      style: TextStyle(fontSize: wide ? 40 : 30, fontWeight: FontWeight.w900, height: 1.05, shadows: const [
+      style: TextStyle(fontSize: wide ? (media.height < 620 ? 30 : 40) : 30, fontWeight: FontWeight.w900, height: 1.05, shadows: const [
         Shadow(color: Colors.black87, blurRadius: 16),
       ]),
     );
@@ -321,7 +321,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const BrandLogo(size: 30),
-                    SizedBox(height: math.max(24.0, media.height * 0.2)),
+                    // L'espace libre va au-dessus du titre : les profils restent toujours visibles
+                    SizedBox(height: math.max(12.0, media.height - 540)),
                     Appear(child: featTitle),
                     const SizedBox(height: 12),
                     Appear(delayMs: 60, child: chips),
