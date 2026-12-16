@@ -185,6 +185,12 @@ void main() {
       await t.pump(const Duration(seconds: 3));
     });
   }
+  for (final dev in [phone, ipad]) {
+    testWidgets(timeout: const Timeout(Duration(seconds: 90)), '${dev.name} profils', (t) async {
+      if (AppState.I.profiles.length < 2) await AppState.I.addProfile('Léa', 1, true);
+      await _shot(t, dev, '7_profils', const ProfilesScreen());
+    });
+  }
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV profils', (t) async {
     await AppState.I.addProfile('Léa', 1, true);
     await AppState.I.addProfile('Papa', 3, false);

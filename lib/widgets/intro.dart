@@ -28,7 +28,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   late final bool _show;
   AnimationController? _c;
 
-  static const bg = Color(0xFF0A0A10);
+  static const bg = Color(0xFF08080E); // exactement le fond de l'icône : pas de carré visible
   static const brand = [Color(0xFF6FA8E8), Color(0xFF8B5CF6), Color(0xFFC056D0)];
 
   @override
@@ -47,6 +47,13 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       // Les touches de la télécommande passent l'intro, sans toucher au focus de l'accueil
       HardwareKeyboard.instance.addHandler(_onKey);
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // L'icône est décodée tout de suite : le U est là dès la première image
+    if (_show) precacheImage(const AssetImage('assets/icon.png'), context);
   }
 
   bool _onKey(KeyEvent e) {

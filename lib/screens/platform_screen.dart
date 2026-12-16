@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/launcher.dart';
 import '../core/look.dart';
+import '../core/native.dart';
 import '../core/platforms.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -36,6 +37,17 @@ class PlatformTile extends StatefulWidget {
 
 class _PlatformTileState extends State<PlatformTile> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 950), value: 1);
+
+  @override
+  void initState() {
+    super.initState();
+    // Téléphone / tablette (pas de télécommande) : l'animation se joue une fois à l'apparition
+    if (!Native.isTv && Look.cur.animations) {
+      Future.delayed(const Duration(milliseconds: 350), () {
+        if (mounted) _c.forward(from: 0);
+      });
+    }
+  }
 
   @override
   void dispose() {
