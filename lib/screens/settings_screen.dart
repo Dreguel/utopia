@@ -385,7 +385,7 @@ class _SectionBody extends StatelessWidget {
       listenable: Listenable.merge([AppState.I, MyVideos.I]),
       builder: (context, _) {
         final rows = _rows(context, AppState.I);
-        return ListView(
+        return Appear(dy: 10, durationMs: 240, child: ListView(
           padding: EdgeInsets.fromLTRB(wide ? 28 : 8, wide ? 28 : 8, wide ? 40 : 8, 40),
           children: [
             if (wide)
@@ -398,7 +398,7 @@ class _SectionBody extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
             ),
           ],
-        );
+        ));
       },
     );
   }
@@ -683,6 +683,7 @@ class _SectionBody extends StatelessWidget {
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
           MapEntry('myvideos', 'Mes vidéos (Google Drive)'),
+          MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
           MapEntry('top10', 'Top 10 de la semaine'),
           MapEntry('newepisodes', 'Nouveaux épisodes'),
           MapEntry('mychannels', 'Mes chaînes (favoris)'),

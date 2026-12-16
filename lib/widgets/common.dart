@@ -744,7 +744,9 @@ class Rail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (count == 0) return const SizedBox.shrink();
-    return Column(
+    return Appear(
+      dy: 18,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (actionLabel == null)
@@ -790,6 +792,7 @@ class Rail extends StatelessWidget {
           ),
         ),
       ],
+      ),
     );
   }
 }
@@ -990,6 +993,61 @@ class BrandLogo extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Apparition légère (fondu + petite montée), une seule fois. Aucun flou : fluide même
+/// sur un petit appareil. Désactivée si les animations sont coupées dans l'apparence.
+class Appear extends StatefulWidget {
+  final Widget child;
+  final int delayMs;
+  final double dy;
+  final int durationMs;
+  const Appear({super.key, required this.child, this.delayMs = 0, this.dy = 14, this.durationMs = 320});
+
+  @override
+  State<Appear> createState() => _AppearState();
+}
+
+class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
+  AnimationController? _c;
+  Animation<double>? _a;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!Look.cur.animations) return;
+    final c = AnimationController(vsync: this, duration: Look.cur.dur(widget.durationMs));
+    _c = c;
+    _a = CurvedAnimation(parent: c, curve: Curves.easeOutCubic);
+    if (widget.delayMs <= 0) {
+      c.forward();
+    } else {
+      Future.delayed(Duration(milliseconds: widget.delayMs), () {
+        if (mounted) c.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _a;
+    if (a == null) return widget.child;
+    return AnimatedBuilder(
+      animation: a,
+      child: widget.child,
+      // Toujours la même structure (sinon le contenu serait recréé à la fin : focus perdu)
+      builder: (_, child) => Opacity(
+        opacity: a.value,
+        child: Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
+      ),
     );
   }
 }

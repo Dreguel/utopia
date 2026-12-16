@@ -13,6 +13,8 @@ import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/my_videos.dart';
+import '../core/platforms.dart';
+import 'platform_screen.dart';
 import 'my_videos_screen.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -211,9 +213,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([s, MyVideos.I]),
+      listenable: Listenable.merge([s, MyVideos.I, Platforms.I]),
       builder: (context, _) {
         _compute();
+        Platforms.I.ensure();
+        final plats = Platforms.I.available;
         final cont = s.continueWatching;
         // Ma liste / favoris : on part de la (petite) liste des favoris, pas de tout le catalogue
         final favMovies = <Movie>[], favSeries = <Series>[], favChannels = <LiveChannel>[];
@@ -267,6 +271,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'recents': show('recents') ? recentCh.length : 0,
           'mylist': show('mylist') ? favMovies.length + favSeries.length : 0,
           'myvideos': show('myvideos') ? MyVideos.I.list.length : 0,
+          'platforms': show('platforms') ? plats.length : 0,
           'newmovies': show('newmovies') ? recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
@@ -420,6 +425,31 @@ class _HomeScreenState extends State<HomeScreen> {
                     onLongPress: () => Menus.channel(context, row, i),
                   ),
                 ),
+            Rail(
+              title: 'Par plateforme',
+              group: 'platforms',
+              count: show('platforms') ? plats.length : 0,
+              itemWidth: wideW,
+              height: wideW * 9 / 16 + 26,
+              builder: (_, i) => PlatformTile(
+                platform: plats[i],
+                width: wideW,
+                autofocus: first('platforms', i),
+                scrollAlignment: align,
+                onFocus: spotOn(() {
+                  final c = Platforms.I.of(plats[i].id);
+                  final bd = c.series.where((x) => x.backdrop.isNotEmpty).firstOrNull?.backdrop;
+                  return _Spot(
+                    kicker: 'PLATEFORME',
+                    title: plats[i].name,
+                    image: bd ?? (c.movies.firstOrNull?.poster ?? ''),
+                    landscape: bd != null,
+                    meta: '${c.movies.length} films · ${c.series.length} séries sur ton serveur',
+                  );
+                }),
+                onTap: () => PlatformScreen.open(context, plats[i]),
+              ),
+            ),
             Rail(
               title: 'Mes vidéos',
               group: 'myvideos',

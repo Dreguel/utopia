@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'widgets/intro.dart';
 import 'core/my_videos.dart';
 import 'core/app_state.dart';
 import 'core/look.dart';
@@ -78,14 +79,16 @@ class UtopiaApp extends StatelessWidget {
           child: child,
         ),
       ),
-      home: ListenableBuilder(
-        listenable: AppState.I,
-        builder: (_, __) {
-          final s = AppState.I;
-          if (s.current == null) return const LoginScreen();
-          if (!s.profileChosen) return const ProfilesScreen();
-          return const Shell();
-        },
+      home: UtopiaIntro(
+        child: ListenableBuilder(
+          listenable: AppState.I,
+          builder: (_, __) {
+            final s = AppState.I;
+            if (s.current == null) return const LoginScreen();
+            if (!s.profileChosen) return const ProfilesScreen();
+            return const Shell();
+          },
+        ),
       ),
     );
   }

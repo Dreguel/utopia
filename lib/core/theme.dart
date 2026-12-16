@@ -167,9 +167,16 @@ class FastPageTransitions extends PageTransitionsBuilder {
     final g = C.gradient;
     final page = g == null ? child : DecoratedBox(decoration: BoxDecoration(gradient: g), child: child);
     final l = Look.cur;
-    if (isLite() || !l.animations) {
+    if (!l.animations) {
       return FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out),
+        child: page,
+      );
+    }
+    if (isLite()) {
+      // Appareil modeste : simple fondu rapide (pas de zoom ni de glissé à recalculer)
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.55, curve: Curves.easeOut)),
         child: page,
       );
     }
