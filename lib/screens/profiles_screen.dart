@@ -341,7 +341,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     }
 
     // Téléphone : grande image en haut, titre et infos, puis les profils
-    final imgH = media.height * 0.56;
+    // Paysage sur téléphone : image plus basse pour que les profils restent visibles
+    final imgH = media.height * (media.width > media.height ? 0.3 : 0.56);
     return Scaffold(
       body: SingleChildScrollView(
         child: Column(
