@@ -682,7 +682,6 @@ class _SectionBody extends StatelessWidget {
       case 'accueil':
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
-          MapEntry('myvideos', 'Mes vidéos (Google Drive)'),
           MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
           MapEntry('top10', 'Top 10 de la semaine'),
           MapEntry('newepisodes', 'Nouveaux épisodes'),
