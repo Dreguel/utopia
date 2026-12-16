@@ -99,13 +99,16 @@ class ProfileAvatar extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: Stack(
+        // Toute la vignette : le badge « ENFANT » va bien dans le coin, pas sur la lettre
+        fit: StackFit.expand,
         alignment: Alignment.center,
         children: [
-          if (icon != null)
-            Icon(icon, size: size * 0.58, color: Colors.white)
-          else
-            Text(initial,
-                style: TextStyle(fontSize: size * 0.46, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
+          Center(
+            child: icon != null
+                ? Icon(icon, size: size * 0.58, color: Colors.white)
+                : Text(initial,
+                    style: TextStyle(fontSize: size * 0.46, fontWeight: FontWeight.w800, color: Colors.white, height: 1)),
+          ),
           if (profile.kids)
             Positioned(
               right: size * 0.06,
