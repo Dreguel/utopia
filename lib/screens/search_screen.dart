@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../core/my_videos.dart';
+import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
@@ -77,12 +79,14 @@ class _SearchScreenState extends State<SearchScreen> {
   List<LiveChannel> ch = [];
   List<Movie> mv = [];
   List<Series> sr = [];
+  List<MyVideo> mine = [];
   String query = '';
 
   @override
   void initState() {
     super.initState();
     _SearchIndex.ensure(); // prépare l'index pendant que tu tapes
+    MyVideos.I.init();
   }
 
   @override
@@ -119,6 +123,7 @@ class _SearchScreenState extends State<SearchScreen> {
         ch = [];
         mv = [];
         sr = [];
+        mine = [];
       });
       return;
     }
@@ -139,6 +144,11 @@ class _SearchScreenState extends State<SearchScreen> {
       ch = find(s.channels, _SearchIndex.ch, 40);
       mv = find(s.movies, _SearchIndex.mv, 60);
       sr = find(s.series, _SearchIndex.sr, 60);
+      // Tes films à toi (Google Drive) : titre trouvé et nom du fichier
+      mine = [
+        for (final v in MyVideos.I.list)
+          if (words.every('${norm(v.shownTitle)} ${norm(v.fileName)}'.contains)) v,
+      ];
     });
   }
 
@@ -181,11 +191,28 @@ class _SearchScreenState extends State<SearchScreen> {
           Expanded(
             child: query.isEmpty
                 ? _History(onPick: _useHistory)
-                : (ch.isEmpty && mv.isEmpty && sr.isEmpty)
+                : (ch.isEmpty && mv.isEmpty && sr.isEmpty && mine.isEmpty)
                     ? const EmptyState(Icons.search_off_rounded, 'Aucun résultat.')
                     : ListView(
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
+                          Rail(
+                            title: 'Mes vidéos (${mine.length})',
+                            count: mine.length,
+                            itemWidth: pw,
+                            height: posterH,
+                            builder: (_, i) => PosterCard(
+                              width: pw,
+                              title: mine[i].shownTitle,
+                              image: mine[i].poster,
+                              progress: myVideoProgress(mine[i]),
+                              onTap: () {
+                                AppState.I.addSearch(_ctrl.text);
+                                playMyVideo(context, mine[i]);
+                              },
+                              onLongPress: () => myVideoMenu(context, mine[i]),
+                            ),
+                          ),
                           Rail(
                             title: 'Chaînes (${ch.length})',
                             count: ch.length,
