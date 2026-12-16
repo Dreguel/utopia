@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/launcher.dart';
+import '../core/look.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/segments.dart';
@@ -403,7 +404,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             children: [
               _Ambient(image: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster),
               SingleChildScrollView(
-                child: _Header(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _Header(
                   trailer: trailer == null ? null : TrailerBackdrop(videoId: trailer!, sound: sound),
                   image: (i?.backdrop.isNotEmpty ?? false) ? i!.backdrop : (AppState.I.movieArt[m.id] ?? ''),
                   poster: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster,
@@ -512,6 +514,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     const SizedBox(height: 30),
                   ],
                 ),
+                SimilarRail(key: ValueKey('sim-m${m.id}-${i?.tmdb ?? 0}'), movie: m, tmdb: i?.tmdb ?? 0),
+                const SizedBox(height: 30),
+                ]),
               ),
               const _BackButton(),
             ],
@@ -889,6 +894,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       },
                     ),
                   ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 30),
+                      child: SimilarRail(key: ValueKey('sim-s${s.id}-${i?.tmdb ?? 0}'), series: s, tmdb: s.tmdb > 0 ? s.tmdb : (i?.tmdb ?? 0)),
+                    ),
+                  ),
                 ],
               ),
               const _BackButton(),
@@ -1058,6 +1069,95 @@ class _FadedImageLite extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+
+/// « Dans le même genre » : titres proches (recommandations TMDB retrouvées sur ton serveur),
+/// complétés par les mieux notés de la même catégorie.
+class SimilarRail extends StatefulWidget {
+  final Movie? movie;
+  final Series? series;
+  final int tmdb;
+  const SimilarRail({super.key, this.movie, this.series, this.tmdb = 0});
+
+  @override
+  State<SimilarRail> createState() => _SimilarRailState();
+}
+
+class _SimilarRailState extends State<SimilarRail> {
+  List<Movie> movies = [];
+  List<Series> series = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final s = AppState.I;
+    final m = widget.movie, x = widget.series;
+    if (Tmdb.available && widget.tmdb > 0) {
+      await TitleIndex.ensure();
+      final rel = await Tmdb.related(m != null ? 'movie' : 'tv', widget.tmdb);
+      for (final it in rel) {
+        if (m != null) {
+          final f = TitleIndex.movie(it);
+          if (f != null && f.id != m.id && !movies.any((e) => e.id == f.id)) movies.add(f);
+        } else {
+          final f = TitleIndex.series(it);
+          if (f != null && f.id != x!.id && !series.any((e) => e.id == f.id)) series.add(f);
+        }
+      }
+    }
+    // Complément : la même catégorie, les mieux notés d'abord
+    if (m != null && movies.length < 12) {
+      final more = s.movies.where((e) => e.categoryId == m.categoryId && e.id != m.id && !movies.contains(e)).toList()
+        ..sort((a, b) => b.rating.compareTo(a.rating));
+      movies.addAll(more.take(20 - movies.length));
+    }
+    if (x != null && series.length < 12) {
+      final more = s.series.where((e) => e.categoryId == x.categoryId && e.id != x.id && !series.contains(e)).toList()
+        ..sort((a, b) => b.rating.compareTo(a.rating));
+      series.addAll(more.take(20 - series.length));
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pw = posterWidth(context) * 0.9;
+    final h = pw * 1.5 + (Look.cur.showTitles ? 46 : 14);
+    final isMovie = widget.movie != null;
+    final n = isMovie ? movies.length : series.length;
+    return Rail(
+      title: 'Dans le même genre',
+      count: n,
+      itemWidth: pw,
+      height: h,
+      builder: (_, k) {
+        if (isMovie) {
+          final f = movies[k];
+          return PosterCard(
+            width: pw,
+            title: f.name,
+            image: f.poster,
+            badge: f.rating > 0 ? '★ ${f.rating.toStringAsFixed(1)}' : '',
+            onTap: () => Menus.openMovie(context, f),
+            onLongPress: () => Menus.movie(context, f),
+          );
+        }
+        final f = series[k];
+        return PosterCard(
+          width: pw,
+          title: f.name,
+          image: f.poster,
+          badge: f.rating > 0 ? '★ ${f.rating.toStringAsFixed(1)}' : '',
+          onTap: () => Menus.openSeries(context, f),
+        );
+      },
     );
   }
 }

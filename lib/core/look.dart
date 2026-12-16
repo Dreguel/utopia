@@ -106,6 +106,7 @@ class Look {
     'continue',
     'top10',
     'platforms',
+    'anime',
     'newepisodes',
     'mychannels',
     'recents',

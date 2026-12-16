@@ -43,6 +43,13 @@ class Platforms extends ChangeNotifier {
 
   PlatformContent of(String id) => _byId[id] ?? const PlatformContent([], []);
 
+  /// Logo officiel (image fournie par TMDB) de chaque plateforme, s'il est connu.
+  final Map<String, String> logos = {};
+
+  /// Animés (japonais) de ton serveur : séries et films.
+  PlatformContent anime = const PlatformContent([], []);
+  static final _animeCat = RegExp(r'anim[eé]|manga|crunchyroll|adn\b', caseSensitive: false);
+
   /// Plateformes qui ont au moins quelques titres sur ton serveur.
   List<StreamPlatform> get available => [for (final p in platforms) if (of(p.id).count >= 3) p];
 
@@ -82,6 +89,37 @@ class Platforms extends ChangeNotifier {
         }
         _byId[p.id] = PlatformContent(movies, series);
       }
+      // Logos officiels
+      if (Tmdb.available) {
+        final l = await Tmdb.providerLogos();
+        for (final p in platforms) {
+          final u = l[p.tmdb];
+          if (u != null) logos[p.id] = u;
+        }
+      }
+      // Animés : catégories « anime / manga » du serveur + animés japonais populaires (TMDB)
+      final am = <Movie>[], as_ = <Series>[];
+      final amIds = <int>{}, asIds = <int>{};
+      if (Tmdb.available) {
+        const ja = {'with_genres': '16', 'with_original_language': 'ja'};
+        for (final it in await Tmdb.discover('tv', ja, pages: 5)) {
+          final x = TitleIndex.series(it);
+          if (x != null && asIds.add(x.id)) as_.add(x);
+        }
+        for (final it in await Tmdb.discover('movie', ja, pages: 3)) {
+          final m = TitleIndex.movie(it);
+          if (m != null && amIds.add(m.id)) am.add(m);
+        }
+      }
+      final aSc = {for (final c in s.seriesCats) if (_animeCat.hasMatch(c.name)) c.id};
+      final aMc = {for (final c in s.vodCats) if (_animeCat.hasMatch(c.name)) c.id};
+      for (final x in s.series) {
+        if (aSc.contains(x.categoryId) && asIds.add(x.id)) as_.add(x);
+      }
+      for (final m in s.movies) {
+        if (aMc.contains(m.categoryId) && amIds.add(m.id)) am.add(m);
+      }
+      anime = PlatformContent(am, as_);
       _version = v;
       notifyListeners();
     } catch (_) {

@@ -154,7 +154,18 @@ class _PlatformTileState extends State<PlatformTile> with SingleTickerProviderSt
             scale: 0.86 + 0.14 * word,
             child: Opacity(
               opacity: (0.35 + 0.65 * word).clamp(0.0, 1.0),
-              child: Padding(
+              child: Platforms.I.logos[p.id] != null
+                  ? Container(
+                      width: h * 0.6,
+                      height: h * 0.6,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(h * 0.14),
+                        boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 4))],
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: NetImage(Platforms.I.logos[p.id]!, fit: BoxFit.cover, quiet: true, cacheWidth: (h * 1.5).round()),
+                    )
+                  : Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -237,6 +248,17 @@ class _PlatformScreenState extends State<PlatformScreen> {
                 children: [
                   Row(children: [
                     if (!wide) BackButton(onPressed: () => Navigator.of(context).maybePop()),
+                    if (Platforms.I.logos[p.id] != null) ...[
+                      SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: NetImage(Platforms.I.logos[p.id]!, quiet: true, cacheWidth: 120),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
                     Text(p.name.toUpperCase(), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
                   ]),
                   const SizedBox(height: 6),

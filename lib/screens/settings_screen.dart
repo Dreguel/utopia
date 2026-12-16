@@ -683,6 +683,7 @@ class _SectionBody extends StatelessWidget {
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
           MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
+          MapEntry('anime', 'Animés'),
           MapEntry('top10', 'Top 10 de la semaine'),
           MapEntry('newepisodes', 'Nouveaux épisodes'),
           MapEntry('mychannels', 'Mes chaînes (favoris)'),
