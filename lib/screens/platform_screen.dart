@@ -269,7 +269,7 @@ class _PlatformScreenState extends State<PlatformScreen> {
                       title: x.name,
                       image: x.poster,
                       badge: x.rating > 0 ? '★ ${x.rating.toStringAsFixed(1)}' : '',
-                      onTap: () => Launcher.openSeries(context, x),
+                      onTap: () => Menus.openSeries(context, x),
                     );
                   }
                   final m = content.movies[i];
@@ -279,7 +279,7 @@ class _PlatformScreenState extends State<PlatformScreen> {
                     image: m.poster,
                     badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
                     watched: s.isWatched('movie:${m.id}'),
-                    onTap: () => Launcher.openMovie(context, m),
+                    onTap: () => Menus.openMovie(context, m),
                   );
                 },
               ),
