@@ -17,6 +17,9 @@ class UtopiaIntro extends StatefulWidget {
 
   static bool _played = false;
 
+  /// Captures d'écran automatiques : forcer l'intro malgré l'environnement de test.
+  static bool force = false;
+
   @override
   State<UtopiaIntro> createState() => _UtopiaIntroState();
 }
@@ -24,7 +27,6 @@ class UtopiaIntro extends StatefulWidget {
 class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStateMixin {
   late final bool _show;
   AnimationController? _c;
-  final _focus = FocusNode(debugLabel: 'intro');
 
   static const bg = Color(0xFF0A0A10);
   static const brand = [Color(0xFF6FA8E8), Color(0xFF8B5CF6), Color(0xFFC056D0)];
@@ -33,7 +35,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   void initState() {
     super.initState();
     final testing = Platform.environment.containsKey('FLUTTER_TEST');
-    _show = !UtopiaIntro._played && !testing && Look.cur.animations;
+    _show = (UtopiaIntro.force || !UtopiaIntro._played && !testing) && Look.cur.animations;
     UtopiaIntro._played = true;
     if (_show) {
       final lite = AppState.I.lite;
@@ -42,13 +44,22 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
           if (s == AnimationStatus.completed && mounted) setState(() {});
         })
         ..forward();
+      // Les touches de la télécommande passent l'intro, sans toucher au focus de l'accueil
+      HardwareKeyboard.instance.addHandler(_onKey);
     }
+  }
+
+  bool _onKey(KeyEvent e) {
+    final c = _c;
+    if (c == null || c.isCompleted) return false;
+    if (e is KeyDownEvent) _skip();
+    return true;
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _c?.dispose();
-    _focus.dispose();
     super.dispose();
   }
 
@@ -70,18 +81,10 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       children: [
         widget.child,
         Positioned.fill(
-          child: Focus(
-            focusNode: _focus,
-            autofocus: true,
-            onKeyEvent: (_, e) {
-              if (e is KeyDownEvent) _skip();
-              return KeyEventResult.handled;
-            },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _skip,
-              child: RepaintBoundary(child: AnimatedBuilder(animation: c, builder: (context, _) => _frame(context, c.value))),
-            ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _skip,
+            child: RepaintBoundary(child: AnimatedBuilder(animation: c, builder: (context, _) => _frame(context, c.value))),
           ),
         ),
       ],
@@ -104,9 +107,11 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       text: TextSpan(text: word, style: _style(font)),
       textDirection: TextDirection.ltr,
     )..layout();
+    final wordW = tp.width, wordH = tp.height;
+    tp.dispose();
     final glyph = icon * small * 0.56; // largeur visible du U une fois réduit
     final gap = font * 0.06;
-    final total = glyph + gap + tp.width;
+    final total = glyph + gap + wordW;
 
     // 1. Le U arrive (0 → 0,28)
     final appear = _seg(t, 0, 0.28, Curves.easeOutBack);
@@ -143,9 +148,9 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
             // 3. T-O-P-I-A, une lettre après l'autre (0,42 → 0,78)
             Positioned(
               left: lettersLeft,
-              top: size.height / 2 - tp.height / 2 + icon * 0.035,
+              top: size.height / 2 - wordH / 2 + icon * 0.035,
               child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(colors: brand).createShader(Rect.fromLTWH(0, 0, tp.width, r.height)),
+                shaderCallback: (r) => const LinearGradient(colors: brand).createShader(Rect.fromLTWH(0, 0, wordW, r.height)),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

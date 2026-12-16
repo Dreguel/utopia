@@ -2,6 +2,7 @@
 // Lancer : flutter test shots/shots_test.dart --update-goldens  → images dans shots/out/
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -25,6 +26,7 @@ import 'package:onde/screens/home_screen.dart';
 import 'package:onde/core/launcher.dart';
 import 'package:onde/widgets/panels.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:onde/widgets/intro.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../checks/fake_data.dart';
@@ -163,6 +165,26 @@ void main() {
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV film', (t) => _shot(t, tv, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
+  for (final (dev, ms) in [(phone, 900), (phone, 1450), (tv, 1450)]) {
+    testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Intro ${dev.name} $ms ms', (t) async {
+      t.view.physicalSize = Size(dev.w * dev.dpr, dev.h * dev.dpr);
+      t.view.devicePixelRatio = dev.dpr;
+      addTearDown(t.view.reset);
+      UtopiaIntro.force = true;
+      addTearDown(() => UtopiaIntro.force = false);
+      await t.runAsync(() async {
+        final img = AssetImage('assets/icon.png');
+        final c = Completer<void>();
+        img.resolve(ImageConfiguration.empty).addListener(ImageStreamListener((_, __) => c.complete()));
+        await c.future;
+      });
+      await t.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false, home: UtopiaIntro(child: Container(color: const Color(0xFF1A2230)))));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.pump(Duration(milliseconds: ms - 50));
+      await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('out/${dev.name}_0_intro_$ms.png'));
+      await t.pump(const Duration(seconds: 3));
+    });
+  }
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV profils', (t) async {
     await AppState.I.addProfile('Léa', 1, true);
     await AppState.I.addProfile('Papa', 3, false);
