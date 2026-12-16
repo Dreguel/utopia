@@ -315,13 +315,13 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               ),
             ),
             SafeArea(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(48, 28, 48, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const BrandLogo(size: 30),
-                    const Spacer(),
+                    SizedBox(height: math.max(24.0, media.height * 0.2)),
                     Appear(child: featTitle),
                     const SizedBox(height: 12),
                     Appear(delayMs: 60, child: chips),

@@ -1043,12 +1043,11 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
     return AnimatedBuilder(
       animation: a,
       child: widget.child,
-      builder: (_, child) => a.value >= 1
-          ? child!
-          : Opacity(
-              opacity: a.value,
-              child: Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
-            ),
+      // Toujours la même structure (sinon le contenu serait recréé à la fin : focus perdu)
+      builder: (_, child) => Opacity(
+        opacity: a.value,
+        child: Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
+      ),
     );
   }
 }
