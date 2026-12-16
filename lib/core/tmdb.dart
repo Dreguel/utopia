@@ -66,6 +66,90 @@ class Tmdb {
     return s.length >= 4 ? s.substring(0, 4) : '';
   }
 
+  static final Map<String, List<TmdbItem>> _rel = {};
+
+  /// Titres proches (recommandations TMDB) d'un film ou d'une série.
+  static Future<List<TmdbItem>> related(String type, int id) async {
+    if (id <= 0) return const [];
+    final ck = '$type.$id';
+    if (_rel[ck] != null) return _rel[ck]!;
+    final items = <TmdbItem>[];
+    for (final path in ['/$type/$id/recommendations', '/$type/$id/similar']) {
+      final j = await _get(path, {'language': 'fr-FR', 'page': '1'});
+      for (final r in (j?['results'] as List?) ?? const []) {
+        if (r is! Map) continue;
+        items.add(TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
+            _yearOf(r['release_date'] ?? r['first_air_date'])));
+      }
+      if (items.length >= 12) break;
+    }
+    return _rel[ck] = items;
+  }
+
+  static Map<int, String>? _logos;
+
+  /// Logos officiels des plateformes (fournis par TMDB), par identifiant de plateforme.
+  static Future<Map<int, String>> providerLogos() async {
+    if (_logos != null) return _logos!;
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final raw = prefs.getString('tmdb.logos');
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        if (DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(asInt(j['at']))) < const Duration(days: 7)) {
+          return _logos = {for (final e in (j['m'] as Map).entries) int.parse('${e.key}'): '${e.value}'};
+        }
+      }
+    } catch (_) {}
+    final out = <int, String>{};
+    for (final type in ['movie', 'tv']) {
+      final j = await _get('/watch/providers/$type', {'language': 'fr-FR', 'watch_region': 'FR'});
+      for (final r in (j?['results'] as List?) ?? const []) {
+        if (r is! Map) continue;
+        final path = asStr(r['logo_path']);
+        if (path.isNotEmpty) out[asInt(r['provider_id'])] = 'https://image.tmdb.org/t/p/w300$path';
+      }
+    }
+    if (out.isNotEmpty) {
+      await prefs.setString('tmdb.logos', jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'm': out.map((k, v) => MapEntry('$k', v))}));
+    }
+    return _logos = out;
+  }
+
+  static final Map<String, List<TmdbItem>> _disc = {};
+
+  /// Découverte TMDB libre (ex. animés : genre 16 + langue japonaise), 24 h en cache.
+  static Future<List<TmdbItem>> discover(String type, Map<String, String> params, {int pages = 3}) async {
+    final ck = '$type.${params.entries.map((e) => '${e.key}=${e.value}').join('&')}';
+    if (_disc[ck] != null) return _disc[ck]!;
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = 'tmdb.disc.$ck';
+    try {
+      final raw = prefs.getString(cacheKey);
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        if (DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(asInt(j['at']))) < const Duration(hours: 24)) {
+          return _disc[ck] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
+        }
+      }
+    } catch (_) {}
+    final items = <TmdbItem>[];
+    for (var page = 1; page <= pages; page++) {
+      final j = await _get('/discover/$type', {'language': 'fr-FR', 'page': '$page', 'sort_by': 'popularity.desc', ...params});
+      final res = (j?['results'] as List?) ?? const [];
+      for (final r in res) {
+        if (r is! Map) continue;
+        items.add(TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
+            _yearOf(r['release_date'] ?? r['first_air_date'])));
+      }
+      if (res.length < 20) break;
+    }
+    if (items.isNotEmpty) {
+      await prefs.setString(cacheKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': [for (final i in items) i.toJson()]}));
+    }
+    return _disc[ck] = items;
+  }
+
   static final Map<String, List<TmdbItem>> _prov = {};
 
   /// Titres populaires d'une plateforme en France (Netflix, Disney+…), gardés 24 h en cache.

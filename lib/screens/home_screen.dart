@@ -269,6 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'recents': show('recents') ? recentCh.length : 0,
           'mylist': show('mylist') ? favMovies.length + favSeries.length : 0,
           'platforms': show('platforms') ? plats.length : 0,
+          'anime': show('anime') ? Platforms.I.anime.count : 0,
           'newmovies': show('newmovies') ? recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
@@ -422,6 +423,41 @@ class _HomeScreenState extends State<HomeScreen> {
                     onLongPress: () => Menus.channel(context, row, i),
                   ),
                 ),
+            Rail(
+              title: 'Animés',
+              group: 'anime',
+              count: show('anime') ? Platforms.I.anime.count : 0,
+              itemWidth: pw,
+              height: posterH,
+              builder: (_, k) {
+                final an = Platforms.I.anime;
+                if (k < an.series.length) {
+                  final x = an.series[k];
+                  return PosterCard(
+                    width: pw,
+                    scrollAlignment: align,
+                    autofocus: first('anime', k),
+                    title: x.name,
+                    image: x.poster,
+                    badge: x.rating > 0 ? '★ ${x.rating.toStringAsFixed(1)}' : '',
+                    onFocus: spotOn(() => _Spot.series(x)),
+                    onTap: () => Menus.openSeries(context, x),
+                  );
+                }
+                final m = an.movies[k - an.series.length];
+                return PosterCard(
+                  width: pw,
+                  scrollAlignment: align,
+                  autofocus: first('anime', k),
+                  title: m.name,
+                  image: m.poster,
+                  badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
+                  onFocus: movieSpot(m),
+                  onTap: () => Menus.openMovie(context, m),
+                  onLongPress: () => Menus.movie(context, m),
+                );
+              },
+            ),
             Rail(
               title: 'Par plateforme',
               group: 'platforms',
