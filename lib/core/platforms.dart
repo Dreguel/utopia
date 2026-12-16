@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+
+import 'app_state.dart';
+import 'models.dart';
+import 'tmdb.dart';
+
+/// Une plateforme de streaming (Netflix, Disney+…) : on range les films et séries
+/// du serveur selon l'endroit où ils sont diffusés.
+class StreamPlatform {
+  final String id;
+  final String name;
+  final int tmdb; // identifiant « watch provider » TMDB (France)
+  final RegExp cat; // catégories du serveur qui portent ce nom
+  final List<Color> colors; // couleurs de la vignette (pas de logo officiel)
+  const StreamPlatform(this.id, this.name, this.tmdb, this.cat, this.colors);
+}
+
+final platforms = <StreamPlatform>[
+  StreamPlatform('netflix', 'Netflix', 8, RegExp(r'netflix|\bnf\b', caseSensitive: false), const [Color(0xFF8E0B12), Color(0xFF1A0204)]),
+  StreamPlatform('prime', 'Prime Video', 119, RegExp(r'prime|amazon', caseSensitive: false), const [Color(0xFF1A98FF), Color(0xFF06243F)]),
+  StreamPlatform('disney', 'Disney+', 337, RegExp(r'disney', caseSensitive: false), const [Color(0xFF1B3B9C), Color(0xFF07112E)]),
+  StreamPlatform('apple', 'Apple TV+', 350, RegExp(r'apple\s*tv', caseSensitive: false), const [Color(0xFF6B6B70), Color(0xFF111113)]),
+  StreamPlatform('canal', 'Canal+', 381, RegExp(r'canal\s*\+|canal plus|mycanal', caseSensitive: false), const [Color(0xFF3A3A3A), Color(0xFF050505)]),
+  StreamPlatform('max', 'Max', 1899, RegExp(r'\bmax\b|hbo', caseSensitive: false), const [Color(0xFF2F2BE0), Color(0xFF0B0A3A)]),
+  StreamPlatform('paramount', 'Paramount+', 531, RegExp(r'paramount', caseSensitive: false), const [Color(0xFF0B5FFF), Color(0xFF041A4A)]),
+  StreamPlatform('crunchyroll', 'Crunchyroll', 283, RegExp(r'crunchyroll|anime', caseSensitive: false), const [Color(0xFFF47521), Color(0xFF3A1704)]),
+];
+
+class PlatformContent {
+  final List<Movie> movies;
+  final List<Series> series;
+  const PlatformContent(this.movies, this.series);
+  int get count => movies.length + series.length;
+}
+
+class Platforms extends ChangeNotifier {
+  Platforms._();
+  static final I = Platforms._();
+
+  int _version = -1;
+  bool _loading = false;
+  final Map<String, PlatformContent> _byId = {};
+
+  PlatformContent of(String id) => _byId[id] ?? const PlatformContent([], []);
+
+  /// Plateformes qui ont au moins quelques titres sur ton serveur.
+  List<StreamPlatform> get available => [for (final p in platforms) if (of(p.id).count >= 3) p];
+
+  /// Calcule (une fois par catalogue) : catégories du serveur nommées d'après la plateforme,
+  /// puis titres populaires de la plateforme (TMDB) retrouvés dans ton catalogue.
+  Future<void> ensure() async {
+    final s = AppState.I;
+    if (_version == s.catalogVersion || _loading || s.movies.isEmpty && s.series.isEmpty) return;
+    _loading = true;
+    final v = s.catalogVersion;
+    try {
+      await TitleIndex.ensure();
+      for (final p in platforms) {
+        final mIds = <int>{}, sIds = <int>{};
+        final movies = <Movie>[], series = <Series>[];
+        final mCats = {for (final c in s.vodCats) if (p.cat.hasMatch(c.name)) c.id};
+        final sCats = {for (final c in s.seriesCats) if (p.cat.hasMatch(c.name)) c.id};
+        if (Tmdb.available) {
+          for (final it in await Tmdb.provider('movie', p.tmdb)) {
+            final m = TitleIndex.movie(it);
+            if (m != null && mIds.add(m.id)) movies.add(m);
+          }
+          for (final it in await Tmdb.provider('tv', p.tmdb)) {
+            final x = TitleIndex.series(it);
+            if (x != null && sIds.add(x.id)) series.add(x);
+          }
+        }
+        if (mCats.isNotEmpty) {
+          for (final m in s.movies) {
+            if (mCats.contains(m.categoryId) && mIds.add(m.id)) movies.add(m);
+          }
+        }
+        if (sCats.isNotEmpty) {
+          for (final x in s.series) {
+            if (sCats.contains(x.categoryId) && sIds.add(x.id)) series.add(x);
+          }
+        }
+        _byId[p.id] = PlatformContent(movies, series);
+      }
+      _version = v;
+      notifyListeners();
+    } catch (_) {
+    } finally {
+      _loading = false;
+    }
+  }
+}

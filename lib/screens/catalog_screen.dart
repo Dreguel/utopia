@@ -121,7 +121,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 isMovies ? Icons.movie_outlined : Icons.video_library_outlined,
                 selected == '__fav' ? 'Rien dans ta liste pour le moment.' : 'Aucun contenu dans cette catégorie.',
               )
-            : GridView.builder(
+            : Appear(
+                key: ValueKey('grid-$selected'),
+                dy: 10,
+                durationMs: 260,
+                child: GridView.builder(
                 controller: _scroll,
                 clipBehavior: Clip.none,
                 // Une rangée d'avance prête (images comprises) quand on descend
@@ -145,6 +149,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   onTap: items[i].onTap,
                   onLongPress: items[i].onMenu,
                 ),
+              ),
               );
 
         if (wide) {

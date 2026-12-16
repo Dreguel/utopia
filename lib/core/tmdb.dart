@@ -66,6 +66,47 @@ class Tmdb {
     return s.length >= 4 ? s.substring(0, 4) : '';
   }
 
+  static final Map<String, List<TmdbItem>> _prov = {};
+
+  /// Titres populaires d'une plateforme en France (Netflix, Disney+…), gardés 24 h en cache.
+  static Future<List<TmdbItem>> provider(String type, int providerId) async {
+    final ck = '$type.$providerId';
+    if (_prov[ck] != null) return _prov[ck]!;
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = 'tmdb.prov.$ck';
+    try {
+      final raw = prefs.getString(cacheKey);
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        final at = DateTime.fromMillisecondsSinceEpoch(asInt(j['at']));
+        if (DateTime.now().difference(at) < const Duration(hours: 24)) {
+          return _prov[ck] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
+        }
+      }
+    } catch (_) {}
+    final items = <TmdbItem>[];
+    for (final page in ['1', '2', '3', '4', '5']) {
+      final j = await _get('/discover/$type', {
+        'language': 'fr-FR',
+        'page': page,
+        'watch_region': 'FR',
+        'with_watch_providers': '$providerId',
+        'sort_by': 'popularity.desc',
+      });
+      final res = (j?['results'] as List?) ?? const [];
+      for (final r in res) {
+        if (r is! Map) continue;
+        items.add(TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
+            _yearOf(r['release_date'] ?? r['first_air_date'])));
+      }
+      if (res.length < 20) break;
+    }
+    if (items.isNotEmpty) {
+      await prefs.setString(cacheKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': [for (final i in items) i.toJson()]}));
+    }
+    return _prov[ck] = items;
+  }
+
   /// Titres les plus regardés de la semaine (« movie » ou « tv »), gardés 6 h en cache.
   static Future<List<TmdbItem>> trending(String type) async {
     final dbg = debugTrending?[type];

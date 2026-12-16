@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/look.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -161,79 +164,298 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
+  /// Titre mis en avant derrière le choix du profil (comme Netflix) : une série ou un film
+  /// de ton serveur avec une belle image, tiré au hasard à chaque ouverture.
+  late final _Featured? _feat = _pickFeatured();
+
+  static _Featured? _pickFeatured() {
+    final s = AppState.I;
+    final r = math.Random();
+    final series = s.series.where((x) => x.backdrop.isNotEmpty).toList();
+    final movies = <_Featured>[];
+    for (final m in s.movies.take(3000)) {
+      final info = s.cachedMovieInfo(m.id);
+      if (info != null && info.backdrop.isNotEmpty) {
+        movies.add(_Featured(m.name, info.backdrop, m.rating, info.releaseDate.length >= 4 ? info.releaseDate.substring(0, 4) : '', 'Film'));
+      }
+    }
+    final all = <_Featured>[
+      for (final x in (series..shuffle(r)).take(20)) _Featured(x.name, x.backdrop, x.rating, x.year, 'Série'),
+      ...(movies..shuffle(r)).take(20),
+    ];
+    if (all.isEmpty) return null;
+    return all[r.nextInt(all.length)];
+  }
+
+  Widget _tiles(double size, bool wide) {
+    final s = AppState.I;
+    var n = 0;
+    Widget stagger(Widget w) => Appear(delayMs: 120 + 70 * n++, child: w);
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: wide ? 28 : 18,
+      runSpacing: 22,
+      children: [
+        for (var i = 0; i < s.profiles.length; i++)
+          stagger(_ProfileTile(
+            size: size,
+            autofocus: s.profiles[i].id == s.profile.id,
+            onTap: () => _choose(s.profiles[i]),
+            label: s.profiles[i].name,
+            child: Stack(
+              children: [
+                ProfileAvatar(profile: s.profiles[i], size: size),
+                if (editing)
+                  Positioned.fill(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(size * 0.24),
+                      ),
+                      child: const Icon(Icons.edit_rounded, size: 34),
+                    ),
+                  ),
+              ],
+            ),
+          )),
+        if (s.profiles.length < 8)
+          stagger(_ProfileTile(
+            size: size,
+            onTap: () => _edit(null),
+            label: 'Ajouter',
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: C.surface2,
+                borderRadius: BorderRadius.circular(size * 0.24),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Icon(Icons.add_rounded, size: size * 0.42, color: C.muted),
+            ),
+          )),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = AppState.I;
     final wide = isWide(context);
     final size = wide ? 120.0 : 96.0;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const BrandLogo(size: 34),
-                const SizedBox(height: 28),
-                Text(editing ? 'Gérer les profils' : 'Qui regarde ?',
-                    style: TextStyle(fontSize: wide ? 34 : 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-                const SizedBox(height: 28),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: wide ? 28 : 18,
-                  runSpacing: 22,
-                  children: [
-                    for (var i = 0; i < s.profiles.length; i++)
-                      _ProfileTile(
-                        size: size,
-                        autofocus: s.profiles[i].id == s.profile.id,
-                        onTap: () => _choose(s.profiles[i]),
-                        label: s.profiles[i].name,
-                        child: Stack(
-                          children: [
-                            ProfileAvatar(profile: s.profiles[i], size: size),
-                            if (editing)
-                              Positioned.fill(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.black54,
-                                    borderRadius: BorderRadius.circular(size * 0.24),
-                                  ),
-                                  child: const Icon(Icons.edit_rounded, size: 34),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    if (s.profiles.length < 8)
-                      _ProfileTile(
-                        size: size,
-                        onTap: () => _edit(null),
-                        label: 'Ajouter',
-                        child: Container(
-                          width: size,
-                          height: size,
-                          decoration: BoxDecoration(
-                            color: C.surface2,
-                            borderRadius: BorderRadius.circular(size * 0.24),
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: Icon(Icons.add_rounded, size: size * 0.42, color: C.muted),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 34),
-                PillButton(
-                  label: editing ? 'Terminé' : 'Gérer les profils',
-                  icon: editing ? Icons.check_rounded : Icons.edit_outlined,
-                  onTap: () => setState(() => editing = !editing),
-                ),
-              ],
+    final f = _feat;
+    final title = Text(editing ? 'Gérer les profils' : 'Qui regarde ?',
+        style: TextStyle(fontSize: wide ? 34 : 26, fontWeight: FontWeight.w800, letterSpacing: -0.5));
+    final manage = PillButton(
+      label: editing ? 'Terminé' : 'Gérer les profils',
+      icon: editing ? Icons.check_rounded : Icons.edit_outlined,
+      onTap: () => setState(() => editing = !editing),
+    );
+
+    // Pas encore de catalogue (premier lancement) : écran simple, comme avant
+    if (f == null) {
+      return Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BrandLogo(size: 34),
+                  const SizedBox(height: 28),
+                  title,
+                  const SizedBox(height: 28),
+                  _tiles(size, wide),
+                  const SizedBox(height: 34),
+                  manage,
+                ],
+              ),
             ),
           ),
         ),
+      );
+    }
+
+    final media = MediaQuery.sizeOf(context);
+    final chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: wide ? WrapAlignment.start : WrapAlignment.center,
+      children: [
+        if (f.rating > 0) _Chip(icon: Icons.star_rounded, text: '${f.rating.toStringAsFixed(1).replaceAll('.', ',')}/10'),
+        if (f.year.isNotEmpty) _Chip(text: f.year),
+        _Chip(text: f.kind),
+      ],
+    );
+    final featTitle = Text(
+      f.title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: wide ? TextAlign.start : TextAlign.center,
+      style: TextStyle(fontSize: wide ? 40 : 30, fontWeight: FontWeight.w900, height: 1.05, shadows: const [
+        Shadow(color: Colors.black87, blurRadius: 16),
+      ]),
+    );
+
+    if (wide) {
+      // TV / tablette : l'image occupe tout l'écran, le choix du profil par-dessus
+      return Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            _Backdrop(url: f.image),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.black.withAlpha(0x66), Colors.black.withAlpha(0x22), C.bg.withAlpha(0xF0), C.bg],
+                  stops: const [0, 0.35, 0.7, 1],
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(48, 28, 48, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const BrandLogo(size: 30),
+                    const Spacer(),
+                    Appear(child: featTitle),
+                    const SizedBox(height: 12),
+                    Appear(delayMs: 60, child: chips),
+                    const SizedBox(height: 36),
+                    Center(child: title),
+                    const SizedBox(height: 24),
+                    Center(child: _tiles(size, wide)),
+                    const SizedBox(height: 26),
+                    Center(child: manage),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Téléphone : grande image en haut, titre et infos, puis les profils
+    final imgH = media.height * 0.56;
+    return Scaffold(
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            SizedBox(
+              height: imgH,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _Backdrop(url: f.image),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black.withAlpha(0x80), Colors.transparent, C.bg.withAlpha(0xC0), C.bg],
+                        stops: const [0, 0.3, 0.8, 1],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: MediaQuery.paddingOf(context).top + 14,
+                    left: 0,
+                    right: 0,
+                    child: const Center(child: BrandLogo(size: 26)),
+                  ),
+                  Positioned(
+                    left: 20,
+                    right: 20,
+                    bottom: 8,
+                    child: Column(
+                      children: [
+                        Appear(child: featTitle),
+                        const SizedBox(height: 12),
+                        Appear(delayMs: 60, child: chips),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            title,
+            const SizedBox(height: 22),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _tiles(size, wide)),
+            const SizedBox(height: 28),
+            manage,
+            SizedBox(height: MediaQuery.paddingOf(context).bottom + 24),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Featured {
+  final String title, image, year, kind;
+  final double rating;
+  const _Featured(this.title, this.image, this.rating, this.year, this.kind);
+}
+
+class _Chip extends StatelessWidget {
+  final IconData? icon;
+  final String text;
+  const _Chip({this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withAlpha(0x8C),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 5)],
+          Text(text, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
+/// Image de fond : apparition en fondu puis zoom très lent (désactivé si les animations sont coupées).
+class _Backdrop extends StatefulWidget {
+  final String url;
+  const _Backdrop({required this.url});
+
+  @override
+  State<_Backdrop> createState() => _BackdropState();
+}
+
+class _BackdropState extends State<_Backdrop> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 16));
+
+  @override
+  void initState() {
+    super.initState();
+    if (Look.cur.animations && !AppState.I.lite) _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final img = Appear(dy: 0, durationMs: 500, child: NetImage(widget.url, fit: BoxFit.cover, quiet: true));
+    if (!Look.cur.animations || AppState.I.lite) return img;
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _c,
+        child: RepaintBoundary(child: img),
+        builder: (_, child) => Transform.scale(scale: 1 + 0.06 * Curves.easeOut.transform(_c.value), child: child),
       ),
     );
   }
