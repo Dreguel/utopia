@@ -104,9 +104,8 @@ class Look {
 
   static const defaultRailOrder = [
     'continue',
-    'myvideos',
-    'platforms',
     'top10',
+    'platforms',
     'newepisodes',
     'mychannels',
     'recents',

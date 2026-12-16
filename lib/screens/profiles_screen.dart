@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -138,6 +139,48 @@ class ProfilesScreen extends StatefulWidget {
 class _ProfilesScreenState extends State<ProfilesScreen> {
   late bool editing = widget.startInEdit;
 
+  /// Plusieurs titres à l'affiche : l'image change toute seule toutes les 8 secondes.
+  List<_Featured> _feats = [];
+  int _fi = 0;
+  Timer? _rotate;
+  int _catVersion = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshFeatured();
+    AppState.I.addListener(_onState);
+    _rotate = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && _feats.length > 1) setState(() => _fi = (_fi + 1) % _feats.length);
+    });
+  }
+
+  // Catalogue chargé après l'ouverture de l'écran : on prend ses images dès qu'il arrive
+  void _onState() {
+    if (AppState.I.catalogVersion != _catVersion && mounted) setState(_refreshFeatured);
+  }
+
+  void _refreshFeatured() {
+    _catVersion = AppState.I.catalogVersion;
+    _feats = _pickFeatured();
+    _fi = 0;
+    // Les images suivantes sont préparées à l'avance : pas d'écran vide quand ça change
+    for (final f in _feats.skip(1).take(3)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final mq = MediaQuery.of(context);
+        NetImage.precache(context, f.image, (mq.size.width * mq.devicePixelRatio).round());
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _rotate?.cancel();
+    AppState.I.removeListener(_onState);
+    super.dispose();
+  }
+
   Future<void> _edit(Profile? p) async {
     final result = await showDialog<_ProfileEdit>(
       context: context,
@@ -169,9 +212,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
 
   /// Titre mis en avant derrière le choix du profil (comme Netflix) : une série ou un film
   /// de ton serveur avec une belle image, tiré au hasard à chaque ouverture.
-  late final _Featured? _feat = _pickFeatured();
+  _Featured? get _feat => _feats.isEmpty ? null : _feats[_fi % _feats.length];
 
-  static _Featured? _pickFeatured() {
+  static List<_Featured> _pickFeatured() {
     final s = AppState.I;
     final r = math.Random();
     final series = s.series.where((x) => x.backdrop.isNotEmpty).toList();
@@ -186,8 +229,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       for (final x in (series..shuffle(r)).take(20)) _Featured(x.name, x.backdrop, x.rating, x.year, 'Série'),
       ...(movies..shuffle(r)).take(20),
     ];
-    if (all.isEmpty) return null;
-    return all[r.nextInt(all.length)];
+    all.shuffle(r);
+    return all.take(8).toList();
   }
 
   Widget _tiles(double size, bool wide) {
@@ -306,7 +349,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            _Backdrop(url: f.image),
+            AnimatedSwitcher(duration: const Duration(milliseconds: 900), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -326,9 +369,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     const BrandLogo(size: 30),
                     // L'espace libre va au-dessus du titre : les profils restent toujours visibles
                     SizedBox(height: math.max(12.0, media.height - 540)),
-                    Appear(child: featTitle),
+                    AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey(f.title), child: featTitle)),
                     const SizedBox(height: 12),
-                    Appear(delayMs: 60, child: chips),
+                    AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey('c${f.title}'), child: chips)),
                     const SizedBox(height: 36),
                     Center(child: title),
                     const SizedBox(height: 24),
@@ -356,7 +399,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _Backdrop(url: f.image),
+                  AnimatedSwitcher(duration: const Duration(milliseconds: 900), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -379,9 +422,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     bottom: 8,
                     child: Column(
                       children: [
-                        Appear(child: featTitle),
+                        AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey(f.title), child: featTitle)),
                         const SizedBox(height: 12),
-                        Appear(delayMs: 60, child: chips),
+                        AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey('c${f.title}'), child: chips)),
                       ],
                     ),
                   ),
@@ -431,7 +474,7 @@ class _Chip extends StatelessWidget {
 /// Image de fond : apparition en fondu puis zoom très lent (désactivé si les animations sont coupées).
 class _Backdrop extends StatefulWidget {
   final String url;
-  const _Backdrop({required this.url});
+  const _Backdrop({super.key, required this.url});
 
   @override
   State<_Backdrop> createState() => _BackdropState();

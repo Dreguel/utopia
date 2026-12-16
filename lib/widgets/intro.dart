@@ -47,8 +47,14 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       _c = AnimationController(vsync: this, duration: Duration(milliseconds: _lite ? 2000 : 2600))
         ..addStatusListener((s) {
           if (s == AnimationStatus.completed && mounted) setState(() {});
-        })
-        ..forward();
+        });
+      // On laisse l'appli construire sa première page avant de lancer l'animation :
+      // pas de saccade au démarrage
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 180), () {
+          if (mounted && _c != null && !_c!.isAnimating && _c!.value == 0) _c!.forward();
+        });
+      });
       // Les touches de la télécommande passent l'intro, sans toucher au focus de l'accueil
       HardwareKeyboard.instance.addHandler(_onKey);
     }
@@ -78,21 +84,27 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    if (!_show || c == null || c.isCompleted) return widget.child;
+    final running = _show && c != null && !c.isCompleted;
+    // Toujours la même structure : à la fin de l'intro, l'appli en dessous n'est PAS reconstruite
+    // (sinon les profils disparaissaient puis réapparaissaient)
     return Stack(
       textDirection: TextDirection.ltr,
       children: [
         widget.child,
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _skip,
-            child: RepaintBoundary(child: AnimatedBuilder(animation: c, builder: (context, _) => _frame(context, c.value))),
+        if (running)
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _skip,
+              child: RepaintBoundary(child: AnimatedBuilder(animation: c, builder: (context, _) => _frame(context, c.value))),
+            ),
           ),
-        ),
       ],
     );
   }
+
+  double _measuredFor = -1;
+  Size _wordSize = Size.zero;
 
   static double _seg(double t, double a, double b, [Curve curve = Curves.easeOutCubic]) =>
       curve.transform(((t - a) / (b - a)).clamp(0.0, 1.0));
@@ -117,9 +129,13 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     final bi = bf * 1.55; // taille au début, seul au centre
     final font = 0.642 * bf / 0.73;
     const word = 'TOPIA';
-    final tp = TextPainter(text: TextSpan(text: word, style: _style(font)), textDirection: TextDirection.ltr)..layout();
-    final wordW = tp.width, wordH = tp.height;
-    tp.dispose();
+    if (_measuredFor != font) {
+      final tp = TextPainter(text: TextSpan(text: word, style: _style(font)), textDirection: TextDirection.ltr)..layout();
+      _wordSize = Size(tp.width, tp.height);
+      _measuredFor = font;
+      tp.dispose();
+    }
+    final wordW = _wordSize.width, wordH = _wordSize.height;
     final wU = 0.537 * bf;
     final gap = font * 0.07;
     final total = wU + gap + wordW;
@@ -251,7 +267,7 @@ class _UPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = stroke * 1.5
             ..strokeCap = StrokeCap.round
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
         );
       }
       canvas.drawPath(
