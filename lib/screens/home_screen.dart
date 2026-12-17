@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/my_videos.dart';
+import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
@@ -211,7 +213,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([s, Platforms.I]),
+      listenable: Listenable.merge([s, Platforms.I, MyVideos.I]),
       builder: (context, _) {
         _compute();
         Platforms.I.ensure();
@@ -270,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'mylist': show('mylist') ? favMovies.length + favSeries.length : 0,
           'platforms': show('platforms') ? plats.length : 0,
           'anime': show('anime') ? Platforms.I.anime.count : 0,
-          'newmovies': show('newmovies') ? recentMovies.length : 0,
+          'newmovies': show('newmovies') ? MyVideos.I.list.length + recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
         String groupOf(String id) => id.startsWith('top10') ? 'top10' : id;
@@ -496,10 +498,29 @@ class _HomeScreenState extends State<HomeScreen> {
             Rail(
               title: 'Films ajoutés récemment',
               group: 'newmovies',
-              count: show('newmovies') ? recentMovies.length : 0,
+              count: show('newmovies') ? MyVideos.I.list.length + recentMovies.length : 0,
               itemWidth: pw,
               height: posterH,
-              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i)),
+              // Tes films à toi (Google Drive) d'abord, comme des films du serveur
+              builder: (_, i) {
+                final mine = MyVideos.I.list;
+                if (i < mine.length) {
+                  final v = mine[i];
+                  return PosterCard(
+                    width: pw,
+                    scrollAlignment: align,
+                    autofocus: first('newmovies', i),
+                    title: v.shownTitle,
+                    image: v.poster,
+                    progress: myVideoProgress(v),
+                    watched: s.isWatched(v.key),
+                    onFocus: spotOn(() => _Spot(kicker: 'FILM', title: v.shownTitle, image: v.backdrop.isNotEmpty ? v.backdrop : v.poster, landscape: v.backdrop.isNotEmpty, meta: v.year, plot: v.plot)),
+                    onTap: () => playMyVideo(context, v),
+                    onLongPress: () => myVideoMenu(context, v),
+                  );
+                }
+                return moviePoster(recentMovies[i - mine.length], autofocus: first('newmovies', i));
+              },
             ),
             Rail(
               title: 'Séries mises à jour',
