@@ -197,23 +197,6 @@ class _SearchScreenState extends State<SearchScreen> {
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
                           Rail(
-                            title: 'Mes vidéos (${mine.length})',
-                            count: mine.length,
-                            itemWidth: pw,
-                            height: posterH,
-                            builder: (_, i) => PosterCard(
-                              width: pw,
-                              title: mine[i].shownTitle,
-                              image: mine[i].poster,
-                              progress: myVideoProgress(mine[i]),
-                              onTap: () {
-                                AppState.I.addSearch(_ctrl.text);
-                                playMyVideo(context, mine[i]);
-                              },
-                              onLongPress: () => myVideoMenu(context, mine[i]),
-                            ),
-                          ),
-                          Rail(
                             title: 'Chaînes (${ch.length})',
                             count: ch.length,
                             itemWidth: 170,
@@ -231,11 +214,27 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                           ),
                           Rail(
-                            title: 'Films (${mv.length})',
-                            count: mv.length,
+                            title: 'Films (${mine.length + mv.length})',
+                            count: mine.length + mv.length,
                             itemWidth: pw,
                             height: posterH,
-                            builder: (_, i) => PosterCard(
+                            builder: (_, k) {
+                              if (k < mine.length) {
+                                final v = mine[k];
+                                return PosterCard(
+                                  width: pw,
+                                  title: v.shownTitle,
+                                  image: v.poster,
+                                  progress: myVideoProgress(v),
+                                  onTap: () {
+                                    AppState.I.addSearch(_ctrl.text);
+                                    playMyVideo(context, v);
+                                  },
+                                  onLongPress: () => myVideoMenu(context, v),
+                                );
+                              }
+                              final i = k - mine.length;
+                              return PosterCard(
                               width: pw,
                               title: mv[i].name,
                               image: mv[i].poster,
@@ -245,7 +244,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                 Menus.openMovie(context, mv[i]);
                               },
                               onLongPress: () => Menus.movie(context, mv[i]),
-                            ),
+                            );
+                            },
                           ),
                           Rail(
                             title: 'Séries (${sr.length})',

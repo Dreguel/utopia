@@ -43,7 +43,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return _cats = [
       const MapEntry('__recent', 'Récents'),
       const MapEntry('__fav', 'Ma liste'),
-      if (mineN > 0) const MapEntry('__mine', 'Mes vidéos'),
       for (final c in cats)
         if (used.contains(c.id)) MapEntry(c.id, c.name),
     ];
@@ -63,13 +62,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   List<_Entry> _computeItems() {
     final s = AppState.I;
-    if (isMovies && selected == '__mine') {
-      return [
-        for (final v in MyVideos.I.list)
-          _Entry(v.shownTitle, v.poster, 0, () => playMyVideo(context, v), () => myVideoMenu(context, v),
-              watched: s.isWatched(v.key)),
-      ];
-    }
+    // Tes films à toi (Google Drive) sont des films comme les autres : en tête des récents
+    final mine = isMovies && selected == '__recent'
+        ? [
+            for (final v in MyVideos.I.list)
+              _Entry(v.shownTitle, v.poster, 0, () => playMyVideo(context, v), () => myVideoMenu(context, v),
+                  watched: s.isWatched(v.key)),
+          ]
+        : <_Entry>[];
     if (isMovies) {
       Iterable<Movie> list = s.movies;
       if (selected == '__fav') {
@@ -79,11 +79,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
       } else {
         list = list.where((m) => m.categoryId == selected);
       }
-      return list
-          .map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
-              () => Menus.movie(context, m),
-              watched: s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m)))
-          .toList();
+      return [
+        ...mine,
+        ...list.map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
+            () => Menus.movie(context, m),
+            watched: s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m))),
+      ];
     }
     Iterable<Series> list = s.series;
     if (selected == '__fav') {
