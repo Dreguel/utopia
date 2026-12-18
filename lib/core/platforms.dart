@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
+import 'mcu.dart';
 import 'models.dart';
 import 'tmdb.dart';
 
@@ -50,8 +51,20 @@ class Platforms extends ChangeNotifier {
   PlatformContent anime = const PlatformContent([], []);
   static final _animeCat = RegExp(r'anim[eé]|manga|crunchyroll|adn\b', caseSensitive: false);
 
-  /// Plateformes qui ont au moins quelques titres sur ton serveur.
-  List<StreamPlatform> get available => [for (final p in platforms) if (of(p.id).count >= 3) p];
+  /// Marvel : ton marathon, dans l'ordre de ta liste (pas une plateforme de streaming).
+  static final marvel = StreamPlatform('marvel', 'Marvel', 0, RegExp(r'^$'), const [Color(0xFFE62429), Color(0xFF3A0507)]);
+
+  /// Plateformes qui ont au moins quelques titres sur ton serveur (Marvel juste après Disney+).
+  List<StreamPlatform> get available {
+    final out = <StreamPlatform>[];
+    for (final p in platforms) {
+      if (of(p.id).count >= 3) out.add(p);
+      if (p.id == 'disney' && Mcu.foundCount >= 3) out.add(marvel);
+    }
+    return out;
+  }
+
+  int countOf(String id) => id == 'marvel' ? Mcu.foundCount : of(id).count;
 
   /// Calcule (une fois par catalogue) : catégories du serveur nommées d'après la plateforme,
   /// puis titres populaires de la plateforme (TMDB) retrouvés dans ton catalogue.
@@ -120,6 +133,11 @@ class Platforms extends ChangeNotifier {
         if (aMc.contains(m.categoryId) && amIds.add(m.id)) am.add(m);
       }
       anime = PlatformContent(am, as_);
+      await Mcu.matches();
+      if (Tmdb.available) {
+        final ml = await Tmdb.companyLogo(420);
+        if (ml != null) logos['marvel'] = ml;
+      }
       _version = v;
       notifyListeners();
     } catch (_) {

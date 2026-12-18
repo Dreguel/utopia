@@ -64,7 +64,7 @@ class _PlatformTileState extends State<PlatformTile> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final p = widget.platform;
     final h = widget.width * 9 / 16;
-    final n = Platforms.I.of(p.id).count;
+    final n = Platforms.I.countOf(p.id);
     return SizedBox(
       width: widget.width,
       child: Column(
@@ -154,7 +154,14 @@ class _PlatformTileState extends State<PlatformTile> with SingleTickerProviderSt
             scale: 0.86 + 0.14 * word,
             child: Opacity(
               opacity: (0.35 + 0.65 * word).clamp(0.0, 1.0),
-              child: Platforms.I.logos[p.id] != null
+              child: Platforms.I.logos[p.id] != null && p.id == 'marvel'
+                  // Logo Marvel Studios : un bandeau, pas une icône carrée
+                  ? SizedBox(
+                      width: w * 0.72,
+                      height: h * 0.42,
+                      child: NetImage(Platforms.I.logos[p.id]!, fit: BoxFit.contain, quiet: true, cacheWidth: (w * 1.5).round()),
+                    )
+                  : Platforms.I.logos[p.id] != null
                   ? Container(
                       width: h * 0.6,
                       height: h * 0.6,

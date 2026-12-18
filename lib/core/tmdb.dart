@@ -116,6 +116,20 @@ class Tmdb {
     return _logos = out;
   }
 
+  /// Logo officiel d'un studio (ex. Marvel Studios = 420), fourni par TMDB.
+  static Future<String?> companyLogo(int id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final k = 'tmdb.company.$id';
+    final cached = prefs.getString(k);
+    if (cached != null) return cached.isEmpty ? null : cached;
+    final j = await _get('/company/$id', const {});
+    final path = asStr(j?['logo_path']);
+    if (j == null) return null;
+    final url = path.isEmpty ? '' : 'https://image.tmdb.org/t/p/w500$path';
+    await prefs.setString(k, url);
+    return url.isEmpty ? null : url;
+  }
+
   static final Map<String, List<TmdbItem>> _disc = {};
 
   /// Découverte TMDB libre (ex. animés : genre 16 + langue japonaise), 24 h en cache.
