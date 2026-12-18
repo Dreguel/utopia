@@ -16,6 +16,8 @@ import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/platforms.dart';
 import 'platform_screen.dart';
+import 'mcu_screen.dart';
+import '../core/mcu.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 
@@ -472,6 +474,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 autofocus: first('platforms', i),
                 scrollAlignment: align,
                 onFocus: spotOn(() {
+                  if (plats[i].id == 'marvel') {
+                    return _Spot(kicker: 'MARATHON', title: 'Marvel dans l\'ordre', image: '', meta: '${Mcu.foundCount} films et séries de ta liste sur ton serveur');
+                  }
                   final c = Platforms.I.of(plats[i].id);
                   final bd = c.series.where((x) => x.backdrop.isNotEmpty).firstOrNull?.backdrop;
                   return _Spot(
@@ -482,7 +487,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     meta: '${c.movies.length} films · ${c.series.length} séries sur ton serveur',
                   );
                 }),
-                onTap: () => PlatformScreen.open(context, plats[i]),
+                onTap: () => plats[i].id == 'marvel' ? McuScreen.open(context) : PlatformScreen.open(context, plats[i]),
               ),
             ),
             Rail(
