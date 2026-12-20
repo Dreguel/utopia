@@ -385,7 +385,9 @@ class TitleIndex {
 
   static final _article = RegExp(r'^(the|le|la|les|l|un|une) ');
 
-  static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name) {
+  static final _anyYear = RegExp(r'\b(19|20)\d{2}\b');
+
+  static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name, {bool strict = false}) {
     final exact = <String>{};
     for (final t in [it.title, it.original]) {
       final k = normTitle(t);
@@ -401,6 +403,13 @@ class TitleIndex {
         for (final h in hits) {
           if (h < list.length && name(list[h]).contains(it.year)) return list[h];
         }
+      }
+      if (strict && it.year.isNotEmpty) {
+        // Mode strict : jamais un titre d'une autre année (Les 4 Fantastiques 2005 ≠ 2015)
+        for (final h in hits) {
+          if (h < list.length && !_anyYear.hasMatch(name(list[h]))) return list[h];
+        }
+        continue;
       }
       if (hits.first < list.length) return list[hits.first];
     }
@@ -418,6 +427,8 @@ class TitleIndex {
     return null;
   }
 
-  static Movie? movie(TmdbItem it) => _match(it, _movies, AppState.I.movies, (Movie m) => m.name);
-  static Series? series(TmdbItem it) => _match(it, _series, AppState.I.series, (Series x) => x.name);
+  static Movie? movie(TmdbItem it, {bool strict = false}) =>
+      _match(it, _movies, AppState.I.movies, (Movie m) => m.name, strict: strict);
+  static Series? series(TmdbItem it, {bool strict = false}) =>
+      _match(it, _series, AppState.I.series, (Series x) => x.name, strict: strict);
 }
