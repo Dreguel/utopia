@@ -183,10 +183,10 @@ class Mcu {
       if (e.kind != 'x') {
         for (final t in [TmdbItem(0, e.fr, e.en, e.year), for (final a in e.aliases) TmdbItem(0, a, e.en, e.year)]) {
           if (e.kind == 'm') {
-            final c = TitleIndex.movie(t);
+            final c = TitleIndex.movie(t, strict: true);
             if (m == null && c != null && _yearOk(c.name, e.year)) m = c;
           } else {
-            final c = TitleIndex.series(t);
+            final c = TitleIndex.series(t, strict: true);
             if (x == null && c != null && _yearOk(c.name, e.year)) x = c;
           }
         }
