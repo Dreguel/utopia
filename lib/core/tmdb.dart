@@ -387,7 +387,15 @@ class TitleIndex {
 
   static final _anyYear = RegExp(r'\b(19|20)\d{2}\b');
 
-  static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name, {bool strict = false}) {
+  static final _hiRes = RegExp(r'(\b|_)(4k|uhd|2160p?|3d|sbs|hdr\d*|dolby\s*vision|dv|remux)(\b|_)', caseSensitive: false);
+  static final _fhd = RegExp(r'(\b|_)(fhd|1080p?|full\s*hd)(\b|_)', caseSensitive: false);
+
+  /// Note de « qualité standard » : la version FHD d'abord, la 4K / 3D en dernier
+  /// (plus légère, se lance partout, sans lunettes ni écran 4K).
+  static int _qualityRank(String text) => _hiRes.hasMatch(text) ? 2 : (_fhd.hasMatch(text) ? 0 : 1);
+
+  static T? _match<T>(TmdbItem it, Map<String, List<int>> idx, List<T> list, String Function(T) name,
+      {bool strict = false, String Function(T)? category}) {
     final exact = <String>{};
     for (final t in [it.title, it.original]) {
       final k = normTitle(t);
@@ -396,8 +404,13 @@ class TitleIndex {
       exact.add(k.replaceFirst(_article, ''));
     }
     for (final key in exact) {
-      final hits = idx[key];
+      var hits = idx[key];
       if (hits == null || hits.isEmpty) continue;
+      if (strict && hits.length > 1) {
+        // Plusieurs versions du même film : FHD d'abord, 4K / 3D en dernier
+        int rank(int h) => h < list.length ? _qualityRank('${name(list[h])} ${category?.call(list[h]) ?? ''}') : 9;
+        hits = [...hits]..sort((a, b) => rank(a).compareTo(rank(b)));
+      }
       // Plusieurs versions : on préfère celle avec la bonne année
       if (it.year.isNotEmpty) {
         for (final h in hits) {
@@ -427,8 +440,19 @@ class TitleIndex {
     return null;
   }
 
+  static Map<String, String> _catNames = {};
+  static int _catVersion = -1;
+  static String _cat(String id) {
+    final s = AppState.I;
+    if (_catVersion != s.catalogVersion) {
+      _catNames = {for (final c in s.vodCats) 'm${c.id}': c.name, for (final c in s.seriesCats) 's${c.id}': c.name};
+      _catVersion = s.catalogVersion;
+    }
+    return _catNames[id] ?? '';
+  }
+
   static Movie? movie(TmdbItem it, {bool strict = false}) =>
-      _match(it, _movies, AppState.I.movies, (Movie m) => m.name, strict: strict);
-  static Series? series(TmdbItem it, {bool strict = false}) =>
-      _match(it, _series, AppState.I.series, (Series x) => x.name, strict: strict);
+      _match(it, _movies, AppState.I.movies, (Movie m) => m.name, strict: strict, category: (Movie m) => _cat('m${m.categoryId}'));
+  static Series? series(TmdbItem it, {bool strict = false}) => _match(it, _series, AppState.I.series, (Series x) => x.name,
+      strict: strict, category: (Series x) => _cat('s${x.categoryId}'));
 }
