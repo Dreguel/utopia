@@ -183,9 +183,11 @@ class Mcu {
       if (e.kind != 'x') {
         for (final t in [TmdbItem(0, e.fr, e.en, e.year), for (final a in e.aliases) TmdbItem(0, a, e.en, e.year)]) {
           if (e.kind == 'm') {
-            m ??= TitleIndex.movie(t);
+            final c = TitleIndex.movie(t);
+            if (m == null && c != null && _yearOk(c.name, e.year)) m = c;
           } else {
-            x ??= TitleIndex.series(t);
+            final c = TitleIndex.series(t);
+            if (x == null && c != null && _yearOk(c.name, e.year)) x = c;
           }
         }
       }
@@ -193,6 +195,16 @@ class Mcu {
     }
     _version = s.catalogVersion;
     return _list = out;
+  }
+
+  /// Refuse un remake : si le nom sur le serveur porte une autre année (« Les 4 Fantastiques (2015) »
+  /// pour celui de 2005), ce n'est pas le bon titre.
+  static bool _yearOk(String name, String year) {
+    if (year.isEmpty) return true;
+    final ys = RegExp(r'\b(19|20)\d{2}\b').allMatches(name).map((m) => int.parse(m.group(0)!)).toList();
+    if (ys.isEmpty) return true;
+    final y = int.parse(year);
+    return ys.any((v) => (v - y).abs() <= 1);
   }
 
   static int get foundCount => _list.where((e) => e.found).length;
