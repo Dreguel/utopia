@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -8,6 +9,7 @@ import '../core/app_state.dart';
 import '../core/backup.dart';
 import '../core/errors.dart';
 import '../core/launcher.dart';
+import '../core/look.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../core/theme.dart';
@@ -338,10 +340,16 @@ class _Toggle extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOut,
         alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          width: 20,
-          height: 20,
-          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+        // Interrupteur « écrasé » : la pastille s'étire pendant qu'elle glisse puis reprend sa forme.
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey(on),
+          tween: Tween(begin: 0, end: 1),
+          duration: Duration(milliseconds: Look.cur.animations ? 220 : 0),
+          builder: (_, t, __) => Container(
+            width: 20 + 9 * math.sin(math.pi * t),
+            height: 20 - 2 * math.sin(math.pi * t),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
+          ),
         ),
       ),
     );

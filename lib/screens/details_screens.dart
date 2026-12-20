@@ -296,7 +296,9 @@ class _ActionIcon extends StatelessWidget {
   final VoidCallback onTap;
   final FocusNode? focusNode;
   final VoidCallback? onFocus;
-  const _ActionIcon({required this.icon, required this.label, required this.onTap, this.focusNode, this.onFocus});
+  /// Bouton d'état (Ma liste) : un rond se remplit par le bas quand il devient actif, l'icône rebondit.
+  final bool? active;
+  const _ActionIcon({required this.icon, required this.label, required this.onTap, this.focusNode, this.onFocus, this.active});
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +319,44 @@ class _ActionIcon extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 26),
+              SizedBox(
+                width: 38,
+                height: 38,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (active != null)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(end: active! ? 1 : 0),
+                        duration: Duration(milliseconds: Look.cur.animations ? 380 : 0),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, t, __) => Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle, border: Border.all(color: Colors.white24, width: 1.5)),
+                          child: ClipOval(
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              heightFactor: 1,
+                              child: FractionallySizedBox(
+                                heightFactor: t,
+                                widthFactor: 1,
+                                child: Container(color: C.accent),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    AnimatedSwitcher(
+                      duration: Duration(milliseconds: Look.cur.animations ? 320 : 0),
+                      switchInCurve: Curves.easeOutBack,
+                      transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                      child: Icon(icon, key: ValueKey(icon), size: active == null ? 26 : 22),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 4),
               Text(label,
                   textAlign: TextAlign.center,
@@ -458,6 +497,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                       children: [
                         _ActionIcon(
                           icon: fav ? Icons.check_rounded : Icons.add_rounded,
+                          active: fav,
                           label: 'Ma liste',
                           onTap: () => s.toggleFav(key),
                         ),
@@ -724,6 +764,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                               _ActionIcon(
                                 focusNode: _favNode,
                                 icon: fav ? Icons.check_rounded : Icons.add_rounded,
+                                active: fav,
                                 label: 'Ma liste',
                                 onTap: () => st.toggleFav(key),
                               ),

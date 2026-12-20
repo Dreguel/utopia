@@ -164,7 +164,20 @@ class _SearchScreenState extends State<SearchScreen> {
         children: [
           Padding(
             padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, wide ? 28 : 20, 8),
-            child: TvTextField(
+            // Recherche qui s'ouvre : la barre part d'une pastille loupe et s'étire à l'ouverture.
+            child: LayoutBuilder(
+              builder: (context, box) => TweenAnimationBuilder<double>(
+                tween: Tween(begin: Look.cur.animations && !AppState.I.lite ? 0 : 1, end: 1),
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutBack,
+                builder: (context, t, child) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: (56 + (box.maxWidth - 56) * t).clamp(56.0, box.maxWidth),
+                    child: child,
+                  ),
+                ),
+                child: TvTextField(
               child: TextField(
               controller: _ctrl,
               autofocus: !wide,
@@ -186,6 +199,8 @@ class _SearchScreenState extends State<SearchScreen> {
                         },
                       ),
               )),
+            ),
+              ),
             ),
           ),
           Expanded(

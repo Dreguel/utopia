@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_state.dart';
+import '../core/look.dart';
 import '../core/theme.dart';
 
 /// Une option dans un panneau.
@@ -39,6 +41,16 @@ Future<void> showPanel(
 }) {
   final size = MediaQuery.sizeOf(context);
   final side = size.width > size.height || size.width >= 900;
+  // Menu qui sait d'où il vient : il grandit depuis l'élément qui l'a ouvert (focus TV / dernier élément touché).
+  Alignment? origin;
+  final r = FocusManager.instance.primaryFocus?.rect;
+  if (r != null && r.width > 0 && size.width > 0 && size.height > 0 && r.width < size.width * 0.9) {
+    origin = Alignment(
+      (r.center.dx / size.width * 2 - 1).clamp(-1.0, 1.0),
+      (r.center.dy / size.height * 2 - 1).clamp(-1.0, 1.0),
+    );
+  }
+  final anim = Look.cur.animations && !AppState.I.lite;
   return showGeneralDialog(
     context: context,
     barrierDismissible: true,
@@ -54,6 +66,16 @@ Future<void> showPanel(
     ),
     transitionBuilder: (ctx, a, _, child) {
       final curved = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      if (anim && origin != null) {
+        return ScaleTransition(
+          alignment: origin,
+          scale: Tween(begin: 0.82, end: 1.0).animate(curved),
+          child: SlideTransition(
+            position: Tween(begin: side ? const Offset(0.08, 0) : const Offset(0, 0.08), end: Offset.zero).animate(curved),
+            child: FadeTransition(opacity: curved, child: child),
+          ),
+        );
+      }
       return SlideTransition(
         position: Tween(begin: side ? const Offset(0.25, 0) : const Offset(0, 0.25), end: Offset.zero).animate(curved),
         child: FadeTransition(opacity: curved, child: child),
