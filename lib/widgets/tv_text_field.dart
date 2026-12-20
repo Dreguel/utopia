@@ -102,6 +102,29 @@ enum _Mode { lower, upper, symbols }
 class _TvKeyboardState extends State<TvKeyboard> {
   _Mode mode = _Mode.lower;
   late String text = widget.editable.textEditingValue.text;
+  final FocusScopeNode _scope = FocusScopeNode(debugLabel: 'Clavier UTOPIA');
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_guard);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_guard);
+    _scope.dispose();
+    super.dispose();
+  }
+
+  // Les résultats qui arrivent derrière (recherche en direct) peuvent voler le focus :
+  // tant que le clavier est ouvert, il revient toujours sur la dernière touche.
+  void _guard() {
+    if (!mounted || _scope.hasFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_scope.hasFocus) _scope.requestFocus();
+    });
+  }
 
   static const _letters = [
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
@@ -176,7 +199,8 @@ class _TvKeyboardState extends State<TvKeyboard> {
       child: Material(
         color: const Color(0xF2101018),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-        child: Focus(
+        child: FocusScope(
+          node: _scope,
           onKeyEvent: _onKey,
           child: SafeArea(
             top: false,
