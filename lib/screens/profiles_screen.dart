@@ -599,6 +599,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
       const SizedBox(height: 16),
       TvTextField(
         child: TextField(
+          keyboardType: tvKeyboardType(),
           controller: _name,
           autofocus: p == null,
           maxLength: 20,

@@ -143,7 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: TextField(
                         controller: _server,
                         autofocus: true,
-                        keyboardType: TextInputType.url,
+                        keyboardType: tvKeyboardType(TextInputType.url),
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'URL du serveur',
@@ -154,6 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
                       TvTextField(
                         child: TextField(
+                        keyboardType: tvKeyboardType(),
                         controller: _user,
                         textInputAction: TextInputAction.next,
                         autocorrect: false,
@@ -162,6 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
                       TvTextField(
                         child: TextField(
+                        keyboardType: tvKeyboardType(),
                         controller: _pass,
                         obscureText: _hidePass,
                         textInputAction: TextInputAction.next,
@@ -178,6 +180,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 12),
                       TvTextField(
                         child: TextField(
+                        keyboardType: tvKeyboardType(),
                         controller: _name,
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _submit(),
