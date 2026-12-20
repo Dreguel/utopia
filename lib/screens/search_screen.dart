@@ -179,6 +179,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
                 child: TvTextField(
               child: TextField(
+              keyboardType: tvKeyboardType(),
               controller: _ctrl,
               autofocus: !wide,
               onChanged: _onChanged,

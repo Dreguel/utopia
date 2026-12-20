@@ -144,6 +144,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   int _fi = 0;
   Timer? _rotate;
   int _catVersion = -1;
+  final Set<String> _ready = {};
+  final Set<String> _broken = {};
 
   @override
   void initState() {
@@ -151,7 +153,15 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     _refreshFeatured();
     AppState.I.addListener(_onState);
     _rotate = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (mounted && _feats.length > 1) setState(() => _fi = (_fi + 1) % _feats.length);
+      if (!mounted || _feats.length < 2) return;
+      // Image suivante seulement si elle est déjà prête (jamais de fond vide ou d'image cassée)
+      for (var k = 1; k < _feats.length; k++) {
+        final j = (_fi + k) % _feats.length;
+        if (_ready.contains(_feats[j].image)) {
+          setState(() => _fi = j);
+          return;
+        }
+      }
     });
   }
 
@@ -164,14 +174,35 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     _catVersion = AppState.I.catalogVersion;
     _feats = _pickFeatured();
     _fi = 0;
-    // Les images suivantes sont préparées à l'avance : pas d'écran vide quand ça change
-    for (final f in _feats.skip(1).take(3)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Toutes les images sont préparées à l'avance (même taille que l'affichage) : elles
+    // apparaissent d'un coup, et une image cassée sur le serveur est retirée de la rotation.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final mq = MediaQuery.of(context);
+      final w = _bgWidth(mq);
+      final list = List.of(_feats);
+      for (final f in list) {
         if (!mounted) return;
-        final mq = MediaQuery.of(context);
-        NetImage.precache(context, f.image, (mq.size.width * mq.devicePixelRatio).round());
-      });
-    }
+        final ok = await NetImage.precache(context, f.image, w);
+        if (!mounted) return;
+        if (ok) {
+          _ready.add(f.image);
+        } else {
+          _broken.add(f.image);
+          if (_feats.contains(f)) {
+            setState(() {
+              final cur = _feat;
+              _feats.remove(f);
+              if (cur == f) {
+                _fi = 0;
+              } else if (cur != null) {
+                _fi = math.max(0, _feats.indexOf(cur));
+              }
+            });
+          }
+        }
+      }
+    });
   }
 
   @override
@@ -497,7 +528,12 @@ class _BackdropState extends State<_Backdrop> with SingleTickerProviderStateMixi
 
   @override
   Widget build(BuildContext context) {
-    final img = Appear(dy: 0, durationMs: 500, child: NetImage(widget.url, fit: BoxFit.cover, quiet: true));
+    final mq = MediaQuery.of(context);
+    final img = Appear(
+        dy: 0,
+        durationMs: 500,
+        child: NetImage(widget.url,
+            fit: BoxFit.cover, quiet: true, cacheWidth: _bgWidth(mq)));
     if (!Look.cur.animations || AppState.I.lite) return img;
     return ClipRect(
       child: AnimatedBuilder(
@@ -599,6 +635,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
       const SizedBox(height: 16),
       TvTextField(
         child: TextField(
+          keyboardType: tvKeyboardType(),
           controller: _name,
           autofocus: p == null,
           maxLength: 20,
@@ -714,3 +751,6 @@ class _ProfileDialogState extends State<_ProfileDialog> {
     );
   }
 }
+
+/// Largeur de décodage des grandes images de fond (même valeur pour le préchargement et l'affichage).
+int _bgWidth(MediaQueryData mq) => (mq.size.width * mq.devicePixelRatio).clamp(640, 1920).round();

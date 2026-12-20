@@ -282,17 +282,21 @@ class NetImage extends StatelessWidget {
 
   /// Prépare une image (téléchargée + décodée) avant de l'afficher, exactement comme NetImage
   /// la demandera : elle apparaît ensuite instantanément, sans étape intermédiaire.
-  static Future<void> precache(BuildContext context, String url, int cacheWidth) async {
-    if (url.isEmpty || offline) return;
+  static Future<bool> precache(BuildContext context, String url, int cacheWidth) async {
+    if (url.isEmpty || offline) return false;
     final r = resolver;
-    if (r != null) return;
+    if (r != null) return true;
     var u = hiRes(url, cacheWidth);
     if (u.contains(' ')) u = u.replaceAll(' ', '%20');
     final provider = ResizeImage.resizeIfNeeded(
         _decodeWidth(cacheWidth), null, CachedNetworkImageProvider(u, headers: _headers));
+    var ok = true;
     try {
-      await precacheImage(provider, context, onError: (_, __) {});
-    } catch (_) {}
+      await precacheImage(provider, context, onError: (_, __) => ok = false);
+    } catch (_) {
+      ok = false;
+    }
+    return ok;
   }
 
   static const _placeholderColors = [

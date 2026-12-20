@@ -40,6 +40,7 @@ Future<String?> _ask(BuildContext context, {required String title, String initia
       title: Text(title),
       content: TvTextField(
         child: TextField(
+          keyboardType: tvKeyboardType(),
           controller: c,
           autofocus: true,
           textInputAction: TextInputAction.done,

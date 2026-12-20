@@ -46,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!Look.cur.showBanner) return; // bannière masquée : rien à préparer
     if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT') {
       await NetImage.precache(context, sp.image, sp.landscape ? 1280 : 400)
-          .timeout(const Duration(milliseconds: 600), onTimeout: () {});
+          .timeout(const Duration(milliseconds: 600), onTimeout: () => false);
     }
     if (mounted && seq == _spotSeq) _spot.value = sp;
   }

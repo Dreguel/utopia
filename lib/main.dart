@@ -40,6 +40,8 @@ Future<void> main() async {
 
     MediaKit.ensureInitialized();
     await Native.init();
+    // Télécommande : le focus se voit dès le premier écran (sinon il faut d’abord appuyer sur une flèche).
+    if (Native.isTv) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     // Limite la mémoire des images (les box TV ont peu de RAM)
     // (le plafond en nombre était atteint avant celui en Mo : les images repartaient au décodage)
     PaintingBinding.instance.imageCache
