@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1353,6 +1352,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     casting = true; // avant l'arrêt : aucune « reconnexion » automatique ne doit se lancer
     _gen++;
     await player.stop();
+    if (!mounted) return;
     setState(() {
       casting = true;
       controlsVisible = false;
