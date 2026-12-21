@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -76,6 +75,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   DateTime _openedAt = DateTime.now();
   Duration _lastPos = Duration.zero;
   Duration? _pendingSeek;
+  /// Position de reprise tant qu'elle n'est pas atteinte : survit aux reconnexions
+  /// (sinon une relance repartait de zéro) et empêche d'écraser la sauvegarde avec 0:25.
+  Duration? _resumeTarget;
+  int _resumeLoop = 0;
   int _gen = 0; // change à chaque nouveau contenu : annule les reconnexions en cours
   ScrollController? _channelScroll;
   Timer? _watchdog;
@@ -368,22 +371,25 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// position — une fois la lecture vraiment lancée (jamais pendant le chargement,
   /// sinon chaque saut relance le téléchargement et rien ne démarre sur une connexion lente).
   Future<void> _ensureResumed(Duration target, int gen) async {
+    final loop = ++_resumeLoop;
     _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 30));
     final deadline = DateTime.now().add(const Duration(seconds: 25));
     var tries = 0;
     void log(String m) => ErrorLog.add('ℹ︎ Reprise « ${item.title} » : $m', null, where: 'lecteur');
     while (DateTime.now().isBefore(deadline)) {
       await Future.delayed(const Duration(milliseconds: 500));
-      if (!mounted || gen != _gen || casting) return;
+      if (!mounted || gen != _gen || casting || loop != _resumeLoop) return;
       final st = player.state;
       if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
       final pos = st.position;
       if (pos >= target - const Duration(seconds: 15)) {
         log('OK, demandé ${fmtDuration(target)}, lecture à ${fmtDuration(pos)}${tries > 0 ? ' (après $tries saut(s))' : ''}');
+        _resumeTarget = null;
         return;
       }
       if (tries >= 3) {
         log('ÉCHEC, demandé ${fmtDuration(target)}, le serveur reste à ${fmtDuration(pos)}');
+        _resumeTarget = null;
         if (mounted) _flash('Impossible de reprendre : le serveur refuse le saut');
         return;
       }
@@ -436,11 +442,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     reconnecting = false;
     epg = [];
     _pendingSeek = null;
+    _resumeTarget = null;
+    _resumeLoop++;
     if (!isLive) {
       final p = AppState.I.progressFor(item.key);
       if (p != null && p['done'] != true && asInt(p['pos']) > 20) {
         _pendingSeek = Duration(seconds: asInt(p['pos']));
         _flash('Reprise à ${fmtDuration(_pendingSeek!)}');
+        _resumeTarget = _pendingSeek;
       }
     }
     _lastPos = Duration.zero;
@@ -579,6 +588,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _onPosition(Duration pos) {
+    final rt = _resumeTarget;
+    if (rt != null && pos >= rt - const Duration(seconds: 15) && player.state.playing && !player.state.buffering) {
+      _resumeTarget = null;
+    }
     if (!isLive && pos != _lastPos) {
       _learnJump(pos, pos - _lastPos);
       _trackSegments(pos);
@@ -624,7 +637,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     if (item.urls.length > 1 && retries.isEven) urlIndex++;
-    final resumeAt = isLive ? null : (player.state.position > Duration.zero ? player.state.position : _lastPos);
+    var resumeAt = isLive ? null : (player.state.position > Duration.zero ? player.state.position : _lastPos);
+    final rt = _resumeTarget;
+    if (rt != null && (resumeAt == null || resumeAt < rt)) {
+      resumeAt = rt; // la reprise n'était pas encore faite : on la redemande, jamais depuis le début
+      ErrorLog.add('ℹ︎ Reprise « ${item.title} » : relance ($reason), on redemande ${fmtDuration(rt)}', null,
+          where: 'lecteur');
+    }
     setState(() => reconnecting = true);
     try {
       await player.stop();
@@ -732,6 +751,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final dur = player.state.duration;
     final pos = player.state.position;
     if (dur <= Duration.zero || pos <= Duration.zero) return;
+    // Reprise pas encore atteinte : ne jamais écraser la position sauvegardée par le début du film
+    final rt = _resumeTarget;
+    if (rt != null && pos < rt && DateTime.now().difference(_openedAt) < const Duration(seconds: 90)) return;
     final key = item.key, meta = item.meta;
     final next = _isEpisode && hasNext && pos.inMilliseconds / dur.inMilliseconds > 0.94 ? widget.playlist[index + 1] : null;
     // Différé : on ne doit pas rafraîchir d'autres écrans pendant la fermeture du lecteur
@@ -861,6 +883,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _seekTimer?.cancel();
     _seekTimer = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
+      _resumeTarget = null;
+      _resumeLoop++;
       player.seek(target);
       _seekTarget = null;
       // L'aperçu reste affiché jusqu'à ce que la vidéo soit vraiment repartie de là
@@ -1328,6 +1352,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     casting = true; // avant l'arrêt : aucune « reconnexion » automatique ne doit se lancer
     _gen++;
     await player.stop();
+    if (!mounted) return;
     setState(() {
       casting = true;
       controlsVisible = false;

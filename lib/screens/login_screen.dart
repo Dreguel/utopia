@@ -124,6 +124,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     icon: Icon(Icons.delete_outline, color: C.muted),
                                     onPressed: () async {
                                       await AppState.I.removeAccount(accounts[i]);
+                                      if (!mounted) return;
                                       setState(() => _showForm = AppState.I.accounts.isEmpty);
                                     },
                                   ),
