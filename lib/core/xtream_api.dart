@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
@@ -115,18 +114,6 @@ class XtreamApi {
       asInt(u['max_connections']),
     );
   }
-
-  Future<List<XCategory>> liveCategories() async => compute(parseCategories, await _get({'action': 'get_live_categories'}));
-  Future<List<XCategory>> vodCategories() async => compute(parseCategories, await _get({'action': 'get_vod_categories'}));
-  Future<List<XCategory>> seriesCategories() async =>
-      compute(parseCategories, await _get({'action': 'get_series_categories'}));
-
-  Future<List<LiveChannel>> liveStreams() async =>
-      compute(parseLive, await _get({'action': 'get_live_streams'}, timeout: const Duration(seconds: 90)));
-  Future<List<Movie>> vodStreams() async =>
-      compute(parseMovies, await _get({'action': 'get_vod_streams'}, timeout: const Duration(seconds: 120)));
-  Future<List<Series>> seriesList() async =>
-      compute(parseSeries, await _get({'action': 'get_series'}, timeout: const Duration(seconds: 120)));
 
   /// Réponse brute d'une action (pour le cache disque).
   Future<String> raw(String action, {Duration timeout = const Duration(seconds: 120)}) =>

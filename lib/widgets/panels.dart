@@ -41,46 +41,86 @@ Future<void> showPanel(
 }) {
   final size = MediaQuery.sizeOf(context);
   final side = size.width > size.height || size.width >= 900;
-  // Menu qui sait d'où il vient : il grandit depuis l'élément qui l'a ouvert (focus TV / dernier élément touché).
-  Alignment? origin;
+  return _showSheet(context, side,
+      _Panel(
+        title: title,
+        subtitle: subtitle,
+        sections: sections,
+        side: side,
+        columns: columns && side && size.width >= 760,
+      ));
+}
+
+/// Ouvre un panneau : il grandit depuis l'élément qui l'a ouvert (focus TV / dernier élément touché).
+/// Appareil modeste : il glisse seulement (aucun calque transparent plein écran à recalculer).
+Future<T?> _showSheet<T>(BuildContext context, bool side, Widget panel) {
+  // Taille réelle de l'écran : sur TV, l'interface est agrandie et le focus se mesure à l'écran
+  final size = View.of(context).physicalSize / View.of(context).devicePixelRatio;
   final r = FocusManager.instance.primaryFocus?.rect;
-  if (r != null && r.width > 0 && size.width > 0 && size.height > 0 && r.width < size.width * 0.9) {
-    origin = Alignment(
-      (r.center.dx / size.width * 2 - 1).clamp(-1.0, 1.0),
-      (r.center.dy / size.height * 2 - 1).clamp(-1.0, 1.0),
-    );
-  }
-  final anim = Look.cur.animations && !AppState.I.lite;
-  return showGeneralDialog(
+  final origin = r == null || r.width <= 0 || r.width >= size.width * 0.9
+      ? null
+      : Alignment((r.center.dx / size.width * 2 - 1).clamp(-1.0, 1.0), (r.center.dy / size.height * 2 - 1).clamp(-1.0, 1.0));
+  final lite = AppState.I.lite;
+  return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'Fermer',
     barrierColor: Colors.black.withValues(alpha: 0.55),
-    transitionDuration: const Duration(milliseconds: 260),
-    pageBuilder: (ctx, _, __) => _Panel(
-      title: title,
-      subtitle: subtitle,
-      sections: sections,
-      side: side,
-      columns: columns && side && size.width >= 760,
-    ),
-    transitionBuilder: (ctx, a, _, child) {
+    transitionDuration: Look.cur.dur(lite ? 200 : 260),
+    pageBuilder: (_, __, ___) => panel,
+    transitionBuilder: (_, a, __, child) {
       final curved = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-      if (anim && origin != null) {
-        return ScaleTransition(
-          alignment: origin,
-          scale: Tween(begin: 0.82, end: 1.0).animate(curved),
-          child: SlideTransition(
-            position: Tween(begin: side ? const Offset(0.08, 0) : const Offset(0, 0.08), end: Offset.zero).animate(curved),
-            child: FadeTransition(opacity: curved, child: child),
-          ),
-        );
-      }
-      return SlideTransition(
-        position: Tween(begin: side ? const Offset(0.25, 0) : const Offset(0, 0.25), end: Offset.zero).animate(curved),
-        child: FadeTransition(opacity: curved, child: child),
+      final d = lite ? 1.0 : (origin == null ? 0.25 : 0.08);
+      final slide = SlideTransition(
+        position: Tween(begin: side ? Offset(d, 0) : Offset(0, d), end: Offset.zero).animate(curved),
+        child: lite ? RepaintBoundary(child: child) : FadeTransition(opacity: curved, child: child),
       );
+      return lite || origin == null
+          ? slide
+          : ScaleTransition(alignment: origin, scale: Tween(begin: 0.82, end: 1.0).animate(curved), child: slide);
     },
+  );
+}
+
+/// Cadre commun : panneau latéral (TV / paysage) ou feuille arrondie en bas (téléphone).
+Widget _sheetFrame({required bool side, required double width, required double height, required List<Widget> children, bool fill = true}) {
+  final panel = Material(
+    color: C.sheet,
+    child: SafeArea(
+      left: !side,
+      child: Column(
+        mainAxisSize: side || fill ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!side)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(top: 10),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
+          ...children,
+        ],
+      ),
+    ),
+  );
+  return Align(
+    alignment: side ? Alignment.centerRight : Alignment.bottomCenter,
+    child: side
+        ? SizedBox(
+            width: width,
+            height: height,
+            child: DecoratedBox(
+              decoration: BoxDecoration(border: Border(left: BorderSide(color: C.divider))),
+              child: panel,
+            ),
+          )
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height, maxWidth: width),
+            child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(24)), child: panel),
+          ),
   );
 }
 
@@ -173,56 +213,12 @@ class _Panel extends StatelessWidget {
             children: [for (var i = 0; i < sections.length; i++) _section(context, sections[i], i == 0)],
           );
 
-    final panel = Material(
-      color: C.sheet,
-      child: SafeArea(
-        left: !side,
-        child: Column(
-          mainAxisSize: side ? MainAxisSize.max : MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!side)
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 10),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-            header,
-            if (side) Expanded(child: body) else Flexible(child: body),
-            const SizedBox(height: 14),
-          ],
-        ),
-      ),
-    );
-
-    if (side) {
-      final w = columns ? (size.width * 0.62).clamp(560.0, 820.0) : (size.width * 0.42).clamp(340.0, 460.0);
-      return Align(
-        alignment: Alignment.centerRight,
-        child: SizedBox(
-          width: w,
-          height: size.height,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: C.divider)),
-            ),
-            child: panel,
-          ),
-        ),
-      );
-    }
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: size.height * 0.82, maxWidth: 640),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: panel,
-        ),
-      ),
+    return _sheetFrame(
+      side: side,
+      fill: false,
+      width: !side ? 640 : (columns ? (size.width * 0.62).clamp(560.0, 820.0) : (size.width * 0.42).clamp(340.0, 460.0)),
+      height: side ? size.height : size.height * 0.82,
+      children: [header, if (side) Expanded(child: body) else Flexible(child: body), const SizedBox(height: 14)],
     );
   }
 }
@@ -336,22 +332,7 @@ Future<String?> showPickPanel(
 }) {
   final size = MediaQuery.sizeOf(context);
   final side = size.width > size.height || size.width >= 900;
-  return showGeneralDialog<String>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Fermer',
-    barrierColor: Colors.black.withValues(alpha: 0.55),
-    transitionDuration: const Duration(milliseconds: 260),
-    pageBuilder: (ctx, _, __) =>
-        _PickPanel(title: title, items: items, selected: selected, counts: counts, side: side),
-    transitionBuilder: (ctx, a, _, child) {
-      final curved = CurvedAnimation(parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-      return SlideTransition(
-        position: Tween(begin: side ? const Offset(0.25, 0) : const Offset(0, 0.25), end: Offset.zero).animate(curved),
-        child: FadeTransition(opacity: curved, child: child),
-      );
-    },
-  );
+  return _showSheet<String>(context, side, _PickPanel(title: title, items: items, selected: selected, counts: counts, side: side));
 }
 
 class _PickPanel extends StatefulWidget {
@@ -374,22 +355,11 @@ class _PickPanelState extends State<_PickPanel> {
     final size = MediaQuery.sizeOf(context);
     final ql = q.toLowerCase();
     final list = q.isEmpty ? widget.items : widget.items.where((e) => e.value.toLowerCase().contains(ql)).toList();
-    final content = Material(
-      color: C.sheet,
-      child: SafeArea(
-        left: !widget.side,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!widget.side)
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 10),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
+    return _sheetFrame(
+      side: widget.side,
+      width: widget.side ? (size.width * 0.42).clamp(340.0, 460.0) : 640,
+      height: widget.side ? size.height : size.height * 0.75,
+      children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 12, 8),
               child: Row(
@@ -436,30 +406,7 @@ class _PickPanelState extends State<_PickPanel> {
                 },
               ),
             ),
-          ],
-        ),
-      ),
-    );
-    if (widget.side) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: SizedBox(
-          width: (size.width * 0.42).clamp(340.0, 460.0),
-          height: size.height,
-          child: DecoratedBox(
-            decoration: BoxDecoration(border: Border(left: BorderSide(color: C.divider))),
-            child: content,
-          ),
-        ),
-      );
-    }
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: SizedBox(
-        height: size.height * 0.75,
-        width: size.width > 640 ? 640 : size.width,
-        child: ClipRRect(borderRadius: const BorderRadius.vertical(top: Radius.circular(24)), child: content),
-      ),
+      ],
     );
   }
 }

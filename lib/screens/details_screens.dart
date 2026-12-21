@@ -1155,14 +1155,10 @@ class _SimilarRailState extends State<SimilarRail> {
     }
     // Complément : la même catégorie, les mieux notés d'abord
     if (m != null && movies.length < 12) {
-      final more = s.movies.where((e) => e.categoryId == m.categoryId && e.id != m.id && !movies.contains(e)).toList()
-        ..sort((a, b) => b.rating.compareTo(a.rating));
-      movies.addAll(more.take(20 - movies.length));
+      movies.addAll(topBy(s.movies.where((e) => e.categoryId == m.categoryId && e.id != m.id && !movies.contains(e)).toList(), 20 - movies.length, (e) => e.rating));
     }
     if (x != null && series.length < 12) {
-      final more = s.series.where((e) => e.categoryId == x.categoryId && e.id != x.id && !series.contains(e)).toList()
-        ..sort((a, b) => b.rating.compareTo(a.rating));
-      series.addAll(more.take(20 - series.length));
+      series.addAll(topBy(s.series.where((e) => e.categoryId == x.categoryId && e.id != x.id && !series.contains(e)).toList(), 20 - series.length, (e) => e.rating));
     }
     if (mounted) setState(() {});
   }

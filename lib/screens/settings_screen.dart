@@ -532,7 +532,6 @@ class _SectionBody extends StatelessWidget {
           MapEntry('ar', 'Arabe'),
         ];
         final subLangs = [const MapEntry('', 'Désactivés'), ...langs.skip(1)];
-        final sizes = [for (final v in [75, 100, 125, 150, 175]) MapEntry(v, '$v %')];
         const fits = [
           MapEntry(0, 'Original'),
           MapEntry(1, 'Remplir (zoom)'),
@@ -607,8 +606,8 @@ class _SectionBody extends StatelessWidget {
           _Row(
             icon: Icons.format_size_rounded,
             title: 'Taille des sous-titres',
-            value: _label(sizes, s.subSize),
-            onTap: () => _pick(context, 'Taille des sous-titres', sizes, s.subSize, (v) => s.setOpt('subSize', v)),
+            value: _label(AppState.subSizes, s.subSize),
+            onTap: () => _pick(context, 'Taille des sous-titres', AppState.subSizes, s.subSize, (v) => s.setOpt('subSize', v)),
           ),
           _Row(
             icon: Icons.rectangle_rounded,
@@ -1069,7 +1068,6 @@ class _SectionBody extends StatelessWidget {
   }
 }
 
-/// Choix de la couleur de l'appli.
 /// Liste des catégories avec interrupteur « afficher ».
 class _HiddenCatsPage extends StatefulWidget {
   final String type;

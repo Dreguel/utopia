@@ -145,7 +145,6 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   Timer? _rotate;
   int _catVersion = -1;
   final Set<String> _ready = {};
-  final Set<String> _broken = {};
 
   @override
   void initState() {
@@ -188,7 +187,6 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         if (ok) {
           _ready.add(f.image);
         } else {
-          _broken.add(f.image);
           if (_feats.contains(f)) {
             setState(() {
               final cur = _feat;
@@ -261,7 +259,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       ...(movies..shuffle(r)).take(20),
     ];
     all.shuffle(r);
-    return all.take(8).toList();
+    return all.take(s.lite ? 3 : 8).toList(); // petite box : peu d'images plein écran en mémoire
   }
 
   Widget _tiles(double size, bool wide) {
@@ -753,4 +751,4 @@ class _ProfileDialogState extends State<_ProfileDialog> {
 }
 
 /// Largeur de décodage des grandes images de fond (même valeur pour le préchargement et l'affichage).
-int _bgWidth(MediaQueryData mq) => (mq.size.width * mq.devicePixelRatio).clamp(640, 1920).round();
+int _bgWidth(MediaQueryData mq) => (mq.size.width * mq.devicePixelRatio).clamp(640, AppState.I.lite ? 1280 : 1920).round();

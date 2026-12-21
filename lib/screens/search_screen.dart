@@ -14,24 +14,7 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tv_text_field.dart';
 
-const _accents = {
-  'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a',
-  'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
-  'î': 'i', 'ï': 'i', 'í': 'i',
-  'ô': 'o', 'ö': 'o', 'ó': 'o', 'õ': 'o',
-  'ù': 'u', 'û': 'u', 'ü': 'u', 'ú': 'u',
-  'ç': 'c', 'ñ': 'n',
-};
-
-String norm(String s) {
-  final b = StringBuffer();
-  for (final ch in s.toLowerCase().split('')) {
-    b.write(_accents[ch] ?? ch);
-  }
-  return b.toString();
-}
-
-List<List<String>> _normAll(List<List<String>> lists) => [for (final l in lists) [for (final n in l) norm(n)]];
+List<List<String>> _normAll(List<List<String>> lists) => [for (final l in lists) [for (final n in l) fold(n)]];
 
 /// Noms « normalisés » (sans accents, minuscules) calculés une fois par catalogue, en arrière-plan.
 class _SearchIndex {
@@ -111,11 +94,12 @@ class _SearchScreenState extends State<SearchScreen> {
     _ctrl.text = q;
     _ctrl.selection = TextSelection.collapsed(offset: q.length);
     _run(q);
-    FocusManager.instance.primaryFocus?.unfocus();
+    // Téléphone : ferme le clavier. TV : la sélection passera au premier résultat
+    if (!isWide(context)) FocusManager.instance.primaryFocus?.unfocus();
   }
 
   Future<void> _run(String v) async {
-    final q = norm(v.trim());
+    final q = fold(v.trim());
     final s = AppState.I;
     if (q.length < 2) {
       setState(() {
@@ -128,7 +112,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     await _SearchIndex.ensure();
-    if (!mounted || norm(_ctrl.text.trim()) != q && _ctrl.text.isNotEmpty) return; // une frappe plus récente arrive
+    if (!mounted || fold(_ctrl.text.trim()) != q && _ctrl.text.isNotEmpty) return; // une frappe plus récente arrive
     final words = q.split(RegExp(r'\s+'));
     List<T> find<T>(List<T> items, List<String> names, int max) {
       final out = <T>[];
@@ -147,7 +131,7 @@ class _SearchScreenState extends State<SearchScreen> {
       // Tes films à toi (Google Drive) : titre trouvé et nom du fichier
       mine = [
         for (final v in MyVideos.I.list)
-          if (words.every('${norm(v.shownTitle)} ${norm(v.fileName)}'.contains)) v,
+          if (words.every('${fold(v.shownTitle)} ${fold(v.fileName)}'.contains)) v,
       ];
     });
   }
@@ -167,7 +151,7 @@ class _SearchScreenState extends State<SearchScreen> {
             // Recherche qui s'ouvre : la barre part d'une pastille loupe et s'étire à l'ouverture.
             child: LayoutBuilder(
               builder: (context, box) => TweenAnimationBuilder<double>(
-                tween: Tween(begin: Look.cur.animations && !AppState.I.lite ? 0 : 1, end: 1),
+                tween: Tween(begin: Look.cur.animations ? 0 : 1, end: 1),
                 duration: const Duration(milliseconds: 420),
                 curve: Curves.easeOutBack,
                 builder: (context, t, child) => Align(
@@ -219,6 +203,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             height: 170 * 9 / 16 + 60,
                             builder: (_, i) => WideCard(
                               width: 170,
+                              autofocus: wide && i == 0,
                               title: ch[i].name,
                               image: ch[i].logo,
                               fit: BoxFit.contain,
@@ -239,6 +224,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                 final v = mine[k];
                                 return PosterCard(
                                   width: pw,
+                                  autofocus: wide && k == 0 && ch.isEmpty,
                                   title: v.shownTitle,
                                   image: v.poster,
                                   progress: myVideoProgress(v),
@@ -252,6 +238,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               final i = k - mine.length;
                               return PosterCard(
                               width: pw,
+                              autofocus: wide && k == 0 && ch.isEmpty,
                               title: mv[i].name,
                               image: mv[i].poster,
                               tag: movieTag(mv[i]),
@@ -270,6 +257,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             height: posterH,
                             builder: (_, i) => PosterCard(
                               width: pw,
+                              autofocus: wide && i == 0 && ch.isEmpty && mv.isEmpty && mine.isEmpty,
                               title: sr[i].name,
                               image: sr[i].poster,
                               tag: seriesTag(sr[i]),

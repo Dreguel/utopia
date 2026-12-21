@@ -39,6 +39,34 @@ class Tmdb {
   static final Map<String, List<TmdbItem>> _mem = {};
   static void reset() => _mem.clear();
 
+  static List<TmdbItem> _items(Map<String, dynamic>? j) => [
+        for (final r in ((j?['results'] as List?) ?? const []).whereType<Map>())
+          TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
+              _yearOf(r['release_date'] ?? r['first_air_date'])),
+      ];
+
+  /// Plusieurs pages de titres, gardées en mémoire et sur l'appareil pendant [ttl].
+  static Future<List<TmdbItem>> _list(String key, Duration ttl, String path, Map<String, String> params, int pages) async {
+    if (_mem[key] != null) return _mem[key]!;
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final j = jsonDecode(prefs.getString(key) ?? '{}') as Map<String, dynamic>;
+      if (DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(asInt(j['at']))) < ttl) {
+        return _mem[key] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
+      }
+    } catch (_) {}
+    final items = <TmdbItem>[];
+    for (var page = 1; page <= pages; page++) {
+      final got = _items(await _get(path, {'language': 'fr-FR', 'page': '$page', ...params}));
+      items.addAll(got);
+      if (got.length < 20) break;
+    }
+    // Rien reçu (pas de réseau) : on ne retient rien, on redemandera
+    if (items.isEmpty) return items;
+    await prefs.setString(key, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': items}));
+    return _mem[key] = items;
+  }
+
   static Future<Map<String, dynamic>?> _get(String path, [Map<String, String> q = const {}]) async {
     final k = key.trim();
     if (k.isEmpty) return null;
@@ -66,24 +94,15 @@ class Tmdb {
     return s.length >= 4 ? s.substring(0, 4) : '';
   }
 
-  static final Map<String, List<TmdbItem>> _rel = {};
-
   /// Titres proches (recommandations TMDB) d'un film ou d'une série.
   static Future<List<TmdbItem>> related(String type, int id) async {
     if (id <= 0) return const [];
-    final ck = '$type.$id';
-    if (_rel[ck] != null) return _rel[ck]!;
-    final items = <TmdbItem>[];
-    for (final path in ['/$type/$id/recommendations', '/$type/$id/similar']) {
-      final j = await _get(path, {'language': 'fr-FR', 'page': '1'});
-      for (final r in (j?['results'] as List?) ?? const []) {
-        if (r is! Map) continue;
-        items.add(TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
-            _yearOf(r['release_date'] ?? r['first_air_date'])));
-      }
-      if (items.length >= 12) break;
-    }
-    return _rel[ck] = items;
+    final key = 'rel.$type.$id';
+    if (_mem[key] != null) return _mem[key]!;
+    final items = _items(await _get('/$type/$id/recommendations', {'language': 'fr-FR'}));
+    if (items.length < 12) items.addAll(_items(await _get('/$type/$id/similar', {'language': 'fr-FR'})));
+    if (items.isNotEmpty) _mem[key] = items;
+    return items;
   }
 
   static Map<int, String>? _logos;
@@ -130,127 +149,30 @@ class Tmdb {
     return url.isEmpty ? null : url;
   }
 
-  static final Map<String, List<TmdbItem>> _disc = {};
+  static const _day = Duration(hours: 24);
 
-  /// Découverte TMDB libre (ex. animés : genre 16 + langue japonaise), 24 h en cache.
-  static Future<List<TmdbItem>> discover(String type, Map<String, String> params, {int pages = 3}) async {
-    final ck = '$type.${params.entries.map((e) => '${e.key}=${e.value}').join('&')}';
-    if (_disc[ck] != null) return _disc[ck]!;
-    final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'tmdb.disc.$ck';
-    try {
-      final raw = prefs.getString(cacheKey);
-      if (raw != null) {
-        final j = jsonDecode(raw) as Map<String, dynamic>;
-        if (DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(asInt(j['at']))) < const Duration(hours: 24)) {
-          return _disc[ck] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
-        }
-      }
-    } catch (_) {}
-    final items = <TmdbItem>[];
-    for (var page = 1; page <= pages; page++) {
-      final j = await _get('/discover/$type', {'language': 'fr-FR', 'page': '$page', 'sort_by': 'popularity.desc', ...params});
-      final res = (j?['results'] as List?) ?? const [];
-      for (final r in res) {
-        if (r is! Map) continue;
-        items.add(TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
-            _yearOf(r['release_date'] ?? r['first_air_date'])));
-      }
-      if (res.length < 20) break;
-    }
-    if (items.isNotEmpty) {
-      await prefs.setString(cacheKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': [for (final i in items) i.toJson()]}));
-    }
-    return _disc[ck] = items;
-  }
+  /// Découverte TMDB libre (ex. animés : genre 16 + langue japonaise).
+  static Future<List<TmdbItem>> discover(String type, Map<String, String> params, {int pages = 3}) => _list(
+      'tmdb.disc.$type.${params.entries.map((e) => '${e.key}=${e.value}').join('&')}',
+      _day, '/discover/$type', {'sort_by': 'popularity.desc', ...params}, pages);
 
-  static final Map<String, List<TmdbItem>> _prov = {};
+  /// Titres populaires d'une plateforme en France (Netflix, Disney+…).
+  static Future<List<TmdbItem>> provider(String type, int providerId) => _list('tmdb.prov.$type.$providerId', _day, '/discover/$type',
+      {'sort_by': 'popularity.desc', 'watch_region': 'FR', 'with_watch_providers': '$providerId'}, 5);
 
-  /// Titres populaires d'une plateforme en France (Netflix, Disney+…), gardés 24 h en cache.
-  static Future<List<TmdbItem>> provider(String type, int providerId) async {
-    final ck = '$type.$providerId';
-    if (_prov[ck] != null) return _prov[ck]!;
-    final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'tmdb.prov.$ck';
-    try {
-      final raw = prefs.getString(cacheKey);
-      if (raw != null) {
-        final j = jsonDecode(raw) as Map<String, dynamic>;
-        final at = DateTime.fromMillisecondsSinceEpoch(asInt(j['at']));
-        if (DateTime.now().difference(at) < const Duration(hours: 24)) {
-          return _prov[ck] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
-        }
-      }
-    } catch (_) {}
-    final items = <TmdbItem>[];
-    for (final page in ['1', '2', '3', '4', '5']) {
-      final j = await _get('/discover/$type', {
-        'language': 'fr-FR',
-        'page': page,
-        'watch_region': 'FR',
-        'with_watch_providers': '$providerId',
-        'sort_by': 'popularity.desc',
-      });
-      final res = (j?['results'] as List?) ?? const [];
-      for (final r in res) {
-        if (r is! Map) continue;
-        items.add(TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
-            _yearOf(r['release_date'] ?? r['first_air_date'])));
-      }
-      if (res.length < 20) break;
-    }
-    if (items.isNotEmpty) {
-      await prefs.setString(cacheKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': [for (final i in items) i.toJson()]}));
-    }
-    return _prov[ck] = items;
-  }
+  /// Titres les plus regardés de la semaine (« movie » ou « tv »).
+  static Future<List<TmdbItem>> trending(String type) async =>
+      debugTrending?[type] ?? await _list('tmdb.trend.$type', const Duration(hours: 6), '/trending/$type/week', const {}, 3);
 
-  /// Titres les plus regardés de la semaine (« movie » ou « tv »), gardés 6 h en cache.
-  static Future<List<TmdbItem>> trending(String type) async {
-    final dbg = debugTrending?[type];
-    if (dbg != null) return dbg;
-    if (_mem[type] != null) return _mem[type]!;
-    final prefs = await SharedPreferences.getInstance();
-    final cacheKey = 'tmdb.trend.$type';
-    try {
-      final raw = prefs.getString(cacheKey);
-      if (raw != null) {
-        final j = jsonDecode(raw) as Map<String, dynamic>;
-        final at = DateTime.fromMillisecondsSinceEpoch(asInt(j['at']));
-        if (DateTime.now().difference(at) < const Duration(hours: 6)) {
-          return _mem[type] = [for (final e in j['items'] as List) TmdbItem.fromJson(Map<String, dynamic>.from(e))];
-        }
-      }
-    } catch (_) {}
-    final items = <TmdbItem>[];
-    // Deux pages : plus de chances de trouver 10 titres disponibles sur ton serveur
-    for (final page in ['1', '2', '3']) {
-      final j = await _get('/trending/$type/week', {'language': 'fr-FR', 'page': page});
-      for (final r in (j?['results'] as List?) ?? const []) {
-        if (r is! Map) continue;
-        items.add(TmdbItem(
-          asInt(r['id']),
-          asStr(r['title'] ?? r['name']),
-          asStr(r['original_title'] ?? r['original_name']),
-          _yearOf(r['release_date'] ?? r['first_air_date']),
-        ));
-      }
-    }
-    if (items.isNotEmpty) {
-      _mem[type] = items;
-      prefs.setString(cacheKey, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': items}));
-    }
-    return items;
-  }
-
-  /// Identifiant TMDB d'une série d'après son nom (quand le serveur ne le donne pas).
-  static Future<int?> findTv(String name, String year) async {
+  /// Identifiant TMDB d'après le nom (quand le serveur ne le donne pas).
+  static Future<int?> _find(String type, String name, String year, String yearKey) async {
     final q = cleanTitle(name);
     if (q.isEmpty) return null;
-    final j = await _get('/search/tv', {'query': q, 'language': 'fr-FR', if (year.length == 4) 'first_air_date_year': year});
-    final res = (j?['results'] as List?) ?? const [];
-    return res.isEmpty ? null : asInt((res.first as Map)['id']);
+    return _items(await _get('/search/$type', {'query': q, 'language': 'fr-FR', if (year.length == 4) yearKey: year})).firstOrNull?.id;
   }
+
+  static Future<int?> findTv(String name, String year) => _find('tv', name, year, 'first_air_date_year');
+  static Future<int?> findMovie(String name, String year) => _find('movie', name, year, 'year');
 
   /// Fiche d'un film d'après un nom de fichier (pour « Mes vidéos »).
   static Future<TmdbMovie?> searchMovie(String name, String year) async {
@@ -267,14 +189,6 @@ class Tmdb {
     String img(dynamic p, int w) => asStr(p).isEmpty ? '' : 'https://image.tmdb.org/t/p/w$w${asStr(p)}';
     return TmdbMovie(asStr(m['title']), _yearOf(m['release_date']), img(m['poster_path'], 500), img(m['backdrop_path'], 1280),
         asStr(m['overview']));
-  }
-
-  static Future<int?> findMovie(String name, String year) async {
-    final q = cleanTitle(name);
-    if (q.isEmpty) return null;
-    final j = await _get('/search/movie', {'query': q, 'language': 'fr-FR', if (year.length == 4) 'year': year});
-    final res = (j?['results'] as List?) ?? const [];
-    return res.isEmpty ? null : asInt((res.first as Map)['id']);
   }
 
   /// Bande-annonce YouTube (français d'abord, sinon anglais).
@@ -305,14 +219,6 @@ class Tmdb {
 
 // ---------------- Correspondance avec le catalogue du serveur ----------------
 
-const _accents = {
-  'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a', 'å': 'a',
-  'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
-  'î': 'i', 'ï': 'i', 'í': 'i', 'ì': 'i',
-  'ô': 'o', 'ö': 'o', 'ó': 'o', 'ò': 'o', 'õ': 'o', 'ø': 'o',
-  'û': 'u', 'ü': 'u', 'ú': 'u', 'ù': 'u', 'ÿ': 'y', 'ñ': 'n', 'œ': 'oe', 'æ': 'ae',
-};
-
 // Préfixes de serveurs IPTV : « |FR| », « [VF] », « FR - », « 4K: », « NF - »…
 final _prefix = RegExp(
     r'^\s*(\|[^|]{1,8}\|\s*|\[[^\]]{1,10}\]\s*|(fr|en|es|de|it|pt|ar|tr|nl|pl|ru|uk|us|be|ca|ch|vf|vo|vff|vfq|vost|vostfr|multi|4k|hd|fhd|uhd|sd|nf|amz|dnp|nflx|top)\s*[-:|»]\s*)+',
@@ -325,13 +231,7 @@ final _nonAlnum = RegExp(r'[^a-z0-9]+');
 
 /// Titre « nettoyé » pour comparer : « FR - Inception (2010) 4K » → « inception ».
 String normTitle(String raw) {
-  var s = raw.toLowerCase();
-  final b = StringBuffer();
-  for (final ch in s.split('')) {
-    b.write(_accents[ch] ?? ch);
-  }
-  s = b.toString();
-  s = s.replaceFirst(_prefix, ' ');
+  var s = fold(raw).replaceFirst(_prefix, ' ');
   s = s.replaceAll(_brackets, ' ').replaceAll(_year, ' ').replaceAll(_junk, ' ');
   s = s.replaceAll('&', ' and ').replaceAll(_nonAlnum, ' ').trim();
   return s.replaceAll(RegExp(r'\s+'), ' ');
@@ -385,8 +285,6 @@ class TitleIndex {
 
   static final _article = RegExp(r'^(the|le|la|les|l|un|une) ');
 
-  static final _anyYear = RegExp(r'\b(19|20)\d{2}\b');
-
   static final _hiRes = RegExp(r'(\b|_)(4k|uhd|2160p?|3d|sbs|hdr\d*|dolby\s*vision|dv|remux)(\b|_)', caseSensitive: false);
   static final _fhd = RegExp(r'(\b|_)(fhd|1080p?|full\s*hd)(\b|_)', caseSensitive: false);
 
@@ -420,7 +318,7 @@ class TitleIndex {
       if (strict && it.year.isNotEmpty) {
         // Mode strict : jamais un titre d'une autre année (Les 4 Fantastiques 2005 ≠ 2015)
         for (final h in hits) {
-          if (h < list.length && !_anyYear.hasMatch(name(list[h]))) return list[h];
+          if (h < list.length && !_year.hasMatch(name(list[h]))) return list[h];
         }
         continue;
       }

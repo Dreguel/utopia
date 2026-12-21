@@ -175,6 +175,14 @@ def patch_android():
         if "androidx.core:core" not in g:
             write(app_groovy, g + "\ndependencies {\n    implementation 'androidx.core:core:1.13.1'\n}\n")
 
+    # Toutes les TV et tous les téléphones ont un processeur ARM : sans les moteurs x86, l'APK perd 38 Mo
+    app = app_kts if os.path.exists(app_kts) else app_groovy
+    g = read(app)
+    if "lib/x86_64" not in g:
+        items = '("lib/x86_64/**", "lib/x86/**")'
+        items = "setOf" + items if app.endswith(".kts") else items.replace("(", "[").replace(")", "]")
+        write(app, g + "\nandroid {\n    packaging {\n        jniLibs {\n            excludes += " + items + "\n        }\n    }\n}\n")
+
     # Certains modules (ex. bonsoir 5) visent une vieille version d'Android :
     # on force une compileSdk récente pour tous les modules Android.
     fixes = os.path.join(ROOT, "android", "onde-fixes.gradle")

@@ -152,7 +152,7 @@ class _ShellState extends State<Shell> {
   Widget _body(AppState s) {
     if (s.loading && !s.hasCatalog) return const _Loading();
     if (!s.hasCatalog && s.loadError != null) return _LoadError(error: s.loadError!);
-    return KeyedSubtree(key: ValueKey(tab), child: _page());
+    return Appear(key: ValueKey(tab), dy: 12, durationMs: 220, child: _page());
   }
 
   @override
