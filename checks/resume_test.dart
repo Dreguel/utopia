@@ -18,13 +18,15 @@ class _Binding extends LiveTestWidgetsFlutterBinding {
   bool get overrideHttpClient => false; // vrai réseau local
 }
 
-enum Mode { normal, uneConnexion, sansSaut }
+enum Mode { normal, uneConnexion, sansSaut, panne }
 
 /// Serveur de films : normal, limité à une connexion, ou qui ignore les sauts.
 Future<HttpServer> serve(File film, Mode mode) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final size = await film.length();
   var active = 0;
+  final clock = Stopwatch()..start();
+  bool down() => mode == Mode.panne && clock.elapsed.inSeconds > 8 && clock.elapsed.inSeconds < 50;
   server.listen((req) async {
     final refused = mode == Mode.uneConnexion && active > 0;
     final range = RegExp(r'bytes=(\d+)').firstMatch(req.headers.value('range') ?? '');
@@ -32,6 +34,7 @@ Future<HttpServer> serve(File film, Mode mode) async {
     final from = jump ? int.parse(range[1]!) : 0;
     // Connexion brute : on voit tout de suite quand le lecteur raccroche
     final socket = await req.response.detachSocket(writeHeaders: false);
+    if (down()) return socket.destroy();
     if (refused) {
       socket.write('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
       await socket.close();
@@ -49,7 +52,7 @@ Future<HttpServer> serve(File film, Mode mode) async {
           'Connection: close\r\n\r\n');
       await f.setPosition(from);
       // Débit limité : la connexion reste ouverte, comme sur un vrai serveur
-      while (!gone) {
+      while (!gone && !down()) {
         final b = await f.read(32 * 1024);
         if (b.isEmpty) break;
         socket.add(b);
@@ -131,6 +134,10 @@ void main() {
   testWidgets('serveur sans saut : lit quand même, sans perdre la position', (tester) async {
     expect(await watch(tester, Mode.sansSaut, secs: 45), 900);
     expect(ErrorLog.entries.join(), contains('ÉCHEC'));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('coupure du réseau en plein film : reprend là où on en était', (tester) async {
+    expect(await watch(tester, Mode.panne, secs: 85), inInclusiveRange(925, 990));
   }, skip: !tools, timeout: limit);
 
   testWidgets('film jamais vu : part du début et se sauvegarde', (tester) async {

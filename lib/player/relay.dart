@@ -17,6 +17,9 @@ class Relay {
   HttpClient? _client;
   int _turn = 0;
 
+  /// Le serveur a répondu, mais pour dire non (à distinguer d'une coupure du réseau).
+  bool refused = false;
+
   /// Serveurs repérés comme ayant besoin du relais (jusqu'à la fermeture de l'appli).
   static final hosts = <String>{};
 
@@ -39,16 +42,22 @@ class Relay {
     final client = _client = HttpClient()
       ..userAgent = _userAgent
       ..autoUncompress = false
+      ..badCertificateCallback = ((_, __, ___) => true) // comme le lecteur : beaucoup de serveurs IPTV sont auto-signés
       ..connectionTimeout = const Duration(seconds: 15);
     try {
       final range = req.headers.value(HttpHeaders.rangeHeader);
       HttpClientResponse? up;
       for (var i = 0; i < 12 && turn == _turn; i++) {
-        final r = await client.getUrl(_source);
-        if (range != null) r.headers.set(HttpHeaders.rangeHeader, range);
-        up = await r.close();
-        if (up.statusCode < 400 || up.statusCode == 404 || up.statusCode == 416) break;
-        await up.drain<void>();
+        try {
+          final r = await client.getUrl(_source);
+          if (range != null) r.headers.set(HttpHeaders.rangeHeader, range);
+          up = await r.close();
+          if (up.statusCode < 400 || up.statusCode == 404 || up.statusCode == 416) break;
+          refused = true;
+          await up.drain<void>();
+        } on IOException {
+          up = null; // certains serveurs coupent la ligne au lieu de répondre « refusé »
+        }
         await Future<void>.delayed(const Duration(milliseconds: 400));
       }
       if (up == null || turn != _turn) {

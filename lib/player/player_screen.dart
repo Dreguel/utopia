@@ -219,6 +219,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(player.stream.position.listen(_onPosition));
     _subs.add(player.stream.duration.listen((d) {
       _loaded = d > Duration.zero;
+      _wantedAt = DateTime.now();
       if (_pendingSeek != null && d > Duration.zero) {
         final target = _pendingSeek!;
         _pendingSeek = null;
@@ -413,6 +414,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         // Même le relais n'y arrive pas : on laisse la lecture, sans perdre la position sauvegardée
         Relay.hosts.remove(Uri.tryParse(_url)?.host);
         _wanted = null;
+        _protect ??= target;
         _logResume('ÉCHEC, le serveur refuse ${fmtDuration(target)}');
         _flash('Le serveur refuse de reprendre à ${fmtDuration(target)}');
         return;
@@ -707,12 +709,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!isLive && !_useRelay && (w != null || retries > 1)) {
       Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
       _logResume('$reason, on passe par le relais');
-    } else if (w != null && ++_wantedFails >= 3) {
+    } else if (w != null && ++_wantedFails >= (_relay?.refused ?? false ? 3 : 6)) {
+      // Refus du serveur (et pas une simple coupure du réseau) : on lit depuis le début, sans
+      // écraser la position connue
       resumeAt = null;
       _wanted = null;
+      _protect ??= w;
       _logResume('ÉCHEC après 3 relances ($reason)');
       _flash('Le serveur refuse de reprendre à ${fmtDuration(w)}');
     }
+    // Coupure en pleine lecture : l'endroit où on en était devient la position voulue
+    if (w == null && resumeAt != null && resumeAt > _near) _want(resumeAt);
     setState(() => reconnecting = true);
     try {
       await player.stop();
