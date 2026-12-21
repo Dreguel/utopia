@@ -768,9 +768,15 @@ class AppState extends ChangeNotifier {
     if (movieArt.length > 1500) movieArt.remove(movieArt.keys.first);
     // Écrit une seule fois quand on arrête de parcourir (le fichier peut contenir 1500 images)
     _artSave?.cancel();
-    _artSave = Timer(const Duration(seconds: 3),
-        () => _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v)))));
+    _artSave = Timer(const Duration(seconds: 3), flushArt);
     if (notify) notifyListeners();
+  }
+
+  void flushArt() {
+    if (_artSave == null) return;
+    _artSave!.cancel();
+    _artSave = null;
+    _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
   }
 
   final Set<int> _artAsked = {};

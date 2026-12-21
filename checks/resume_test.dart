@@ -26,40 +26,41 @@ Future<HttpServer> serve(File film, Mode mode) async {
   final size = await film.length();
   var active = 0;
   server.listen((req) async {
-    final res = req.response;
-    if (mode == Mode.uneConnexion && active > 0) {
-      res.statusCode = 403;
-      await res.close();
+    final refused = mode == Mode.uneConnexion && active > 0;
+    final range = RegExp(r'bytes=(\d+)').firstMatch(req.headers.value('range') ?? '');
+    final jump = mode != Mode.sansSaut && range != null;
+    final from = jump ? int.parse(range[1]!) : 0;
+    // Connexion brute : on voit tout de suite quand le lecteur raccroche
+    final socket = await req.response.detachSocket(writeHeaders: false);
+    if (refused) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+      await socket.close();
       return;
     }
     active++;
-    RandomAccessFile? f;
+    var gone = false;
+    socket.listen((_) {}, onDone: () => gone = true, onError: (_) => gone = true);
+    final f = await film.open();
     try {
-      final range = RegExp(r'bytes=(\d+)').firstMatch(req.headers.value('range') ?? '');
-      final from = mode == Mode.sansSaut || range == null ? 0 : int.parse(range[1]!);
-      res.statusCode = from > 0 || range != null && mode != Mode.sansSaut ? 206 : 200;
-      if (mode != Mode.sansSaut) {
-        res.headers
-          ..set('accept-ranges', 'bytes')
-          ..set('content-range', 'bytes $from-${size - 1}/$size');
-      }
-      res.contentLength = size - from;
-      res.bufferOutput = false;
-      f = await film.open();
+      socket.write('HTTP/1.1 ${jump ? '206 Partial Content' : '200 OK'}\r\nContent-Type: video/x-matroska\r\n'
+          'Content-Length: ${size - from}\r\n'
+          '${mode == Mode.sansSaut ? '' : 'Accept-Ranges: bytes\r\n'}'
+          '${jump ? 'Content-Range: bytes $from-${size - 1}/$size\r\n' : ''}'
+          'Connection: close\r\n\r\n');
       await f.setPosition(from);
       // Débit limité : la connexion reste ouverte, comme sur un vrai serveur
-      while (true) {
+      while (!gone) {
         final b = await f.read(32 * 1024);
         if (b.isEmpty) break;
-        res.add(b);
-        await res.flush();
+        socket.add(b);
+        await socket.flush();
         await Future<void>.delayed(const Duration(milliseconds: 15));
       }
-      await res.close();
     } catch (_) {
     } finally {
-      await f?.close();
       active--;
+      await f.close();
+      socket.destroy();
     }
   });
   return server;
@@ -81,6 +82,7 @@ void main() {
       '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '500k', '-g', '100', '-c:a', 'aac', film.path,
     ]);
     expect(r.exitCode, 0, reason: '${r.stderr}');
+    // ignore: invalid_use_of_visible_for_testing_member
     SharedPreferences.setMockInitialValues({});
     await AppState.I.init();
   });

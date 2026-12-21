@@ -380,6 +380,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
       ..._subProps(),
+      if (PlayerScreen.headless) ...{'vid': 'auto', 'ao': 'null'},
     };
     for (final e in props.entries) {
       try {

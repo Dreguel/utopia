@@ -45,6 +45,7 @@ Future<void> settle(WidgetTester tester, [int steps = 6]) async {
 }
 
 Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
+  addTearDown(AppState.I.flushArt);
   await tester.pumpWidget(MaterialApp(
     theme: buildTheme(),
     shortcuts: tvShortcuts,
