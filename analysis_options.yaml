@@ -1,0 +1,26 @@
+analyzer:
+  errors:
+    todo: ignore
+linter:
+  rules:
+    - use_build_context_synchronously
+    - cancel_subscriptions
+    - close_sinks
+    - unawaited_futures
+    - avoid_print
+    - no_logic_in_create_state
+    - await_only_futures
+    - unnecessary_null_comparison
+    - always_declare_return_types
+    - avoid_returning_null_for_void
+    - empty_catches
+    - control_flow_in_finally
+    - throw_in_finally
+    - iterable_contains_unrelated_type
+    - list_remove_unrelated_type
+    - unrelated_type_equality_checks
+    - valid_regexps
+    - no_duplicate_case_values
+    - collection_methods_unrelated_type
+    - avoid_type_to_string
+    - discarded_futures
