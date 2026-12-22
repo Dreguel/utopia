@@ -108,12 +108,16 @@ void main() {
         ),
       ]),
     ));
+    var near = 0;
     final end = DateTime.now().add(Duration(seconds: secs));
     while (DateTime.now().isBefore(end)) {
       await tester.pump(const Duration(milliseconds: 200));
       // Comme media_kit_video 1.3.1 sur Android : retour à 0 dès que l'écran vidéo est prêt
       final player = (tester.state(find.byType(PlayerScreen)) as dynamic).player as Player;
-      if (parasites > 0 && player.state.position.inSeconds >= from - 5) {
+      // (vu sur une TV : environ 3 s après être arrivé au bon endroit)
+      if (parasites > 0 && player.state.position.inSeconds >= from - 5) near++;
+      if (near == 6) {
+        near = 0;
         parasites--;
         await player.seek(Duration.zero);
         await tester.pump(const Duration(milliseconds: 700));

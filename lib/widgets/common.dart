@@ -115,6 +115,26 @@ class _FocusableState extends State<Focusable> {
     widget.onTap?.call();
   }
 
+  /// Amène l'élément à l'écran.
+  void _reveal(Duration d) {
+    final ro = context.findRenderObject();
+    if (ro is! RenderBox || !ro.hasSize) {
+      // Sélectionné avant même d'être affiché (ouverture de l'appli) : juste après
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _focused && (context.findRenderObject() as RenderBox?)?.hasSize == true) _reveal(Duration.zero);
+      });
+      return;
+    }
+    final pos = NearestScrollOnly.of(context) ? Scrollable.maybeOf(context)?.position : null;
+    if (pos != null) {
+      // Dans une ligne de l'accueil TV : seulement le défilement gauche/droite de la ligne
+      // (le haut/bas est géré par la page, qui cale la ligne entière avec son titre)
+      pos.ensureVisible(ro, alignment: widget.scrollAlignment, duration: d, curve: Curves.easeOutCubic);
+    } else {
+      Scrollable.ensureVisible(context, alignment: widget.scrollAlignment, duration: d, curve: Curves.easeOutCubic);
+    }
+  }
+
   void _setPressed(bool v) {
     if (mounted && _pressed != v) setState(() => _pressed = v);
   }
@@ -184,15 +204,7 @@ class _FocusableState extends State<Focusable> {
             Focusable._lastMove = now;
             // Navigation rapide : on saute directement (comme Netflix) ; sinon petit glissement court
             final d = rapid ? Duration.zero : Look.cur.dur(170);
-            final pos = NearestScrollOnly.of(context) ? Scrollable.maybeOf(context)?.position : null;
-            final ro = context.findRenderObject();
-            if (pos != null && ro != null) {
-              // Dans une ligne de l'accueil TV : seulement le défilement gauche/droite de la ligne
-              // (le haut/bas est géré par la page, qui cale la ligne entière avec son titre)
-              pos.ensureVisible(ro, alignment: widget.scrollAlignment, duration: d, curve: Curves.easeOutCubic);
-            } else {
-              Scrollable.ensureVisible(context, alignment: widget.scrollAlignment, duration: d, curve: Curves.easeOutCubic);
-            }
+            _reveal(d);
           }
           widget.onFocus?.call(f);
         },

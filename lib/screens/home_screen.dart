@@ -87,7 +87,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showRail(String id) {
     final ctx = _railNode(id).context;
-    if (ctx == null) return;
+    final ro = ctx?.findRenderObject();
+    if (ctx == null || ro is! RenderBox || !ro.hasSize) return; // pas encore affichée
     final now = DateTime.now();
     final rapid = now.difference(_lastRail) < const Duration(milliseconds: 200);
     _lastRail = now;
