@@ -1,0 +1,37 @@
+name: Diagnostic
+on: {push: {branches: [diag]}}
+permissions: {contents: write}
+jobs:
+  boucle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - name: APK
+        run: |
+          flutter create --platforms=android --org com.dreguel --project-name onde . >/dev/null
+          python3 -m pip install --break-system-packages pillow >/dev/null || python3 -m pip install pillow >/dev/null
+          python3 tool/patch_platforms.py
+          grep -rl 'lib/x86_64' android | xargs sed -i 's#"lib/x86_64/\*\*", "lib/x86/\*\*"#"lib/none/**"#'
+          M=$(find android -name MainActivity.kt); sed -i 's/"isTv" -> result.success(isTv())/"isTv" -> result.success(true)/' $M
+          flutter pub get >/dev/null
+          for i in 1 2 3; do flutter build apk --debug --target-platform android-x64 && break; sleep 20; done 2>&1 | grep -E "^e: |rror|Built|wrong" | sed 's/^/PERF /'
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; sudo apt-get install -y -qq ffmpeg >/dev/null
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: tv_1080p
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash ./emu.sh
+      - if: always()
+        run: |
+          cd /tmp/o && git init -q -b emu && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add . && git commit -qm emu
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" emu
