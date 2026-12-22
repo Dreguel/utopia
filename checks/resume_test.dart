@@ -91,7 +91,7 @@ void main() {
   });
 
   // (seulement les secondes passées, pas la position exacte : elle avance pendant le test)
-  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26}) async {
+  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0}) async {
     ErrorLog.entries.clear();
     Relay.hosts.clear();
     final server = await serve(film, mode);
@@ -111,6 +111,13 @@ void main() {
     final end = DateTime.now().add(Duration(seconds: secs));
     while (DateTime.now().isBefore(end)) {
       await tester.pump(const Duration(milliseconds: 200));
+      // Comme media_kit_video 1.3.1 sur Android : retour à 0 dès que l'écran vidéo est prêt
+      final player = (tester.state(find.byType(PlayerScreen)) as dynamic).player as Player;
+      if (parasites > 0 && player.state.position.inSeconds >= from - 5) {
+        parasites--;
+        await player.seek(Duration.zero);
+        await tester.pump(const Duration(milliseconds: 700));
+      }
     }
     expect(find.text('Lecture impossible'), findsNothing, reason: ErrorLog.entries.join('\n'));
     await tester.pumpWidget(const SizedBox());
@@ -124,6 +131,10 @@ void main() {
 
   testWidgets('serveur normal : reprend à 15:00', (tester) async {
     expect(await watch(tester, Mode.normal), inInclusiveRange(905, 960));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('le moteur vidéo revient à 0 tout seul : on retourne à 15:00', (tester) async {
+    expect(await watch(tester, Mode.normal, parasites: 2), inInclusiveRange(903, 960));
   }, skip: !tools, timeout: limit);
 
   testWidgets('serveur à une seule connexion : reprend aussi à 15:00', (tester) async {
