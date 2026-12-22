@@ -1053,7 +1053,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Aucun panneau ouvert par-dessus (sinon on lui volerait la sélection de la télécommande).
-  bool get _onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+  bool get _onTop => mounted;
 
   void _hideControls() {
     if (!_onTop) return;
