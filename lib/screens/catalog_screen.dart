@@ -126,6 +126,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 dy: 10,
                 durationMs: 260,
                 child: GridView.builder(
+                addAutomaticKeepAlives: false,
                 controller: _scroll,
                 clipBehavior: Clip.none,
                 // Une rangée d'avance prête (images comprises) quand on descend

@@ -160,6 +160,7 @@ class _LiveScreenState extends State<LiveScreen> {
         final Widget channelList;
         if (packs != null && packs.isNotEmpty) {
           channelList = ListView.builder(
+            addAutomaticKeepAlives: false,
             controller: _scroll,
             padding: padding,
             itemExtent: 86,
@@ -182,6 +183,7 @@ class _LiveScreenState extends State<LiveScreen> {
           );
         } else {
           channelList = ListView.builder(
+            addAutomaticKeepAlives: false,
             controller: _scroll,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: padding,

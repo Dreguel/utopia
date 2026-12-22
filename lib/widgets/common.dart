@@ -8,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/badges.dart';
 import '../core/image_cache.dart';
 import '../core/look.dart';
+import '../core/native.dart';
 import '../core/theme.dart';
 import 'panels.dart';
 
@@ -87,12 +88,14 @@ class _FocusableState extends State<Focusable> {
   @override
   void initState() {
     super.initState();
+    _node.onKeyEvent = _onKey;
     if (widget.autofocus) Focusable.preferred = _node;
   }
 
   @override
   void didUpdateWidget(Focusable old) {
     super.didUpdateWidget(old);
+    _node.onKeyEvent = _onKey;
     if (widget.autofocus && !old.autofocus) Focusable.preferred = _node;
   }
 
@@ -163,22 +166,17 @@ class _FocusableState extends State<Focusable> {
     final radius = widget.card ? l.cardRadius * widget.radius / 12 : widget.radius * l.radius;
     final showBorder = widget.showBorder && (!widget.card || l.cardBorder);
     final shadow = !AppState.I.lite && (!widget.card || l.cardShadow) ? l.shadows : 0.0;
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: _onKey,
-      child: FocusableActionDetector(
+    final focus = Focus(
         focusNode: _node,
         autofocus: widget.autofocus,
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-            _tap();
-            return null;
-          }),
-        },
         onFocusChange: (f) {
           if (!mounted) return;
-          setState(() => _focused = f);
+          setState(() {
+            _focused = f;
+            // Parti pendant l'appui (page ouverte) : la carte ne reste pas « enfoncée »
+            if (!f) _pressed = _okDown = false;
+          });
+          if (!f) _holdTimer?.cancel();
           // Au doigt, on ne fait pas défiler la page toute seule (seulement à la télécommande)
           if (f && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
             final now = DateTime.now();
@@ -244,7 +242,17 @@ class _FocusableState extends State<Focusable> {
             ),
           ),
         ),
-      ),
+    );
+    // Les cartes (appui long possible) gèrent OK elles-mêmes : un composant de moins par affiche
+    if (widget.onLongPress != null) return focus;
+    return Actions(
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+          _tap();
+          return null;
+        }),
+      },
+      child: focus,
     );
   }
 }
@@ -509,6 +517,11 @@ class GlassBadge extends StatelessWidget {
       );
 }
 
+/// Zone tactile autour d'une carte (inutile sur TV : l'image réagit déjà).
+Widget _touch(VoidCallback onTap, VoidCallback? onLongPress, Widget child) => Native.isTv
+    ? child
+    : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, onLongPress: onLongPress, child: child);
+
 class PosterCard extends StatelessWidget {
   final String title;
   final String image;
@@ -542,11 +555,10 @@ class PosterCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Toute la vignette (image + titre) réagit au doigt
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: SizedBox(
+    return _touch(
+      onTap,
+      onLongPress,
+      SizedBox(
         width: width,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,11 +682,10 @@ class WideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final logo = fit == BoxFit.contain;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: SizedBox(
+    return _touch(
+      onTap,
+      onLongPress,
+      SizedBox(
         width: width,
         child: Focusable(
           onTap: onTap,
@@ -842,15 +853,15 @@ class Rail extends StatelessWidget {
           ),
         SizedBox(
           height: height,
-          child: ListView.separated(
+          child: ListView.builder(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
+            addAutomaticKeepAlives: false,
             // Prépare quelques cartes d'avance : les images sont déjà prêtes quand on avance
             cacheExtent: AppState.I.fades ? 640 : 300,
             padding: EdgeInsets.symmetric(horizontal: 20 * Look.cur.density, vertical: 8),
             itemCount: count,
-            separatorBuilder: (_, __) => SizedBox(width: Look.cur.cardGap),
-            itemBuilder: builder,
+            itemBuilder: (c, i) => Padding(padding: EdgeInsets.only(left: i == 0 ? 0 : Look.cur.cardGap), child: builder(c, i)),
           ),
         ),
       ],
