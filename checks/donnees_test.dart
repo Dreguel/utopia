@@ -1,0 +1,45 @@
+// Lecture de réponses abîmées : aucune ne doit faire perdre tout un catalogue ni planter.
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:onde/core/app_state.dart';
+import 'package:onde/core/models.dart';
+
+import 'donnees_tordues.dart';
+
+void main() {
+  test('un champ bizarre ne fait pas perdre tout le catalogue', () {
+    final c = lireTordu();
+    expect(c.errors, isEmpty);
+    expect(c.movies!.length, greaterThan(100));
+    expect(c.series!.length, 60);
+    expect(c.live!.length, 90);
+  });
+  test('nombres impossibles', () {
+    for (final v in bizarres) {
+      expect(() => asInt(v), returnsNormally, reason: '$v');
+      expect(asDouble(v).isFinite, isTrue, reason: '$v');
+      expect(() => imageFrom(v), returnsNormally, reason: '$v');
+    }
+  });
+  test('fiches de 300 films et séries bizarres', () {
+    for (var i = 0; i < 300; i++) {
+      expect(() => MovieInfo.fromJson(infosFilm(i)), returnsNormally, reason: 'film $i');
+      expect(() => SeriesInfo.fromJson(infosSerie(i)), returnsNormally, reason: 'série $i ${jsonEncode(infosSerie(i))}');
+    }
+  });
+  test('réponses coupées en plein milieu ou qui ne sont pas du JSON', () {
+    final bon = films();
+    for (final t in ['', ' ', '[]', '{}', '[', '[null]', '[1,2]', '["a"]', '{"a":1}', '<html>502</html>', bon.substring(0, bon.length ~/ 2), '[{"stream_id":1}]']) {
+      for (final s in ['live_cats', 'vod_cats', 'series_cats', 'live', 'vod', 'series']) {
+        expect(() => readCatalog((null, {s: Uint8List.fromList(utf8.encode(t))}, <String>{})), returnsNormally, reason: '$s : $t');
+      }
+    }
+  });
+  test('adresses de serveur tapées n’importe comment', () {
+    for (final v in [...bizarres.map((x) => '$x'), 'exemple.com:abc', 'http://', '://', 'http://a:b@c:80/x?y=1', 'HTTP://EXEMPLE.com:8080/get.php?username=a&password=b', 'http://[::1]:80']) {
+      expect(() => Account.normalizeServer(v), returnsNormally, reason: v);
+    }
+  });
+}
