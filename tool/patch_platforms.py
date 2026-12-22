@@ -416,8 +416,10 @@ class MainActivity : FlutterActivity() {
         answerIntro(ok)
         try { introVideo?.release() } catch (e: Exception) {}
         introVideo = null
-        introBox?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        // Oublié avant d'être retiré : le retrait détruit la surface, qui rappelle cette fonction
+        val box = introBox
         introBox = null
+        (box?.parent as? android.view.ViewGroup)?.removeView(box)
     }
 
     private fun playIntroVideo(name: String, sound: Boolean, endMs: Int, result: MethodChannel.Result) {
