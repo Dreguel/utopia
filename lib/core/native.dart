@@ -77,6 +77,18 @@ class Native {
     }
   }
 
+  /// Compresseur audio d'Android : 0 = éteint, 1 = voix claires, 2 = nuit.
+  /// Répond la session audio à donner au lecteur (null si l'appareil n'en est pas capable).
+  static Future<int?> voice(int mode) async {
+    if (!_isAndroid) return null;
+    try {
+      final id = await _android.invokeMethod<int>('voice', {'mode': mode});
+      return id == null || id <= 0 ? null : id;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> stopIntro() async {
     if (!canSwitchIcon) return;
     try {

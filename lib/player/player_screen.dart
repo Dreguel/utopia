@@ -19,6 +19,7 @@ import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/panels.dart';
 import 'relay.dart';
+import 'voice.dart';
 import 'tracks.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -392,6 +393,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         debugPrint('[UTOPIA] propriété ${e.key} ignorée: $err');
       }
     }
+    await Voice.apply(player);
   }
 
   /// Vérifie que la lecture a vraiment repris au bon endroit, une fois lancée (jamais pendant le
@@ -1139,7 +1141,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final audios = realAudio(t);
     final variants = frenchVariants(audios);
     final subs = realSubs(t);
-    var openStyle = false;
+    Future<void> Function()? next;
     await showPanel(
       context,
       title: 'Audio et sous-titres',
@@ -1159,6 +1161,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 AppState.I.setAudioPref(v == 'qc' ? 'fr-CA' : (v == 'fr' ? 'fr-FR' : audios[i].language ?? ''), audios[i].title ?? '');
               },
             ),
+          PanelOption(
+            label: 'Voix et bruitages…',
+            sublabel: AppState.voiceModes.firstWhere((m) => m.key == AppState.I.voiceMode).value,
+            icon: Icons.record_voice_over_rounded,
+            onTap: () => next = _openVoice,
+          ),
         ]),
         PanelSection('Sous-titres', [
           PanelOption(
@@ -1183,12 +1191,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
             sublabel: 'Taille, couleur, fond, position, décalage',
             icon: Icons.tune_rounded,
             selected: false,
-            onTap: () => openStyle = true,
+            onTap: () => next = _openSubStyle,
           ),
         ]),
       ],
     );
-    if (openStyle && mounted) return _openSubStyle();
+    if (next != null && mounted) return next!();
+    if (mounted) _showControls();
+  }
+
+  Future<void> _openVoice() async {
+    const details = {1: 'Voix plus fortes, explosions retenues', 2: 'Tout au même niveau, pour ne réveiller personne', 0: 'Comme au cinéma, sans retouche'};
+    await showPanel(context, title: 'Voix et bruitages', sections: [
+      PanelSection('', [
+        for (final m in AppState.voiceModes)
+          PanelOption(
+            label: m.value,
+            sublabel: details[m.key]!,
+            selected: m.key == AppState.I.voiceMode,
+            onTap: () async {
+              await AppState.I.setOpt('voice', m.key);
+              if (mounted) await Voice.apply(player, playing: true);
+            },
+          ),
+      ]),
+    ]);
     if (mounted) _showControls();
   }
 
