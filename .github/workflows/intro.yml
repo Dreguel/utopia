@@ -23,7 +23,7 @@ jobs:
           flutter test tool/intro_frames_test.dart --update-goldens --dart-define=SON=${{ matrix.son }}
           # Lumière diffusée autour des zones claires (impossible à calculer en direct sur une TV), grain très fin
           ffmpeg -v error -y -framerate 60 -i tool/images/%03d.png -i assets/intro_${{ matrix.son }}.m4a -filter_complex \
-            "[0:v]format=gbrp,split=3[a][b][c];[b]gblur=sigma=14[b1];[c]gblur=sigma=60:steps=2[c1];[a][b1]blend=all_mode=screen:all_opacity=0.45[d];[d][c1]blend=all_mode=screen:all_opacity=0.55,tpad=stop_mode=clone:stop_duration=1.2,noise=alls=2:allf=t,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]" \
+            "[0:v]format=gbrp,split=3[a][b][c];[b]lutrgb=r=max(val-56\,0):g=max(val-56\,0):b=max(val-56\,0),gblur=sigma=14[b1];[c]lutrgb=r=max(val-56\,0):g=max(val-56\,0):b=max(val-56\,0),gblur=sigma=60:steps=2[c1];[a][b1]blend=all_mode=screen:all_opacity=0.55[d];[d][c1]blend=all_mode=screen:all_opacity=0.7,tpad=stop_mode=clone:stop_duration=1.2,noise=alls=2:allf=t,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]" \
             -map "[v]" -map 1:a -c:v libx264 -preset slow -profile:v high -level 4.2 -crf 21 -g 60 -aq-mode 3 -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
             -c:a copy -t 4.4 -movflags +faststart intro_${{ matrix.son }}.mp4
           ffmpeg -v error -y -i intro_${{ matrix.son }}.mp4 -vf "select='gte(n,60)*not(mod(n-60,9))',scale=640:-2,tile=4x4" -frames:v 1 planche.png

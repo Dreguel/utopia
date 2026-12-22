@@ -402,8 +402,96 @@ class MainActivity : FlutterActivity() {
         android.os.Handler(mainLooper).postDelayed({ if (intro === p) fadeIntro(v - 0.1f) }, 30)
     }
 
+    // ---- Intro des TV : une vraie vidéo, lue par la puce vidéo (la puce graphique est trop lente)
+    private var introBox: android.widget.FrameLayout? = null
+    private var introVideo: android.media.MediaPlayer? = null
+    private var introAnswer: MethodChannel.Result? = null
+
+    private fun answerIntro(ok: Boolean) {
+        introAnswer?.success(ok)
+        introAnswer = null
+    }
+
+    private fun closeIntroVideo(ok: Boolean) {
+        answerIntro(ok)
+        try { introVideo?.release() } catch (e: Exception) {}
+        introVideo = null
+        introBox?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        introBox = null
+    }
+
+    private fun playIntroVideo(name: String, sound: Boolean, endMs: Int, result: MethodChannel.Result) {
+        closeIntroVideo(false)
+        introAnswer = result
+        val main = android.os.Handler(mainLooper)
+        val box = android.widget.FrameLayout(this)
+        introBox = box
+        box.setBackgroundColor(0xFF08080E.toInt())
+        val screen = android.view.SurfaceView(this)
+        screen.setZOrderMediaOverlay(true) // devant l'affichage de l'appli
+        box.addView(screen, android.widget.FrameLayout.LayoutParams(-1, -1))
+        screen.holder.addCallback(object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(h: android.view.SurfaceHolder) {
+                if (introBox !== box || introVideo != null) return
+                try {
+                    val key = io.flutter.FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/intro_$name.mp4")
+                    val fd = assets.openFd(key)
+                    val p = android.media.MediaPlayer()
+                    introVideo = p
+                    p.setAudioAttributes(android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE).build())
+                    p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                    fd.close()
+                    p.setDisplay(h)
+                    if (!sound) p.setVolume(0f, 0f)
+                    p.setOnErrorListener { _, _, _ -> closeIntroVideo(false); true }
+                    p.setOnCompletionListener { closeIntroVideo(true) }
+                    p.setOnPreparedListener {
+                        it.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+                        it.start()
+                    }
+                    p.prepareAsync()
+                } catch (e: Exception) {
+                    closeIntroVideo(false)
+                }
+            }
+            override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, hh: Int) {}
+            override fun surfaceDestroyed(h: android.view.SurfaceHolder) { if (introBox === box) closeIntroVideo(true) }
+        })
+        addContentView(box, android.view.ViewGroup.LayoutParams(-1, -1))
+        val born = android.os.SystemClock.uptimeMillis()
+        main.post(object : Runnable {
+            override fun run() {
+                if (introBox !== box || introAnswer == null) return
+                val at = try { introVideo?.currentPosition ?: 0 } catch (e: Exception) { 0 }
+                if (at >= endMs) return hideIntroVideo()
+                // Rien au bout de 3 s : on n'attend pas
+                if (at == 0 && android.os.SystemClock.uptimeMillis() - born > 3000) return closeIntroVideo(false)
+                main.postDelayed(this, 16)
+            }
+        })
+    }
+
+    /** L'image est finie : on montre l'appli, l'écho du son se termine derrière. */
+    private fun hideIntroVideo() {
+        introBox?.let {
+            it.setBackgroundColor(0)
+            it.layoutParams = it.layoutParams.apply { width = 1; height = 1 }
+        }
+        answerIntro(true)
+    }
+
+    private fun fadeIntroVideo(v: Float) {
+        val p = introVideo ?: return
+        if (v <= 0f) return closeIntroVideo(true)
+        try { p.setVolume(v, v) } catch (e: Exception) { return closeIntroVideo(true) }
+        android.os.Handler(mainLooper).postDelayed({ if (introVideo === p) fadeIntroVideo(v - 0.1f) }, 30)
+    }
+
     override fun onStop() {
         stopIntro()
+        closeIntroVideo(true)
         super.onStop()
     }
 
@@ -470,8 +558,14 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "introPosition" -> result.success(try { intro?.currentPosition ?: -1 } catch (e: Exception) { -1 })
+                "introVideo" -> playIntroVideo(
+                    call.argument<String>("name")!!, call.argument<Boolean>("sound") == true, call.argument<Int>("end")!!, result)
                 "stopIntro" -> {
                     fadeIntro(1f)
+                    if (introVideo != null) {
+                        hideIntroVideo()
+                        fadeIntroVideo(1f)
+                    } else if (introBox != null) closeIntroVideo(true)
                     result.success(true)
                 }
                 "exit" -> {
