@@ -146,16 +146,14 @@ void rebuildEverything() {
   WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
-/// Transition d'écran : zoom habituel, mais en mode léger l'écran apparaît / disparaît d'un coup
-/// (le zoom oblige les petites box à recopier tout l'écran à chaque image → à-coup à l'ouverture).
-/// Transition d'écran : zoom habituel, mais en mode léger (ou animations coupées) l'écran
-/// apparaît / disparaît d'un coup. Peint aussi le dégradé d'arrière-plan derrière chaque page
+/// Transition d'écran : zoom habituel, mais sur TV et appareil modeste un voile
+/// uni se dissipe pendant que la page monte (aucun calque transparent plein écran). Peint aussi le dégradé d'arrière-plan derrière chaque page
 /// quand le profil en a choisi un.
 class FastPageTransitions extends PageTransitionsBuilder {
   final bool ios;
   const FastPageTransitions({this.ios = false});
 
-  static bool Function() isLite = () => false;
+  static bool Function() fades = () => true;
   static const _zoom = ZoomPageTransitionsBuilder();
   static const _cupertino = CupertinoPageTransitionsBuilder();
   static const _in = Threshold(0.0);
@@ -173,18 +171,34 @@ class FastPageTransitions extends PageTransitionsBuilder {
         child: page,
       );
     }
-    if (isLite()) {
-      // Appareil modeste : simple fondu rapide (pas de zoom ni de glissé à recalculer)
-      return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.55, curve: Curves.easeOut)),
-        child: page,
-      );
-    }
+    if (!fades()) return _veil(animation, secondaryAnimation, page);
     // Transitions rapides : l'animation se termine plus tôt
     final a = l.speed == 0 ? CurvedAnimation(parent: animation, curve: const Interval(0, 0.6)) : animation;
     final b = l.speed == 0 ? CurvedAnimation(parent: secondaryAnimation, curve: const Interval(0, 0.6)) : secondaryAnimation;
     return (ios ? _cupertino : _zoom).buildTransitions(route, context, a, b, page);
   }
+
+  /// [a] : cette page arrive / s'en va. [b] : une autre page arrive par-dessus / s'en va.
+  static Widget _veil(Animation<double> a, Animation<double> b, Widget page) => AnimatedBuilder(
+        animation: Listenable.merge([a, b]),
+        child: RepaintBoundary(child: page),
+        builder: (_, child) {
+          final leaving = a.status == AnimationStatus.reverse;
+          final v = b.status == AnimationStatus.reverse ? 1 - b.value : a.value;
+          final t = leaving ? 1.0 : Curves.easeOutCubic.transform(v.clamp(0.0, 1.0));
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              // (opacité 0 ou 1 seulement : rien à mélanger, la page qui part n'est plus dessinée)
+              Opacity(
+                opacity: leaving ? 0 : 1,
+                child: Transform.translate(offset: Offset(0, 18 * (1 - t)), child: child),
+              ),
+              if (t < 1) IgnorePointer(child: ColoredBox(color: C.bg.withValues(alpha: 1 - t))),
+            ],
+          );
+        },
+      );
 }
 
 ThemeData buildTheme() {

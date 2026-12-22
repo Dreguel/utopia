@@ -52,7 +52,7 @@ Future<void> showPanel(
 }
 
 /// Ouvre un panneau : il grandit depuis l'élément qui l'a ouvert (focus TV / dernier élément touché).
-/// Appareil modeste : il glisse seulement (aucun calque transparent plein écran à recalculer).
+/// TV et appareil modeste : il glisse seulement (aucun calque transparent plein écran à recalculer).
 Future<T?> _showSheet<T>(BuildContext context, bool side, Widget panel) {
   // Taille réelle de l'écran : sur TV, l'interface est agrandie et le focus se mesure à l'écran
   final size = View.of(context).physicalSize / View.of(context).devicePixelRatio;
@@ -60,7 +60,7 @@ Future<T?> _showSheet<T>(BuildContext context, bool side, Widget panel) {
   final origin = r == null || r.width <= 0 || r.width >= size.width * 0.9
       ? null
       : Alignment((r.center.dx / size.width * 2 - 1).clamp(-1.0, 1.0), (r.center.dy / size.height * 2 - 1).clamp(-1.0, 1.0));
-  final lite = AppState.I.lite;
+  final lite = !AppState.I.fades;
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,

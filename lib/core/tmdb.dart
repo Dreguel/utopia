@@ -259,6 +259,8 @@ Map<String, List<int>> _buildIndex(List<String> names) {
 class TitleIndex {
   static int _version = -1;
   static Map<String, List<int>> _movies = {}, _series = {};
+  static List<Movie> _movieList = const [];
+  static List<Series> _seriesList = const [];
   static Future<void>? _building;
 
   static Future<void> ensure() {
@@ -268,12 +270,19 @@ class TitleIndex {
     if (pending != null) return pending;
     final f = () async {
       final v = s.catalogVersion;
-      final mNames = [for (final m in s.movies) m.name];
-      final sNames = [for (final x in s.series) x.name];
+      // Mêmes listes pour l'index et la recherche : un catalogue rafraîchi entre-temps donnait
+      // brièvement les mauvais titres
+      final ml = s.movies, sl = s.series;
+      final mNames = [for (final m in ml) m.name];
+      final sNames = [for (final x in sl) x.name];
       // Petits catalogues : tout de suite ; gros catalogues : en arrière-plan (pas de saccade)
       final small = mNames.length + sNames.length < 4000;
-      _movies = small ? _buildIndex(mNames) : await compute(_buildIndex, mNames);
-      _series = small ? _buildIndex(sNames) : await compute(_buildIndex, sNames);
+      final mi = small ? _buildIndex(mNames) : await compute(_buildIndex, mNames);
+      final si = small ? _buildIndex(sNames) : await compute(_buildIndex, sNames);
+      _movies = mi;
+      _series = si;
+      _movieList = ml;
+      _seriesList = sl;
       _version = v;
     }();
     _building = f;
@@ -350,7 +359,7 @@ class TitleIndex {
   }
 
   static Movie? movie(TmdbItem it, {bool strict = false}) =>
-      _match(it, _movies, AppState.I.movies, (Movie m) => m.name, strict: strict, category: (Movie m) => _cat('m${m.categoryId}'));
-  static Series? series(TmdbItem it, {bool strict = false}) => _match(it, _series, AppState.I.series, (Series x) => x.name,
+      _match(it, _movies, _movieList, (Movie m) => m.name, strict: strict, category: (Movie m) => _cat('m${m.categoryId}'));
+  static Series? series(TmdbItem it, {bool strict = false}) => _match(it, _series, _seriesList, (Series x) => x.name,
       strict: strict, category: (Series x) => _cat('s${x.categoryId}'));
 }

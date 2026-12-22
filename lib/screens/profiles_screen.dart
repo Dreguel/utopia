@@ -378,7 +378,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            AnimatedSwitcher(duration: const Duration(milliseconds: 900), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
+            AnimatedSwitcher(duration: Duration(milliseconds: AppState.I.fades ? 900 : 0), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -398,9 +398,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     const BrandLogo(size: 30),
                     // L'espace libre va au-dessus du titre : les profils restent toujours visibles
                     SizedBox(height: math.max(12.0, media.height - 540)),
-                    AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey(f.title), child: featTitle)),
+                    SoftSwitcher(ms: 500, alignment: Alignment.topLeft, child: KeyedSubtree(key: ValueKey(f.title), child: featTitle)),
                     const SizedBox(height: 12),
-                    AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey('c${f.title}'), child: chips)),
+                    SoftSwitcher(ms: 500, alignment: Alignment.topLeft, child: KeyedSubtree(key: ValueKey('c${f.title}'), child: chips)),
                     const SizedBox(height: 36),
                     Center(child: title),
                     const SizedBox(height: 24),
@@ -428,7 +428,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  AnimatedSwitcher(duration: const Duration(milliseconds: 900), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
+                  AnimatedSwitcher(duration: Duration(milliseconds: AppState.I.fades ? 900 : 0), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -451,9 +451,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                     bottom: 8,
                     child: Column(
                       children: [
-                        AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey(f.title), child: featTitle)),
+                        SoftSwitcher(ms: 500, alignment: Alignment.center, child: KeyedSubtree(key: ValueKey(f.title), child: featTitle)),
                         const SizedBox(height: 12),
-                        AnimatedSwitcher(duration: const Duration(milliseconds: 500), child: KeyedSubtree(key: ValueKey('c${f.title}'), child: chips)),
+                        SoftSwitcher(ms: 500, alignment: Alignment.center, child: KeyedSubtree(key: ValueKey('c${f.title}'), child: chips)),
                       ],
                     ),
                   ),
@@ -515,7 +515,7 @@ class _BackdropState extends State<_Backdrop> with SingleTickerProviderStateMixi
   @override
   void initState() {
     super.initState();
-    if (Look.cur.animations && !AppState.I.lite) _c.forward();
+    if (Look.cur.animations && AppState.I.fades) _c.forward();
   }
 
   @override
@@ -532,7 +532,8 @@ class _BackdropState extends State<_Backdrop> with SingleTickerProviderStateMixi
         durationMs: 500,
         child: NetImage(widget.url,
             fit: BoxFit.cover, quiet: true, cacheWidth: _bgWidth(mq)));
-    if (!Look.cur.animations || AppState.I.lite) return img;
+    if (!Look.cur.animations) return img;
+    if (!AppState.I.fades) return Stack(fit: StackFit.expand, children: [img, const VeilIn(ms: 700)]);
     return ClipRect(
       child: AnimatedBuilder(
         animation: _c,

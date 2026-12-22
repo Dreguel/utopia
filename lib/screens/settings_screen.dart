@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
 import '../core/my_videos.dart';
 import 'my_videos_screen.dart';
 import '../core/app_state.dart';
+import '../core/fluidity.dart';
+import '../core/image_cache.dart';
 import '../core/backup.dart';
 import '../core/errors.dart';
 import '../core/launcher.dart';
@@ -902,15 +903,17 @@ class _SectionBody extends StatelessWidget {
         ];
 
       case 'perf':
-        final auto = 'Automatique (${s.lowEndDevice ? 'appareil léger détecté' : 'appareil puissant'})';
+        final auto = 'Automatique (${s.lowEndDevice ? 'peu de mémoire : animations légères' : s.opt('perfSlow', false) ? 'saccades mesurées : animations légères' : 'animations complètes'})';
         final modes = [MapEntry(0, auto), const MapEntry(1, 'Léger — fluidité maximale'), const MapEntry(2, 'Qualité maximale')];
         return [
           _Row(
             icon: Icons.speed_rounded,
             title: 'Mode de fonctionnement',
-            subtitle: 'Léger : pas de fonds flous, d\'ombres ni d\'animations décoratives. Idéal pour Fire TV Stick.',
+            subtitle: 'Automatique : UTOPIA mesure la fluidité et allège les animations si ton appareil a du mal.',
             value: _label(modes, s.perfMode),
             onTap: () => _pick(context, 'Mode', modes, s.perfMode, (v) async {
+              await s.setOpt('perfSlow', false); // on repart d'une mesure neuve
+              Fluidity.reset(all: true);
               await s.setOpt('perf', v);
               rebuildEverything();
             }),
@@ -932,7 +935,7 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Libère de la place ; les affiches seront retéléchargées',
             onTap: () async {
               PaintingBinding.instance.imageCache.clear();
-              await DefaultCacheManager().emptyCache();
+              await Posters.empty();
               if (context.mounted) showToast(context, 'Cache des images vidé');
             },
           ),

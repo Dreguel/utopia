@@ -14,7 +14,7 @@ import '../core/look.dart';
 /// 3. le U glisse à gauche et « TOPIA » se dévoile derrière lui, puis un éclat traverse le mot ;
 /// 4. zoom à travers le logo et fondu vers l'appli.
 /// Dessin vectoriel (net sur tous les écrans), aucune image à charger. Sur un appareil modeste,
-/// pas de halo flou : seulement des tracés, déplacements et fondus. Un appui la passe.
+/// pas de halo flou : seulement des tracés et des déplacements. Un appui la passe.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
   const UtopiaIntro({super.key, required this.child});
@@ -41,7 +41,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     super.initState();
     final testing = Platform.environment.containsKey('FLUTTER_TEST');
     _show = (UtopiaIntro.force || !UtopiaIntro._played && !testing) && Look.cur.animations;
-    _lite = AppState.I.lite;
+    _lite = !AppState.I.fades;
     UtopiaIntro._played = true;
     if (_show) {
       _c = AnimationController(vsync: this, duration: Duration(milliseconds: _lite ? 2000 : 2600))
@@ -154,91 +154,103 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     final uScale = 1.12 - 0.12 * _seg(t, 0, 0.3);
     final lettersLeft = x0 + wU + gap;
 
-    return Opacity(
-      opacity: 1 - out,
-      child: ColoredBox(
-        color: bg,
-        child: Transform.scale(
-          scale: 1 + 0.35 * out,
-          child: Stack(
-            children: [
-              // Halo doux derrière le logo (dégradé radial, rien à flouter)
-              Positioned.fill(
-                child: Opacity(
-                  opacity: (0.55 * _seg(t, 0.1, 0.45) * (1 - 0.4 * move)).clamp(0.0, 1.0),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: Alignment((uc.dx / size.width) * 2 - 1, 0),
-                        radius: 0.6,
-                        colors: [const Color(0xFF8B5CF6).withAlpha(70), bg.withAlpha(0)],
-                      ),
-                    ),
+    // Transparence appliquée directement aux couleurs : aucun calque à recopier, fluide partout
+    final k = 1 - out;
+    return ColoredBox(
+      color: bg.withValues(alpha: k),
+      child: Transform.scale(
+        scale: 1 + 0.35 * out,
+        child: Stack(
+          children: [
+            // Halo doux derrière le logo (dégradé radial, rien à flouter)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment((uc.dx / size.width) * 2 - 1, 0),
+                    radius: 0.6,
+                    colors: [
+                      const Color(0xFF8B5CF6).withValues(alpha: 0.15 * k * _seg(t, 0.1, 0.45) * (1 - 0.4 * move)),
+                      const Color(0x008B5CF6),
+                    ],
                   ),
                 ),
               ),
-              // TOPIA, dévoilé de gauche à droite derrière le U
-              Positioned(
-                left: lettersLeft,
-                top: cy - wordH / 2 + bf * 0.075,
-                child: ClipRect(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: reveal,
-                    child: Transform.translate(
-                      offset: Offset(-wordW * 0.18 * (1 - reveal), 0),
-                      child: Opacity(
-                        opacity: reveal,
-                        child: ShaderMask(
-                          blendMode: BlendMode.srcATop,
-                          shaderCallback: (r) => _sweepShader(r, sweep),
-                          child: ShaderMask(
-                            blendMode: BlendMode.srcIn,
-                            shaderCallback: (r) => const LinearGradient(colors: brand).createShader(r),
-                            child: Text(word, style: _style(font)),
-                          ),
-                        ),
-                      ),
-                    ),
+            ),
+            // TOPIA, dévoilé de gauche à droite derrière le U
+            Positioned(
+              left: lettersLeft,
+              top: cy - wordH / 2 + bf * 0.075,
+              child: ClipRect(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: reveal,
+                  child: Transform.translate(
+                    offset: Offset(-wordW * 0.18 * (1 - reveal), 0),
+                    child: CustomPaint(size: _wordSize, painter: _WordPainter(word, _style(font), reveal * k, sweep)),
                   ),
                 ),
               ),
-              // Le U (dessiné)
-              Positioned(
-                left: uc.dx - b / 2,
-                top: uc.dy - b / 2,
-                width: b,
-                height: b,
-                child: Transform.scale(
-                  scale: uScale,
-                  child: CustomPaint(painter: _UPainter(draw: draw, planet: planet, glow: !_lite)),
-                ),
+            ),
+            // Le U (dessiné)
+            Positioned(
+              left: uc.dx - b / 2,
+              top: uc.dy - b / 2,
+              width: b,
+              height: b,
+              child: Transform.scale(
+                scale: uScale,
+                child: CustomPaint(painter: _UPainter(draw: draw, planet: planet, glow: !_lite, alpha: k)),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
 
-  Shader _sweepShader(Rect r, double s) {
-    if (s <= 0 || s >= 1) {
-      return const LinearGradient(colors: [Color(0x00FFFFFF), Color(0x00FFFFFF)]).createShader(r);
-    }
-    final x = -0.2 + 1.4 * s;
-    return LinearGradient(
-      colors: const [Color(0x00FFFFFF), Color(0xB0FFFFFF), Color(0x00FFFFFF)],
-      stops: [(x - 0.12).clamp(0.0, 1.0), x.clamp(0.0, 1.0), (x + 0.12).clamp(0.0, 1.0)],
-    ).createShader(r);
+/// « TOPIA » en dégradé, puis l'éclat qui traverse les lettres.
+class _WordPainter extends CustomPainter {
+  final String word;
+  final TextStyle style;
+  final double alpha, sweep;
+  _WordPainter(this.word, this.style, this.alpha, this.sweep);
+
+  void _text(Canvas canvas, Shader shader) {
+    final tp = TextPainter(
+      text: TextSpan(text: word, style: style.copyWith(color: null, foreground: Paint()..shader = shader)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset.zero);
+    tp.dispose();
   }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (alpha <= 0) return;
+    final r = Offset.zero & size;
+    _text(canvas, LinearGradient(colors: [for (final c in _UtopiaIntroState.brand) c.withValues(alpha: alpha)]).createShader(r));
+    if (sweep <= 0 || sweep >= 1) return;
+    final x = -0.2 + 1.4 * sweep;
+    _text(
+        canvas,
+        LinearGradient(
+          colors: [const Color(0x00FFFFFF), Colors.white.withValues(alpha: 0.69 * alpha), const Color(0x00FFFFFF)],
+          stops: [(x - 0.12).clamp(0.0, 1.0), x.clamp(0.0, 1.0), (x + 0.12).clamp(0.0, 1.0)],
+        ).createShader(r));
+  }
+
+  @override
+  bool shouldRepaint(_WordPainter o) => o.alpha != alpha || o.sweep != sweep || o.style != style;
 }
 
 /// Le U de l'icône, en vecteur : deux jambages arrondis reliés par un demi-cercle,
 /// avec la planète et son anneau entre les deux.
 class _UPainter extends CustomPainter {
-  final double draw, planet;
+  final double draw, planet, alpha;
   final bool glow;
-  _UPainter({required this.draw, required this.planet, required this.glow});
+  _UPainter({required this.draw, required this.planet, required this.glow, required this.alpha});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -252,10 +264,10 @@ class _UPainter extends CustomPainter {
       ..lineTo(rx, top);
     final metric = path.computeMetrics().first;
     final part = metric.extractPath(0, metric.length * draw);
-    final shader = const LinearGradient(
+    final shader = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
-      colors: _UtopiaIntroState.brand,
+      colors: [for (final c in _UtopiaIntroState.brand) c.withValues(alpha: alpha)],
     ).createShader(Offset.zero & size);
 
     if (draw > 0) {
@@ -297,7 +309,7 @@ class _UPainter extends CustomPainter {
       canvas.save();
       canvas.translate(c.dx, c.dy);
       canvas.scale(planet.clamp(0.0, 1.3));
-      const col = Color(0xFF7E6CF2);
+      final col = const Color(0xFF7E6CF2).withValues(alpha: alpha);
       canvas.drawCircle(Offset.zero, 0.06 * b, Paint()..color = col);
       canvas.rotate(0.25 * (1 - planet.clamp(0.0, 1.0)));
       canvas.drawOval(
@@ -312,5 +324,5 @@ class _UPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_UPainter o) => o.draw != draw || o.planet != planet || o.glow != glow;
+  bool shouldRepaint(_UPainter o) => o.alpha != alpha || o.draw != draw || o.planet != planet || o.glow != glow;
 }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/badges.dart';
+import '../core/image_cache.dart';
 import '../core/look.dart';
 import '../core/theme.dart';
 import 'panels.dart';
@@ -211,39 +212,34 @@ class _FocusableState extends State<Focusable> {
                     HapticFeedback.mediumImpact();
                     widget.onLongPress!();
                   },
-            child: AnimatedScale(
+            child: _FocusFx(
               scale: scale,
-              duration: l.dur(_pressed ? 80 : 150),
-              curve: Curves.easeOutCubic,
-              child: AnimatedContainer(
-                duration: l.dur(120),
-                curve: Curves.easeOut,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius + 2),
-                  border: Border.all(
-                    color: focusVisible && showBorder ? C.focus : Colors.transparent,
-                    width: l.borderWidth,
-                  ),
-                  boxShadow: focusVisible && shadow > 0
-                      ? [
-                          BoxShadow(
-                              color: Color.fromARGB((0x8C * shadow).round().clamp(0, 255), 0, 0, 0),
-                              blurRadius: 14 * (shadow < 1 ? 1 : shadow),
-                              offset: const Offset(0, 6)),
-                        ]
-                      : const [],
+              ms: _pressed ? 80 : 150,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius + 2),
+                border: Border.all(
+                  color: focusVisible && showBorder ? C.focus : Colors.transparent,
+                  width: l.borderWidth,
                 ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: l.focusGlow
-                      ? DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                              color: focusVisible ? const Color(0x14FFFFFF) : const Color(0x00FFFFFF)),
-                          child: widget.child,
-                        )
-                      : widget.child,
-                ),
+                boxShadow: focusVisible && shadow > 0
+                    ? [
+                        BoxShadow(
+                            color: Color.fromARGB((0x8C * shadow).round().clamp(0, 255), 0, 0, 0),
+                            blurRadius: 14 * (shadow < 1 ? 1 : shadow),
+                            offset: const Offset(0, 6)),
+                      ]
+                    : const [],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(radius),
+                child: l.focusGlow
+                    ? DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                            color: focusVisible ? const Color(0x14FFFFFF) : const Color(0x00FFFFFF)),
+                        child: widget.child,
+                      )
+                    : widget.child,
               ),
             ),
           ),
@@ -251,6 +247,66 @@ class _FocusableState extends State<Focusable> {
       ),
     );
   }
+}
+
+/// Zoom + contour + ombre d'un élément sélectionné. Une seule animation, créée seulement quand
+/// l'élément est sélectionné pour la première fois : une ligne de 15 affiches ne coûte presque rien.
+class _FocusFx extends StatefulWidget {
+  final double scale;
+  final int ms;
+  final BoxDecoration decoration;
+  final Widget child;
+  const _FocusFx({required this.scale, required this.ms, required this.decoration, required this.child});
+
+  @override
+  State<_FocusFx> createState() => _FocusFxState();
+}
+
+class _FocusFxState extends State<_FocusFx> with SingleTickerProviderStateMixin {
+  AnimationController? _c;
+  late double _s0 = widget.scale;
+  late BoxDecoration _d0 = widget.decoration;
+
+  double _t() => Curves.easeOutCubic.transform(_c?.value ?? 1);
+  double _scale(double t) => _s0 + (widget.scale - _s0) * t;
+  BoxDecoration _deco(double t) => t >= 1 ? widget.decoration : BoxDecoration.lerp(_d0, widget.decoration, t)!;
+
+  @override
+  void didUpdateWidget(_FocusFx old) {
+    super.didUpdateWidget(old);
+    if (old.scale == widget.scale && old.decoration == widget.decoration) return;
+    final t = _t();
+    final s = _s0 + (old.scale - _s0) * t;
+    final d = t >= 1 ? old.decoration : BoxDecoration.lerp(_d0, old.decoration, t)!;
+    _s0 = s;
+    _d0 = d;
+    final c = _c ??= AnimationController(vsync: this);
+    c
+      ..duration = Look.cur.dur(widget.ms)
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c ?? kAlwaysCompleteAnimation,
+        child: widget.child,
+        builder: (_, child) {
+          final t = _t();
+          return Transform.scale(
+            scale: _scale(t),
+            child: DecoratedBox(
+              decoration: _deco(t),
+              child: Padding(padding: widget.decoration.padding, child: child),
+            ),
+          );
+        },
+      );
 }
 
 class NetImage extends StatelessWidget {
@@ -278,7 +334,7 @@ class NetImage extends StatelessWidget {
       this.quiet = false});
 
   static int? _decodeWidth(int? cacheWidth) =>
-      cacheWidth == null ? null : (AppState.I.lite && cacheWidth < 800 ? (cacheWidth * 0.8).round() : cacheWidth);
+      cacheWidth == null ? null : (AppState.I.smallImages && cacheWidth < 800 ? (cacheWidth * 0.8).round() : cacheWidth);
 
   /// Prépare une image (téléchargée + décodée) avant de l'afficher, exactement comme NetImage
   /// la demandera : elle apparaît ensuite instantanément, sans étape intermédiaire.
@@ -289,7 +345,7 @@ class NetImage extends StatelessWidget {
     var u = hiRes(url, cacheWidth);
     if (u.contains(' ')) u = u.replaceAll(' ', '%20');
     final provider = ResizeImage.resizeIfNeeded(
-        _decodeWidth(cacheWidth), null, CachedNetworkImageProvider(u, headers: _headers));
+        _decodeWidth(cacheWidth), null, CachedNetworkImageProvider(u, headers: _headers, cacheManager: Posters.cache));
     var ok = true;
     try {
       await precacheImage(provider, context, onError: (_, __) => ok = false);
@@ -369,6 +425,7 @@ class NetImage extends StatelessWidget {
     return CachedNetworkImage(
       imageUrl: url,
       httpHeaders: _headers,
+      cacheManager: Posters.cache,
       fit: fit,
       alignment: alignment,
       color: tint,
@@ -789,7 +846,7 @@ class Rail extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
             // Prépare quelques cartes d'avance : les images sont déjà prêtes quand on avance
-            cacheExtent: 640,
+            cacheExtent: AppState.I.fades ? 640 : 300,
             padding: EdgeInsets.symmetric(horizontal: 20 * Look.cur.density, vertical: 8),
             itemCount: count,
             separatorBuilder: (_, __) => SizedBox(width: Look.cur.cardGap),
@@ -1022,8 +1079,8 @@ class Appear extends StatefulWidget {
 class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   AnimationController? _c;
   Animation<double>? _a;
-  // Appareil modeste : montée seule, sans fondu (le fondu oblige à recopier toute la zone à chaque image)
-  final _fade = !AppState.I.lite;
+  // TV et appareil modeste : montée seule, sans fondu (il oblige à recopier toute la zone à chaque image)
+  final _fade = AppState.I.fades;
 
   @override
   void initState() {
@@ -1061,4 +1118,44 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// Changement de texte animé : fondu + glissement. Sur TV et appareil modeste, le nouveau glisse et
+/// l'ancien part aussitôt (aucun mélange à calculer).
+class SoftSwitcher extends StatelessWidget {
+  final Widget child; // avec une clé
+  final int ms;
+  final Alignment alignment;
+  const SoftSwitcher({super.key, required this.child, this.ms = 300, this.alignment = Alignment.bottomLeft});
+
+  @override
+  Widget build(BuildContext context) {
+    final fades = AppState.I.fades;
+    return AnimatedSwitcher(
+      duration: Look.cur.dur(ms),
+      layoutBuilder: (cur, old) => Stack(alignment: alignment, children: [if (fades) ...old, if (cur != null) cur]),
+      transitionBuilder: (child, a) {
+        final slide = SlideTransition(
+          position: Tween(begin: Offset(0, fades ? 0.04 : 0.09), end: Offset.zero)
+              .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+          child: child,
+        );
+        return fades ? FadeTransition(opacity: a, child: slide) : slide;
+      },
+      child: child,
+    );
+  }
+}
+
+/// Voile de la couleur du fond qui se dissipe : remplace le fondu enchaîné de deux grandes images.
+class VeilIn extends StatelessWidget {
+  final int ms;
+  const VeilIn({super.key, this.ms = 260});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: Look.cur.dur(ms),
+        builder: (_, t, __) => t == 0 ? const SizedBox.shrink() : ColoredBox(color: C.bg.withValues(alpha: t)),
+      );
 }
