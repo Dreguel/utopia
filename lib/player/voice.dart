@@ -17,9 +17,9 @@ class Voice {
     if (mode == 0 && !playing) return; // le lecteur est déjà réglé d'origine
     final props = <String, String>{
       if (session != null && mode > 0) ...{'audiotrack-session-id': '$session', 'ao': 'audiotrack,opensles'},
-      'ad-lavc-ac3drc': const ['0', '1', '2'][mode],
+      'ad-lavc-ac3drc': const ['0', '1', '2', '1'][mode],
       'audio-normalize-downmix': mode == 0 ? 'no' : 'yes',
-      'audio-swresample-o': const ['', 'center_mix_level=1.0,surround_mix_level=0.5', 'center_mix_level=1.2,surround_mix_level=0.35'][mode],
+      'audio-swresample-o': const ['', 'center_mix_level=1.0,surround_mix_level=0.5', 'center_mix_level=1.2,surround_mix_level=0.35', 'center_mix_level=0.9,surround_mix_level=0.6'][mode],
       'audio-channels': mode == 0 ? 'auto-safe' : 'stereo',
     };
     for (final e in props.entries) {

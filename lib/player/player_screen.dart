@@ -1328,7 +1328,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   Future<void> _openVoice() async {
-    const details = {1: 'Voix plus fortes, explosions retenues', 2: 'Tout au même niveau, pour ne réveiller personne', 0: 'Comme au cinéma, sans retouche'};
+    const details = {3: 'Un petit coup de pouce aux voix', 1: 'Voix plus fortes, explosions retenues', 2: 'Tout au même niveau, pour ne réveiller personne', 0: 'Comme au cinéma, sans retouche'};
     await showPanel(context, title: 'Voix et bruitages', sections: [
       PanelSection('', [
         for (final m in AppState.voiceModes)
