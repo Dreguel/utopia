@@ -50,11 +50,20 @@ class Native {
   }
 
   /// Son de l'intro (assets/intro_<nom>.m4a).
-  static Future<void> introSound(String name) async {
-    if (!canSwitchIcon) return;
+  /// Répond quand le son sort vraiment, avec sa position en secondes (null = pas de son).
+  static Future<double?> introSound(String name) => _seconds('introSound', {'name': name});
+
+  /// Où en est le son.
+  static Future<double?> introPosition() => _seconds('introPosition');
+
+  static Future<double?> _seconds(String method, [Map<String, Object>? args]) async {
+    if (!canSwitchIcon) return null;
     try {
-      await _ch.invokeMethod('introSound', {'name': name});
-    } catch (_) {}
+      final ms = await _ch.invokeMethod<num>(method, args);
+      return ms == null || ms < 0 ? null : ms / 1000;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<void> stopIntro() async {

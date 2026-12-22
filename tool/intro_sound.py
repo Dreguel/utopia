@@ -6,7 +6,8 @@ TOPIA se dévoile à partir de 1,30 · l'éclat traverse le mot 1,77→2,24 · l
 
     python3 tool/intro_sound.py dossier_de_sortie
 
-« Impact » est la version choisie par André : le fichier de assets/ fait foi, on ne le régénère pas.
+Les fichiers de assets/ font foi (« Éclipse » a été choisie par André) : ne pas les régénérer.
+Après tout changement de son : python3 tool/intro_sync.py
 """
 import re
 import subprocess

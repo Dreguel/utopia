@@ -180,7 +180,7 @@ void main() {
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV film', (t) => _shot(t, tv, '6_film',
       MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007))));
-  for (final (dev, ms) in [(phone, 550), (phone, 1150), (phone, 1950), (tv, 1150), (tv, 2050)]) {
+  for (final (dev, ms) in [(phone, 1150), (phone, 1350), (phone, 2000), (tv, 1150), (tv, 1350), (tv, 2000)]) {
     testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Intro ${dev.name} $ms ms', (t) async {
       t.view.physicalSize = Size(dev.w * dev.dpr, dev.h * dev.dpr);
       t.view.devicePixelRatio = dev.dpr;

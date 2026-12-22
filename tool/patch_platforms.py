@@ -387,6 +387,13 @@ class MainActivity : FlutterActivity() {
         intro = null
     }
 
+    /** Répond dès que le son avance vraiment : l'animation part exactement avec lui. */
+    private fun whenHeard(result: MethodChannel.Result, tries: Int) {
+        val at = try { intro?.currentPosition ?: -1 } catch (e: Exception) { -1 }
+        if (at != 0 || tries <= 0) return result.success(at)
+        android.os.Handler(mainLooper).postDelayed({ whenHeard(result, tries - 1) }, 10)
+    }
+
     /** Intro passée : le son s'efface en 0,3 s au lieu d'être coupé net. */
     private fun fadeIntro(v: Float) {
         val p = intro ?: return
@@ -456,12 +463,13 @@ class MainActivity : FlutterActivity() {
                             start()
                         }
                         fd.close()
-                        result.success(true)
+                        whenHeard(result, 60)
                     } catch (e: Exception) {
                         stopIntro()
-                        result.success(false)
+                        result.success(-1)
                     }
                 }
+                "introPosition" -> result.success(try { intro?.currentPosition ?: -1 } catch (e: Exception) { -1 })
                 "stopIntro" -> {
                     fadeIntro(1f)
                     result.success(true)

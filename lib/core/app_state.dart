@@ -276,13 +276,13 @@ class AppState extends ChangeNotifier {
   bool get perfOverlay => opt('perfOverlay', false);
   /// Signature sonore de l'intro ('' = sans son)
   static const introSounds = [
+    MapEntry('eclipse', 'Éclipse'),
     MapEntry('impact', 'Impact'),
     MapEntry('titan', 'Titan'),
-    MapEntry('eclipse', 'Éclipse'),
     MapEntry('pulsar', 'Pulsar'),
     MapEntry('', 'Sans son'),
   ];
-  String get introSound => optStr('introSound', 'impact');
+  String get introSound => optStr('introSound', 'eclipse');
   bool get trailers => opt('trailers', true);
   bool get trailerSound => opt('trailerSound', false);
   // Qualité des bandes-annonces : 0 auto (720p), 1 = 480p, 2 = 720p, 3 = 1080p
