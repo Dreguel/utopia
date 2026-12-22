@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Compose les trois signatures sonores de l'intro (créations originales, tout est synthétisé ici).
+"""Compose les signatures sonores de l'intro (créations originales, tout est synthétisé ici).
 
 Calées sur l'animation (2,6 s) : le U se dessine 0,05→0,88 · la planète apparaît vers 0,85 ·
 TOPIA se dévoile à partir de 1,30 · l'éclat traverse le mot 1,77→2,24 · l'écho finit après.
 
     python3 tool/intro_sound.py dossier_de_sortie
+
+« Impact » est la version choisie par André : le fichier de assets/ fait foi, on ne le régénère pas.
 """
 import re
 import subprocess
@@ -64,18 +66,6 @@ def boom(at, f0, f1, amp, decay):
     return pan(amp * s * env(at, 0.004, decay), 0)
 
 
-def riser(a, b, amp, f0=250, f1=5200):
-    """Souffle qui monte pendant que le U se dessine."""
-    x = np.clip((t - a) / (b - a), 0, 1)
-    out = np.zeros((2, N))
-    for k in range(10):
-        c = f0 * (f1 / f0) ** (k / 9)
-        w = np.exp(-((x * 9 - k) ** 2) / 1.6)
-        out += np.stack([filt(rng.standard_normal(N), c * 0.75, c * 1.35) for _ in range(2)]) * w
-    shape = np.where((t >= a) & (t < b), x ** 1.7, 0) + np.where(t >= b, np.exp(-(t - b) / 0.05), 0)
-    return amp * out * shape
-
-
 def glide(a, b, m0, m1, amp):
     x = np.clip((t - a) / (b - a), 0, 1)
     f = hz(m0 + (m1 - m0) * x ** 2)
@@ -95,16 +85,32 @@ def reverb(x, secs, wet, damp=5200):
     return x + wet * np.stack(out)
 
 
-def cosmos():
-    """Ample et spatial : souffle, note de la planète, grand accord lumineux."""
-    x = riser(0.05, HIT, 0.10) + glide(0.05, HIT, 45, 57, 0.10)
-    x += bell(PLANET, 81, 0.16, 0.7, 1.4, 0.2)
-    x += boom(HIT, 130, 55, 0.42, 0.55)
-    for m, a in [(38, .30), (45, .26), (50, .24), (54, .20), (57, .18), (64, .15), (69, .09)]:
-        x += pad(HIT, m, a, 0.05, 1.05, 2600)
-    for i, m in enumerate([74, 78, 81, 88]):
-        x += bell(SHINE + i * 0.105, m, 0.085, 0.8, 1.2, -0.5 + i * 0.33)
-    return reverb(x, 2.6, 0.42)
+def aspire(at, amp, lo=300, hi=4200, tau=0.28):
+    """Aspiration (son « à l'envers ») qui mène au coup."""
+    w = np.where(t < at, np.exp((t - at) / tau), np.exp(-np.clip(t - at, 0, None) / 0.02))
+    return amp * np.stack([filt(rng.standard_normal(N), lo, hi) for _ in range(2)]) * w
+
+
+def thump(at, amp, lo=90, hi=1400, decay=0.09):
+    return pan(filt(rng.standard_normal(N), lo, hi) * env(at, 0.002, decay) * amp, 0)
+
+
+def brass(at, midi, amp, decay, voices=7):
+    """Cuivre de cinéma : le son s'ouvre d'un coup puis se referme."""
+    x = np.clip(t - at, 0, None)
+    out = np.zeros((2, N))
+    for v in range(voices):
+        d = (v - (voices - 1) / 2) * 0.05
+        ph = 2 * np.pi * hz(midi + d) * t + rng.uniform(0, 6.28)
+        s = np.zeros(N)
+        for k in range(1, 15):
+            f = hz(midi) * k
+            if f > 9000:
+                break
+            # les aigus arrivent vite et repartent plus tôt que les graves
+            s += np.sin(ph * k) / k * np.exp(-x * (k - 1) * 0.42) * (1 - np.exp(-x / (0.006 + 0.004 * k)))
+        out += pan(s, 0.7 * (v / (voices - 1) * 2 - 1))
+    return amp / voices * out * env(at, 0.008, decay)
 
 
 def impact():
@@ -122,16 +128,46 @@ def impact():
     return reverb(x, 3.0, 0.40, 3800)
 
 
-def cristal():
-    """Doux et net : une note pour le U, puis cinq pour T-O-P-I-A."""
-    x = riser(0.05, 0.95, 0.035, 700, 6000) + glide(0.05, 0.9, 52, 64, 0.09)
-    x += bell(PLANET, 76, 0.17, 0.6, 1.0, 0.0)
-    for i, m in enumerate([64, 68, 71, 75, 80]):
-        x += bell(HIT + i * 0.115, m, 0.20 + 0.012 * i, 0.75, 1.1, -0.6 + 0.3 * i)
-    for m, a in [(40, .22), (52, .18), (59, .15), (63, .10), (68, .10)]:
-        x += pad(HIT + 0.46, m, a, 0.12, 0.95, 2200)
-    x += boom(HIT + 0.46, 110, 82, 0.16, 0.4)
-    return reverb(x, 2.2, 0.36, 6500)
+def titan():
+    """Le plus massif : cuivres graves, coup profond, métal qui résonne."""
+    x = aspire(HIT, 0.14, 200, 3000, 0.32) + glide(0.05, HIT, 26, 38, 0.16)
+    x += boom(HIT, 190, 37, 0.66, 0.85) + thump(HIT, 0.6)
+    for m, a in [(26, .42), (33, .30), (38, .30), (45, .20), (50, .12)]:
+        x += brass(HIT, m, a, 1.0)
+    for k, a in [(1, .05), (2.76, .035), (5.4, .02), (8.93, .012)]:
+        x += pan(a * np.sin(2 * np.pi * 220 * k * t) * env(HIT, 0.002, 1.5 / k ** 0.4), 0.3 * (-1) ** int(k))
+    return reverb(x, 3.2, 0.42, 3600)
+
+
+def eclipse():
+    """Sombre et mystérieux : le coup, puis un chœur qui s'ouvre avec l'éclat."""
+    x = aspire(HIT, 0.13, 500, 6000, 0.22) + pad(0.05, 37, 0.14, 0.9, 3, 450) * (t < HIT)
+    x += boom(HIT, 150, 46, 0.58, 0.7) + thump(HIT, 0.42, 70, 900, 0.12)
+    for m, a in [(25, .32), (32, .26), (37, .26), (44, .20)]:
+        x += pad(HIT, m, a, 0.03, 0.9, 1300, 7)
+    # chœur : voyelle « a » (formants) sur un accord qui passe du sombre au clair
+    for m, a in [(56, .30), (61, .26), (65, .24), (68, .18), (73, .12)]:
+        v = pad(HIT + 0.18, m, a, 0.42, 1.0, 5000, 7)
+        x += sum(g * np.stack([filt(c, f * 0.86, f * 1.16) for c in v]) for f, g in [(750, 1.5), (1150, 1.1), (2700, 0.6)])
+    x += bell(SHINE + 0.12, 80, 0.04, 1.2, 1.0, -0.3)
+    return reverb(x, 3.4, 0.50, 4600)
+
+
+def pulsar():
+    """Moderne et tendu : pulsations qui accélèrent, puis le coup et sa traîne électrique."""
+    x = aspire(HIT, 0.12, 400, 5200, 0.25)
+    at, step = 0.10, 0.23
+    while at < HIT - 0.07:
+        g = 0.3 + 0.7 * at / HIT
+        x += boom(at, 95, 62, 0.13 * g, 0.07) + bell(at, 57, 0.035 * g, 0.10, 1.6, 0.4 * np.sin(at * 20))
+        at += step
+        step *= 0.84
+    x += boom(HIT, 180, 44, 0.64, 0.65) + thump(HIT, 0.5)
+    for m, a in [(28, .36), (35, .28), (40, .28), (47, .20), (52, .15), (59, .10)]:
+        x += pad(HIT, m, a, 0.015, 0.85, 2300, 7)
+    wob = 0.5 + 0.5 * np.cos(2 * np.pi * np.cumsum(2 + 9 * np.exp(-np.clip(t - HIT, 0, None) / 0.5)) / SR)
+    x += pad(HIT, 64, 0.16, 0.02, 0.8, 5200, 7) * wob
+    return reverb(x, 2.8, 0.38, 4200)
 
 
 def master(x):
@@ -144,11 +180,11 @@ def master(x):
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    for name, make in (("cosmos", cosmos), ("impact", impact), ("cristal", cristal)):
+    for name, make in (("titan", titan), ("eclipse", eclipse), ("pulsar", pulsar)):
         x = master(make())
         src = ["ffmpeg", "-hide_banner", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-"]
         pcm = lambda g: (x.T * g * 32767).astype("<i2").tobytes()
-        # Même volume ressenti pour les trois (-17 LUFS), par simple gain : le contraste est conservé
+        # Même volume ressenti pour toutes (-17 LUFS), par simple gain : le contraste est conservé
         log = subprocess.run([*src, "-af", "ebur128", "-f", "null", "-"], input=pcm(1), capture_output=True).stderr.decode()
         loud = float(re.findall(r"I:\s+(-?[\d.]+) LUFS", log)[-1])
         gain = min(10 ** ((-17 - loud) / 20), 0.84 / np.abs(x).max())
