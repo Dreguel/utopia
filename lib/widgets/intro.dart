@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/look.dart';
+import '../core/native.dart';
 
 /// Ouverture de l'appli :
 /// 1. le « U » se dessine comme un ruban de lumière ;
@@ -44,7 +45,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     _lite = !AppState.I.fades;
     UtopiaIntro._played = true;
     if (_show) {
-      _c = AnimationController(vsync: this, duration: Duration(milliseconds: _lite ? 2000 : 2600))
+      _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600)) // le son est calé dessus
         ..addStatusListener((s) {
           if (s == AnimationStatus.completed && mounted) setState(() {});
         });
@@ -52,7 +53,10 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       // pas de saccade au démarrage
       WidgetsBinding.instance.addPostFrameCallback((_) {
         Future.delayed(const Duration(milliseconds: 180), () {
-          if (mounted && _c != null && !_c!.isAnimating && _c!.value == 0) _c!.forward();
+          if (!mounted || _c == null || _c!.isAnimating || _c!.value != 0) return;
+          final sound = AppState.I.introSound;
+          if (sound.isNotEmpty) Native.introSound(sound);
+          _c!.forward();
         });
       });
       // Les touches de la télécommande passent l'intro, sans toucher au focus de l'accueil
@@ -77,7 +81,10 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   void _skip() {
     final c = _c;
     if (c == null || c.isCompleted) return;
-    if (c.value < 0.86) c.value = 0.86; // directement au zoom de sortie
+    if (c.value < 0.86) {
+      c.value = 0.86; // directement au zoom de sortie
+      Native.stopIntro();
+    }
     c.forward();
   }
 

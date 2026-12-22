@@ -49,6 +49,21 @@ class Native {
     await SystemNavigator.pop();
   }
 
+  /// Son de l'intro (assets/intro_<nom>.m4a).
+  static Future<void> introSound(String name) async {
+    if (!canSwitchIcon) return;
+    try {
+      await _ch.invokeMethod('introSound', {'name': name});
+    } catch (_) {}
+  }
+
+  static Future<void> stopIntro() async {
+    if (!canSwitchIcon) return;
+    try {
+      await _ch.invokeMethod('stopIntro');
+    } catch (_) {}
+  }
+
   static Future<bool> isAltIcon() async {
     if (!canSwitchIcon) return false;
     try {

@@ -6,8 +6,13 @@ import UIKit
 public class OndeNativePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(name: "onde/native", binaryMessenger: registrar.messenger())
-    registrar.addMethodCallDelegate(OndeNativePlugin(), channel: channel)
+    let plugin = OndeNativePlugin()
+    plugin.assetKey = { registrar.lookupKey(forAsset: $0) }
+    registrar.addMethodCallDelegate(plugin, channel: channel)
   }
+
+  private var assetKey: (String) -> String = { $0 }
+  private var intro: AVAudioPlayer?
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
@@ -23,6 +28,19 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       DispatchQueue.main.async {
         self.present(url: url, userAgent: ua, start: start, result: result)
       }
+    case "introSound":
+      let name = (call.arguments as? [String: Any])?["name"] as? String ?? ""
+      guard let path = Bundle.main.path(forResource: assetKey("assets/intro_\(name).m4a"), ofType: nil) else {
+        result(false)
+        return
+      }
+      // « ambient » : respecte le bouton silencieux et ne coupe pas la musique en cours
+      try? AVAudioSession.sharedInstance().setCategory(.ambient)
+      intro = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+      result(intro?.play() ?? false)
+    case "stopIntro":
+      intro?.setVolume(0, fadeDuration: 0.3)
+      result(true)
     case "getIcon":
       result(UIApplication.shared.alternateIconName != nil)
     case "setIcon":

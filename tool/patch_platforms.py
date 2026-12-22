@@ -380,6 +380,26 @@ class MainActivity : FlutterActivity() {
             r?.success(null)
         }
     }
+    private var intro: android.media.MediaPlayer? = null
+
+    private fun stopIntro() {
+        intro?.release()
+        intro = null
+    }
+
+    /** Intro passée : le son s'efface en 0,3 s au lieu d'être coupé net. */
+    private fun fadeIntro(v: Float) {
+        val p = intro ?: return
+        if (v <= 0f) return stopIntro()
+        try { p.setVolume(v, v) } catch (e: Exception) { return stopIntro() }
+        android.os.Handler(mainLooper).postDelayed({ if (intro === p) fadeIntro(v - 0.1f) }, 30)
+    }
+
+    override fun onStop() {
+        stopIntro()
+        super.onStop()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update").setMethodCallHandler { call, result ->
@@ -419,6 +439,32 @@ class MainActivity : FlutterActivity() {
                     val mi = android.app.ActivityManager.MemoryInfo()
                     am.getMemoryInfo(mi)
                     result.success(am.isLowRamDevice || mi.totalMem < 1_800_000_000L)
+                }
+                "introSound" -> {
+                    stopIntro()
+                    try {
+                        val key = io.flutter.FlutterInjector.instance().flutterLoader()
+                            .getLookupKeyForAsset("assets/intro_" + call.argument<String>("name") + ".m4a")
+                        val fd = assets.openFd(key)
+                        intro = android.media.MediaPlayer().apply {
+                            setAudioAttributes(android.media.AudioAttributes.Builder()
+                                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                            setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
+                            setOnCompletionListener { stopIntro() }
+                            prepare()
+                            start()
+                        }
+                        fd.close()
+                        result.success(true)
+                    } catch (e: Exception) {
+                        stopIntro()
+                        result.success(false)
+                    }
+                }
+                "stopIntro" -> {
+                    fadeIntro(1f)
+                    result.success(true)
                 }
                 "exit" -> {
                     result.success(true)
