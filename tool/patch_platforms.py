@@ -414,35 +414,44 @@ class MainActivity : FlutterActivity() {
         if (mode == 0) return -1
         if (voiceSession == 0) voiceSession = (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId()
         if (voiceSession <= 0) return -1
-        voiceFx = try { compressor(mode == 2) } catch (e: Throwable) { null } ?: try {
+        voiceFx = try { compressor(mode) } catch (e: Throwable) { null } ?: try {
             // Avant Android 9 : amplificateur simple, qui retient de lui-même les sons déjà forts
             android.media.audiofx.LoudnessEnhancer(voiceSession).apply {
-                setTargetGain(if (mode == 2) 1200 else 800)
+                setTargetGain(when (mode) { 2 -> 1200; 3 -> 500; else -> 800 })
                 enabled = true
             }
         } catch (e: Throwable) { null }
         return if (voiceFx == null) -1 else voiceSession
     }
 
-    private fun compressor(night: Boolean): android.media.audiofx.AudioEffect? {
+    // Réglages trouvés en mesurant une vraie voix faible suivie d'une explosion brutale.
+    private fun compressor(mode: Int): android.media.audiofx.AudioEffect? {
         if (Build.VERSION.SDK_INT < 28) return null
-        // Par bande : fréquence haute, attaque, relâchement (ms), rapport, seuil (dB), gain ajouté (dB)
-        val bands = if (night) arrayOf(
-            floatArrayOf(180f, 5f, 200f, 8f, -40f, 4f),
-            floatArrayOf(5000f, 5f, 200f, 5f, -42f, 14f),
-            floatArrayOf(20000f, 5f, 200f, 6f, -42f, 10f)
-        ) else arrayOf(
-            floatArrayOf(180f, 8f, 180f, 4f, -34f, 5f),
-            floatArrayOf(5000f, 8f, 180f, 3f, -36f, 12f),
-            floatArrayOf(20000f, 8f, 180f, 3.5f, -36f, 9f)
+        // Rapport, seuil (dB), gain (dB), retrait des basses (dB), plafond (dB), relâchement du plafond (ms)
+        val m = when (mode) {
+            2 -> floatArrayOf(6f, -40f, 14f, 12f, -25f, 200f) // nuit
+            3 -> floatArrayOf(2f, -36f, 9f, 4f, -13f, 120f) // léger
+            else -> floatArrayOf(3f, -38f, 14f, 6f, -20f, 160f) // voix claires
+        }
+        val ratio = m[0]; val floor = m[1]; val gain = m[2]
+        // Par bande : fréquence haute, attaque, relâchement (ms), rapport, seuil, silence (dB), gain, égaliseur
+        val bands = arrayOf(
+            floatArrayOf(120f, 2f, 160f, ratio * 2, floor, -62f, gain - m[3], -1f), // explosions
+            floatArrayOf(300f, 2f, 160f, ratio * 1.5f, floor, -62f, gain - m[3] / 2, -1f),
+            floatArrayOf(3400f, 3f, 140f, ratio, floor - 2, -62f, gain, 1f), // voix
+            floatArrayOf(7000f, 3f, 120f, ratio, floor - 6, -66f, gain, 2.5f), // consonnes : ce qui se comprend
+            floatArrayOf(20000f, 3f, 120f, ratio * 1.3f, floor - 6, -66f, gain - 3, 0f)
         )
         val cfg = android.media.audiofx.DynamicsProcessing.Config.Builder(
             android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-            2, false, 0, true, bands.size, false, 0, true).build()
-        for ((i, b) in bands.withIndex()) cfg.setMbcBandAllChannelsTo(i,
-            android.media.audiofx.DynamicsProcessing.MbcBand(true, b[0], b[1], b[2], b[3], b[4], 8f, -90f, 1f, 0f, b[5]))
+            2, true, bands.size, true, bands.size, false, 0, true).build()
+        for ((i, b) in bands.withIndex()) {
+            cfg.setPreEqBandAllChannelsTo(i, android.media.audiofx.DynamicsProcessing.EqBand(true, b[0], b[7]))
+            cfg.setMbcBandAllChannelsTo(i,
+                android.media.audiofx.DynamicsProcessing.MbcBand(true, b[0], b[1], b[2], b[3], b[4], 8f, b[5], 1.6f, 0f, b[6]))
+        }
         cfg.setLimiterAllChannelsTo(
-            android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, if (night) -8f else -3f, 0f))
+            android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1f, m[5], 10f, m[4], 0f))
         return android.media.audiofx.DynamicsProcessing(0, voiceSession, cfg).apply { enabled = true }
     }
 
