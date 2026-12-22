@@ -43,14 +43,16 @@ String asStr(dynamic v) {
 int asInt(dynamic v) {
   if (v == null) return 0;
   if (v is int) return v;
-  if (v is double) return v.round();
-  return int.tryParse(v.toString().trim()) ?? double.tryParse(v.toString().trim())?.round() ?? 0;
+  if (v is double) return v.isFinite ? v.round() : 0;
+  final d = double.tryParse(v.toString().trim());
+  return int.tryParse(v.toString().trim()) ?? (d != null && d.isFinite ? d.round() : 0); // « NaN », « Infinity »…
 }
 
 double asDouble(dynamic v) {
   if (v == null) return 0;
   if (v is num) return v.toDouble();
-  return double.tryParse(v.toString().trim().replaceAll(',', '.')) ?? 0;
+  final d = double.tryParse(v.toString().trim().replaceAll(',', '.'));
+  return d != null && d.isFinite ? d : 0;
 }
 
 String firstNonEmpty(List<dynamic> values) {

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/secrets.dart';
 import '../core/app_state.dart';
 import '../core/launcher.dart';
 import '../core/look.dart';
@@ -669,7 +670,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
       });
       _startTrailer(i);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = sansSecrets(e.toString()));
     }
   }
 

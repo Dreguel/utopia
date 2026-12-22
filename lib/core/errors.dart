@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'secrets.dart';
+
 /// Journal des erreurs, consultable dans Réglages (pour comprendre les plantages).
 class ErrorLog {
   static final List<String> entries = [];
@@ -12,12 +14,12 @@ class ErrorLog {
       _prefs = await SharedPreferences.getInstance();
       entries
         ..clear()
-        ..addAll(_prefs!.getStringList('errorLog') ?? []);
+        ..addAll((_prefs!.getStringList('errorLog') ?? []).map(sansSecrets));
     } catch (_) {}
   }
 
   static void add(Object error, StackTrace? stack, {String where = ''}) {
-    final msg = error.toString();
+    final msg = sansSecrets(error.toString());
     // Évite de remplir le journal avec la même erreur répétée en boucle
     if (msg == _lastMsg && DateTime.now().difference(_last) < const Duration(seconds: 5)) return;
     _last = DateTime.now();

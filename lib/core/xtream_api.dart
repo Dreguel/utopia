@@ -3,11 +3,12 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'secrets.dart';
 import 'models.dart';
 
 class XtreamException implements Exception {
   final String message;
-  XtreamException(this.message);
+  XtreamException(String m) : message = sansSecrets(m); // affiché à l'écran
   @override
   String toString() => message;
 }

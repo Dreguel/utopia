@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
+import 'package:onde/core/secrets.dart';
 
 import 'donnees_tordues.dart';
 
@@ -41,5 +42,22 @@ void main() {
     for (final v in [...bizarres.map((x) => '$x'), 'exemple.com:abc', 'http://', '://', 'http://a:b@c:80/x?y=1', 'HTTP://EXEMPLE.com:8080/get.php?username=a&password=b', 'http://[::1]:80']) {
       expect(() => Account.normalizeServer(v), returnsNormally, reason: v);
     }
+  });
+  test('identifiants jamais visibles dans les messages', () {
+    for (final t in [
+      "ClientException with SocketException: Failed host lookup, uri=http://serveur.tv:8080/player_api.php?username=Dupont&password=Secret9&action=get_series",
+      'Failed to open http://serveur.tv:8080/movie/Dupont/Secret9/1234.mkv.',
+      'Failed to open http://serveur.tv/Dupont/Secret9/1234',
+      'http://serveur.tv/live/Dupont/Secret9/77.ts puis http://serveur.tv/timeshift/Dupont/Secret9/60/2026-12-22:20-30/8.ts',
+      'https://serveur.tv/streaming/timeshift.php?username=Dupont&password=Secret9&stream=3',
+      'http://Dupont:Secret9@serveur.tv/x',
+    ]) {
+      final r = sansSecrets(t);
+      expect(r, isNot(contains('Dupont')), reason: r);
+      expect(r, isNot(contains('Secret9')), reason: r);
+      expect(r, contains('serveur.tv'));
+    }
+    expect(sansSecrets('Lecture « Film 12 » : reconnexion n°2'), 'Lecture « Film 12 » : reconnexion n°2');
+    expect(sansSecrets('https://image.tmdb.org/t/p/w500/abc.jpg'), contains('tmdb'));
   });
 }

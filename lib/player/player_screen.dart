@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../core/secrets.dart';
 import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/errors.dart';
@@ -255,7 +256,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _lastBuffer = b;
     }));
     _subs.add(player.stream.error.listen((e) {
-      debugPrint('[UTOPIA] erreur lecteur: $e');
+      debugPrint('[UTOPIA] erreur lecteur: ${sansSecrets(e)}');
       // Échec d'ouverture = on relance tout de suite ; sinon seulement si rien n'avance
       // (sauf si le film avance : c'est alors un fichier annexe, comme des sous-titres introuvables)
       final openFailed = (e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error')) &&
@@ -804,11 +805,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final gen = _gen;
     _retrying = true;
     retries++;
-    debugPrint('[UTOPIA] reconnexion #$retries : $reason');
+    debugPrint('[UTOPIA] reconnexion #$retries : ${sansSecrets(reason)}');
     if (!isLive) ErrorLog.add('Lecture « ${item.title} » : reconnexion n°$retries ($reason)', null, where: 'lecteur');
     if (retries > 6) {
       setState(() {
-        fatalError = reason;
+        fatalError = sansSecrets(reason);
         reconnecting = false;
       });
       _retrying = false;
