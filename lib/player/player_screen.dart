@@ -83,7 +83,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// retourne au lieu de repartir du début.
   Duration? _wanted;
   DateTime _wantedAt = DateTime(2000);
-  DateTime? _reachedAt;
+  Duration? _reached; // position atteinte près de la cible : confirmée quand la lecture y avance vraiment
   /// Position sauvegardée à l'ouverture : jamais remplacée par le début du film tant qu'on ne l'a pas rejointe.
   Duration? _protect;
   int _wantedFails = 0;
@@ -398,16 +398,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// chargement : chaque saut relancerait le téléchargement sur une connexion lente).
   Future<void> _ensureResumed(Duration target, int gen) async {
     final loop = ++_resumeLoop;
-    _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 30));
-    final deadline = DateTime.now().add(const Duration(seconds: 25));
-    for (var tries = 0; DateTime.now().isBefore(deadline);) {
-      await Future.delayed(const Duration(milliseconds: 500));
+    final deadline = DateTime.now().add(const Duration(seconds: 90));
+    var tries = 0, bounced = 0;
+    while (DateTime.now().isBefore(deadline)) {
+      _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 10));
+      await Future.delayed(const Duration(milliseconds: 300));
       if (!mounted || gen != _gen || casting || loop != _resumeLoop) return;
       final st = player.state;
-      if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
-      if (st.position >= target - _near) {
-        return _logResume('OK à ${fmtDuration(st.position)}${_useRelay ? ' (par le relais)' : ''}');
+      if (_wanted == null) {
+        final how = [if (bounced > 0) 'retour à 0 corrigé $bounced fois', if (_useRelay) 'par le relais'].join(', ');
+        return _logResume('OK à ${fmtDuration(st.position)}${how.isEmpty ? '' : ' ($how)'}');
       }
+      if (st.position >= target - _near) continue; // au bon endroit, pas encore confirmé
+      if (_reached != null && bounced < 5) {
+        // On y était, et le lecteur est reparti au début tout seul : on y retourne aussitôt
+        bounced++;
+        _reached = null;
+        await player.seek(target);
+        await Future.delayed(const Duration(seconds: 1));
+        continue;
+      }
+      if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
       if (tries++ >= 2) {
         if (!_useRelay) {
           _recover('Reprise impossible');
@@ -421,7 +432,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _flash('Le serveur refuse de reprendre à ${fmtDuration(target)}');
         return;
       }
-      _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 10));
       await player.seek(target);
       await Future.delayed(const Duration(seconds: 3));
     }
@@ -438,7 +448,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _want(Duration? target) {
     _wanted = target;
     _wantedAt = DateTime.now();
-    _reachedAt = null;
+    _reached = null;
     _wantedFails = 0;
   }
 
@@ -660,16 +670,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  /// Position voulue atteinte pour de bon (2 s de lecture sur place) : on peut l'oublier.
+  /// Position voulue atteinte pour de bon (le film a avancé de 2 s sur place) : on peut l'oublier.
+  /// Une position simplement affichée ne suffit pas : sur Android, le moteur vidéo peut encore
+  /// revenir à 0 pendant l'écran noir du départ.
   void _trackWanted(Duration pos) {
     if (!player.state.playing || player.state.buffering) return;
     final now = DateTime.now(), w = _wanted, p = _protect;
     if (w != null) {
       if (pos < w - _near || p == null && pos > w + const Duration(minutes: 1)) {
-        _reachedAt = null;
         // Saut abandonné par le lecteur sans erreur : on n'y retourne plus
         if (p == null && now.difference(_wantedAt) > const Duration(seconds: 20)) _wanted = null;
-      } else if (now.difference(_reachedAt ??= now) > const Duration(seconds: 2)) {
+      } else if (pos - (_reached ??= pos) >= const Duration(seconds: 2)) {
         _wanted = _protect = null;
       }
     } else if (p != null && pos >= p) {
