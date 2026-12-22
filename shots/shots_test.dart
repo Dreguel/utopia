@@ -146,7 +146,9 @@ void main() {
   Future<void> keys(WidgetTester t, List<LogicalKeyboardKey> ks) async {
     for (final k in ks) {
       await t.sendKeyEvent(k);
-      await t.pump(const Duration(milliseconds: 350));
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
     }
   }
 
@@ -172,8 +174,9 @@ void main() {
       UtopiaIntro.force = true;
       addTearDown(() => UtopiaIntro.force = false);
       await t.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false, home: UtopiaIntro(child: Container(color: const Color(0xFF1A2230)))));
-      await t.pump(const Duration(milliseconds: 50));
-      await t.pump(Duration(milliseconds: ms - 50));
+      for (var i = 0; i < ms; i += 50) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
       await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('out/${dev.name}_0_intro_$ms.png'));
       await t.pump(const Duration(seconds: 3));
     });

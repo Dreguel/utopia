@@ -111,6 +111,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk UTOPIA.apk
+          # Jamais d'APK publié sans l'appli et le moteur vidéo des TV (32 bits) et téléphones (64 bits)
+          ls -l UTOPIA.apk && unzip -Z1 UTOPIA.apk | grep '^lib/' | tee libs.txt
+          for abi in armeabi-v7a arm64-v8a; do for so in libapp libflutter libmpv; do grep -q "^lib/$abi/$so.so$" libs.txt; done; done
+          ! grep -q x86 libs.txt
           python3 - <<'PY'
           import json, os
           msg = (os.environ.get("MSG") or "").strip()
