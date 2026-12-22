@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/errors.dart';
+import '../core/fluidity.dart';
 import '../core/launcher.dart';
 import '../core/segments.dart';
 import '../core/cast.dart';
@@ -200,6 +201,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    Fluidity.busy++;
     index = widget.index;
     player = Player(
       configuration: PlayerConfiguration(
@@ -1241,6 +1243,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    Fluidity.busy--;
     if (casting) CastController.I.stop();
     _saveProgress(notify: true);
     _channelScroll?.dispose();

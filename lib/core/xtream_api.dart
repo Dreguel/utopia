@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -68,14 +69,17 @@ class XtreamApi {
   }
 
   Future<String> _get(Map<String, String> params,
-      {Duration timeout = const Duration(seconds: 45), int attempts = 3}) async {
+          {Duration timeout = const Duration(seconds: 45), int attempts = 3}) async =>
+      utf8.decode(await _bytes(params, timeout: timeout, attempts: attempts), allowMalformed: true);
+
+  Future<Uint8List> _bytes(Map<String, String> params, {required Duration timeout, int attempts = 3}) async {
     Object? lastError;
     // Plusieurs tentatives : les serveurs Xtream sont souvent capricieux
     for (var attempt = 0; attempt < attempts; attempt++) {
       try {
         final res = await _client.get(_api(params), headers: headers).timeout(timeout);
         if (res.statusCode == 200) {
-          return utf8.decode(res.bodyBytes, allowMalformed: true);
+          return res.bodyBytes;
         }
         if (res.statusCode == 401 || res.statusCode == 403) {
           throw XtreamException('Accès refusé par le serveur (${res.statusCode}). Vérifie tes identifiants.');
@@ -115,9 +119,9 @@ class XtreamApi {
     );
   }
 
-  /// Réponse brute d'une action (pour le cache disque).
-  Future<String> raw(String action, {Duration timeout = const Duration(seconds: 120)}) =>
-      _get({'action': action}, timeout: timeout);
+  /// Réponse brute d'une action (plusieurs Mo : décodée hors du fil d'affichage).
+  Future<Uint8List> raw(String action, {Duration timeout = const Duration(seconds: 120)}) =>
+      _bytes({'action': action}, timeout: timeout);
 
   Future<MovieInfo> movieInfo(int id) async {
     final body = await _get({'action': 'get_vod_info', 'vod_id': '$id'});

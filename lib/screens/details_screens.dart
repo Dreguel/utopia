@@ -119,8 +119,8 @@ class _Header extends StatelessWidget {
           height: math.min(480, size.height * 0.85),
           // L'image se fond à gauche et en bas dans le fond d'ambiance (pas de bord visible).
           // Mode léger : simples dégradés par-dessus (pas de calque hors écran à chaque image).
-          child: AppState.I.lite
-              ? _FadedImageLite(image: image, title: title)
+          child: !AppState.I.fades
+              ? BlendedImage(image: image, title: title)
               : RepaintBoundary(child: ShaderMask(
             shaderCallback: (r) => const LinearGradient(
               colors: [Color(0x00FFFFFF), Colors.white],
@@ -1084,28 +1084,37 @@ class _SeasonTab extends StatelessWidget {
   }
 }
 
-/// Image d'en-tête fondue dans le fond, version légère (dégradés posés dessus).
-class _FadedImageLite extends StatelessWidget {
-  final String image;
-  final String title;
-  const _FadedImageLite({required this.image, required this.title});
+/// Grande image fondue à gauche et en bas dans le fond : simples dégradés posés dessus, limités à l'image.
+class BlendedImage extends StatelessWidget {
+  final String image, title;
+
+  /// Où le dégradé de gauche finit, et sa force à mi-chemin.
+  final double side;
+  final double? sideMid;
+  const BlendedImage({super.key, required this.image, required this.title, this.side = 0.5, this.sideMid});
 
   @override
   Widget build(BuildContext context) {
+    final clear = C.bg.withAlpha(0);
     return Stack(
       fit: StackFit.expand,
       children: [
-        NetImage(image, label: title, cacheWidth: 1280),
+        NetImage(image, label: title, cacheWidth: 1280, alignment: Alignment.topCenter, quiet: true),
         DecoratedBox(
-          decoration: BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg.withAlpha(0x00)], stops: [0, 0.5])),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [C.bg, if (sideMid != null) C.bg.withValues(alpha: sideMid), clear],
+              stops: [0, if (sideMid != null) side / 2, side],
+            ),
+          ),
         ),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [C.bg.withAlpha(0x00), C.bg.withAlpha(0x00), C.bg],
-              stops: [0, 0.5, 1],
+              colors: [clear, clear, C.bg],
+              stops: const [0, 0.48, 1],
             ),
           ),
         ),
@@ -1113,7 +1122,6 @@ class _FadedImageLite extends StatelessWidget {
     );
   }
 }
-
 
 /// « Dans le même genre » : titres proches (recommandations TMDB retrouvées sur ton serveur),
 /// complétés par les mieux notés de la même catégorie.

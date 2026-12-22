@@ -33,31 +33,70 @@ const _sections = <String, String>{
   'get_series': 'series',
 };
 
-class _Catalog {
+class Catalog {
+  final read = <String>[], errors = <String>[]; // sections lues, problèmes rencontrés
   List<XCategory>? liveCats, vodCats, seriesCats;
   List<LiveChannel>? live;
   List<Movie>? movies;
   List<Series>? series;
 }
 
-/// Parsing dans un isolate (les listes peuvent faire des dizaines de milliers d'entrées).
-_Catalog _parseAll(Map<String, String> bodies) {
-  final c = _Catalog();
-  T? safe<T>(T Function() f) {
+/// Lecture du catalogue hors du fil d'affichage (des dizaines de Mo : sinon l'appli se fige).
+/// [fresh] : réponses du serveur ; vide = on lit seulement le cache de l'appareil.
+/// Une section identique au cache et déjà en mémoire ([loaded]) n'est ni relue ni réécrite.
+@visibleForTesting
+Catalog readCatalog((String?, Map<String, Uint8List>, Set<String>) args) {
+  final (dir, fresh, loaded) = args;
+  final c = Catalog();
+  for (final name in _sections.values) {
+    final file = dir == null ? null : File('$dir/$name.json');
+    Uint8List? cached;
     try {
-      return f();
-    } catch (_) {
-      return null;
+      if (file != null && file.existsSync()) cached = file.readAsBytesSync();
+    } catch (_) {}
+    var body = fresh[name];
+    final start = body == null ? -1 : body.indexWhere((b) => b > 32);
+    // Réponse vide ou page d'erreur : on garde ce qu'on a
+    if (start < 0 || body![start] != 0x5B && body[start] != 0x7B) body = null;
+    if (body == null && fresh.isNotEmpty) continue;
+    if (body != null && loaded.contains(name) && cached != null && _same(body, cached)) continue;
+    final data = body ?? cached;
+    if (data == null) continue;
+    try {
+      final text = utf8.decode(data, allowMalformed: true);
+      switch (name) {
+        case 'live_cats':
+          c.liveCats = parseCategories(text);
+        case 'vod_cats':
+          c.vodCats = parseCategories(text);
+        case 'series_cats':
+          c.seriesCats = parseCategories(text);
+        case 'live':
+          c.live = parseLive(text);
+        case 'vod':
+          c.movies = parseMovies(text);
+        case 'series':
+          c.series = parseSeries(text);
+      }
+      c.read.add(name);
+      if (body != null && file != null) {
+        // Écrit à côté puis renommé : jamais de cache à moitié écrit si l'appli est coupée
+        file.parent.createSync(recursive: true);
+        (File('${file.path}.tmp')..writeAsBytesSync(body, flush: true)).renameSync(file.path);
+      }
+    } catch (e) {
+      c.errors.add('$name : $e');
     }
   }
-
-  if (bodies['live_cats'] != null) c.liveCats = safe(() => parseCategories(bodies['live_cats']!));
-  if (bodies['vod_cats'] != null) c.vodCats = safe(() => parseCategories(bodies['vod_cats']!));
-  if (bodies['series_cats'] != null) c.seriesCats = safe(() => parseCategories(bodies['series_cats']!));
-  if (bodies['live'] != null) c.live = safe(() => parseLive(bodies['live']!));
-  if (bodies['vod'] != null) c.movies = safe(() => parseMovies(bodies['vod']!));
-  if (bodies['series'] != null) c.series = safe(() => parseSeries(bodies['series']!));
   return c;
+}
+
+bool _same(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 final _adultRe = RegExp(r'(xxx|adult|adulte|\+ ?18|18 ?\+|porn|for adults|erotic|érotique)', caseSensitive: false);
@@ -155,7 +194,16 @@ class AppState extends ChangeNotifier {
 
   /// 0 = automatique, 1 = léger (fluidité max), 2 = qualité max
   int get perfMode => optInt('perf', 0);
-  bool get lite => perfMode == 1 || (perfMode == 0 && lowEndDevice);
+  /// Automatique : peu de mémoire, ou trop d'images en retard mesurées à l'usage (voir Fluidity).
+  bool get lite => perfMode == 1 || (perfMode == 0 && (lowEndDevice || opt('perfSlow', false)));
+
+  /// Fondus transparents sur de grandes zones : chaque image oblige à tout recopier. Réservés aux
+  /// téléphones et tablettes ; sur TV, on les remplace par des glissements et des voiles unis
+  /// (sauf si « Qualité maximale » est choisie).
+  bool get fades => !lite && (!Native.isTv || perfMode == 2);
+
+  /// Affiches décodées plus petites : choisi une fois au lancement (sinon tout serait redécodé).
+  late final bool smallImages = lite;
 
   // ---------------- Apparence (propre à chaque profil) ----------------
   /// Apparence enregistrée du profil actuel.
@@ -325,7 +373,7 @@ class AppState extends ChangeNotifier {
   Map<int, LiveChannel> channelById = {};
   Map<int, Movie> movieById = {};
   Map<int, Series> seriesById = {};
-  final _Catalog _raw = _Catalog();
+  final Catalog _raw = Catalog();
 
   /// Incrémenté à chaque nouveau catalogue (les écrans recalculent leurs listes).
   int catalogVersion = 0;
@@ -382,12 +430,12 @@ class AppState extends ChangeNotifier {
   Future<void> _saveProfiles() => _prefs.setString('profiles', jsonEncode(profiles.map((p) => p.toJson()).toList()));
 
   Future<void> selectProfile(Profile p) async {
-    final lookChanged = p.id != profile.id;
+    final lookChanged = p.id != profile.id, kidsChanged = p.kids != profile.kids;
     profile = p;
     profileChosen = true;
     await _prefs.setString('currentProfile', p.id);
     if (current != null) _loadScoped();
-    _applyFilter();
+    if (kidsChanged && !hideAdult) _applyFilter(); // refaire le tri du catalogue = saccade
     if (lookChanged) _loadLook();
     notifyListeners();
     // Chaque profil a ses couleurs, son fond, sa taille d'interface
@@ -511,7 +559,7 @@ class AppState extends ChangeNotifier {
     return Directory('${base.path}/catalog/${_hash(a.id)}');
   }
 
-  void _merge(_Catalog c) {
+  void _merge(Catalog c) {
     if (c.liveCats != null) _raw.liveCats = c.liveCats;
     if (c.vodCats != null) _raw.vodCats = c.vodCats;
     if (c.seriesCats != null) _raw.seriesCats = c.seriesCats;
@@ -584,18 +632,27 @@ class AppState extends ChangeNotifier {
       dir = await _cacheDirFor(acc);
     } catch (_) {}
 
+    Future<bool> load(Map<String, Uint8List> fresh) async {
+      final loaded = <String>{
+        if (_raw.liveCats != null) 'live_cats',
+        if (_raw.vodCats != null) 'vod_cats',
+        if (_raw.seriesCats != null) 'series_cats',
+        if (_raw.live != null) 'live',
+        if (_raw.movies != null) 'vod',
+        if (_raw.series != null) 'series',
+      };
+      final c = await compute(readCatalog, (dir?.path, fresh, loaded));
+      if (c.errors.isNotEmpty) ErrorLog.add(c.errors.join('\n'), null, where: 'catalogue');
+      // Rien de neuf : on ne touche à rien (sinon toutes les listes se recalculent pour rien)
+      if (api != a || c.read.isEmpty) return false;
+      _merge(c);
+      return true;
+    }
+
     // 1) Cache
-    if (!hasCatalog && !force && dir != null && await dir.exists()) {
+    if (!hasCatalog && !force && dir != null) {
       try {
-        final bodies = <String, String>{};
-        for (final name in _sections.values) {
-          final f = File('${dir.path}/$name.json');
-          if (await f.exists()) bodies[name] = await f.readAsString();
-        }
-        if (bodies.isNotEmpty) {
-          _merge(await compute(_parseAll, bodies));
-          notifyListeners();
-        }
+        if (await load(const {})) notifyListeners();
       } catch (e, st) {
         ErrorLog.add(e, st, where: 'cache');
       }
@@ -614,38 +671,23 @@ class AppState extends ChangeNotifier {
       } catch (e) {
         if (!hasCatalog) rethrow;
       }
-      final entries = _sections.entries.toList();
-      final results = await Future.wait(entries.map((e) => a.raw(e.key).then<String?>((v) => v).catchError((_) => null)));
-      final bodies = <String, String>{};
-      for (var i = 0; i < entries.length; i++) {
-        final body = results[i];
-        // On ignore les réponses vides/erreurs pour garder le cache
-        if (body == null) continue;
-        final t = body.trimLeft();
-        if (t.startsWith('[') || t.startsWith('{')) bodies[entries[i].value] = body;
-      }
-      if (bodies.isNotEmpty) {
-        final parsed = await compute(_parseAll, bodies);
-        _merge(parsed);
+      final fresh = <String, Uint8List>{};
+      await Future.wait([
+        for (final e in _sections.entries) a.raw(e.key).then<void>((v) => fresh[e.value] = v).catchError((_) {}),
+      ]);
+      if (fresh.isNotEmpty) {
+        await load(fresh);
         lastRefresh = DateTime.now();
-        if (dir != null) {
-          try {
-            await dir.create(recursive: true);
-            for (final e in bodies.entries) {
-              await File('${dir.path}/${e.key}.json').writeAsString(e.value, flush: true);
-            }
-          } catch (e, st) {
-            ErrorLog.add(e, st, where: 'écriture cache');
-          }
-        }
       }
-      if (!hasCatalog) loadError = "Le serveur n'a renvoyé aucun contenu.";
+      if (!hasCatalog && api == a) loadError = "Le serveur n'a renvoyé aucun contenu.";
     } catch (e) {
-      if (!hasCatalog) loadError = e.toString();
+      if (!hasCatalog && api == a) loadError = e.toString();
     }
     loading = false;
     refreshing = false;
     notifyListeners();
+    // Compte changé pendant le chargement : on charge le nouveau (sinon écran vide)
+    if (api != a && api != null && !hasCatalog) await loadCatalog();
   }
 
   // ---------------- Réglages ----------------

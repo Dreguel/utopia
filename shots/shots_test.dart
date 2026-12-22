@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/native.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/main.dart';
@@ -115,6 +116,9 @@ class _PanelDemo extends StatelessWidget {
 
 Future<void> _shot(WidgetTester tester, Device d, String name, Widget? screen,
     {Future<void> Function()? before}) async {
+  Native.isTv = d.name.startsWith('tv');
+  addTearDown(() => Native.isTv = false);
+  addTearDown(AppState.I.flushArt);
   tester.view.physicalSize = Size(d.w * d.dpr, d.h * d.dpr);
   tester.view.devicePixelRatio = d.dpr;
   addTearDown(tester.view.reset);
@@ -154,6 +158,16 @@ void main() {
 
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV accueil', (t) => _shot(t, tv, '1_accueil', null,
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
+  // Appareil modeste : même accueil et même fiche, en animations légères
+  for (final film in [false, true]) {
+    testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV modeste ${film ? 'film' : 'accueil'}', (t) async {
+      AppState.I.lowEndDevice = true;
+      addTearDown(() => AppState.I.lowEndDevice = false);
+      await _shot(t, tv, film ? '18_modeste_film' : '17_modeste_accueil',
+          film ? MovieDetailScreen(movie: AppState.I.movies.firstWhere((m) => m.id == 1007)) : null,
+          before: film ? null : () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight]));
+    });
+  }
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV menu ouvert', (t) => _shot(t, tv, '2_menu', null,
       before: () => keys(t, [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct', (t) => _shot(t, tv, '3_direct', const LiveScreen()));

@@ -10,6 +10,7 @@ import 'core/my_videos.dart';
 import 'core/app_state.dart';
 import 'core/look.dart';
 import 'core/errors.dart';
+import 'core/fluidity.dart';
 import 'core/native.dart';
 import 'core/theme.dart';
 import 'screens/login_screen.dart';
@@ -49,12 +50,13 @@ Future<void> main() async {
       ..maximumSizeBytes = (Native.lowEnd ? 90 : 160) << 20;
     await AppState.I.init();
     MyVideos.I.init(); // en fond : la liste en cache s'affiche tout de suite
-    FastPageTransitions.isLite = () => AppState.I.lite;
+    FastPageTransitions.fades = () => AppState.I.fades;
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
       systemNavigationBarColor: C.bg,
     ));
+    Fluidity.start();
     runApp(const UtopiaApp());
   }, (error, stack) => ErrorLog.add(error, stack, where: 'zone'));
 }

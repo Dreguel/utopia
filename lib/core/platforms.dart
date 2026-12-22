@@ -101,6 +101,8 @@ class Platforms extends ChangeNotifier {
           }
         }
         _byId[p.id] = PlatformContent(movies, series);
+        // Rend la main à l'affichage entre deux plateformes (tout d'un bloc = saccade au démarrage)
+        if (Tmdb.key.isNotEmpty) await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       // Logos officiels
       if (Tmdb.available) {

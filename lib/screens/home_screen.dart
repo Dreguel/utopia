@@ -13,6 +13,7 @@ import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/platforms.dart';
+import 'details_screens.dart' show BlendedImage;
 import 'platform_screen.dart';
 import 'mcu_screen.dart';
 import '../core/mcu.dart';
@@ -93,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
     Scrollable.ensureVisible(
       ctx,
       alignment: 0,
-      duration: rapid ? Duration.zero : Look.cur.dur(AppState.I.lite ? 140 : 200),
+      duration: rapid ? Duration.zero : Look.cur.dur(200),
       curve: Curves.easeOutCubic,
     );
   }
@@ -598,7 +599,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         _stayOnTop(tvRails, ids);
                         return ListView(
                           padding: const EdgeInsets.only(bottom: 40),
-                          cacheExtent: s.lite ? 500 : 900,
+                          cacheExtent: s.fades ? 900 : 500,
                           children: [
                             for (var i = 0; i < tvRails.length; i++)
                               Focus(
@@ -731,8 +732,11 @@ class _SpotBackground extends StatelessWidget {
       valueListenable: spot,
       builder: (context, sp, _) {
         final size = MediaQuery.sizeOf(context);
+        final fades = AppState.I.fades;
+        // Sans halo, les dégradés ne couvrent que l'image au lieu de tout l'écran (deux fois moins à dessiner)
+        final flat = !fades && C.gradient == null;
         return AnimatedSwitcher(
-          duration: AppState.I.lite ? Duration.zero : Look.cur.dur(220),
+          duration: fades ? Look.cur.dur(220) : Duration.zero,
           child: sp == null
               ? const SizedBox.expand()
               : Stack(
@@ -747,9 +751,11 @@ class _SpotBackground extends StatelessWidget {
                         top: 0,
                         width: size.width * 0.66,
                         height: size.height * 0.62,
-                        child: _KenBurns(
-                          child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter, quiet: true),
-                        ),
+                        child: flat
+                            ? BlendedImage(image: sp.image, title: sp.title, side: 0.78, sideMid: 0.4)
+                            : _KenBurns(
+                                child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter, quiet: true),
+                              ),
                       )
                     else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
                       Positioned(
@@ -788,32 +794,30 @@ class _SpotBackground extends StatelessWidget {
                           child: NetImage(sp.image, label: sp.title, fit: BoxFit.contain, cacheWidth: 400),
                         ),
                       ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [C.bg, C.bg.withAlpha(0xF2), C.bg.withAlpha(0x66), C.bg.withAlpha(0x00)],
-                          stops: [0, 0.32, 0.6, 0.85],
+                    if (!flat) ...[
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [C.bg, C.bg.withAlpha(0xF2), C.bg.withAlpha(0x66), C.bg.withAlpha(0x00)],
+                            stops: [0, 0.32, 0.6, 0.85],
+                          ),
                         ),
                       ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [C.bg.withAlpha(0x00), C.bg.withAlpha(0xE6), C.bg],
-                          stops: [0.3, 0.6, 0.8],
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [C.bg.withAlpha(0x00), C.bg.withAlpha(0xE6), C.bg],
+                            stops: [0.3, 0.6, 0.8],
+                          ),
                         ),
                       ),
-                    ),
-                    // Appareil modeste : un simple voile de la couleur du fond se dissipe (bien moins
+                    ],
+                    // TV et appareil modeste : un simple voile de la couleur du fond se dissipe (bien moins
                     // coûteux que de mélanger deux images plein écran)
-                    if (AppState.I.lite)
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 1, end: 0),
-                        duration: Look.cur.dur(260),
-                        builder: (_, t, __) => t == 0 ? const SizedBox.shrink() : ColoredBox(color: C.bg.withValues(alpha: t)),
-                      ),
+                    if (!fades)
+                      const VeilIn(),
                     // Dégradé sombre en plus derrière les textes (réglable, absent d'origine)
                     if (Look.cur.bannerShade > 0)
                       DecoratedBox(
@@ -852,15 +856,7 @@ class _SpotInfo extends StatelessWidget {
         final h = box.maxHeight / MediaQuery.textScalerOf(context).scale(1);
         final titleLines = h >= 240 ? 2 : 1;
         final plotLines = h >= 300 ? 3 : h >= 260 ? 2 : h >= 220 ? 1 : 0;
-        return ClipRect(child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
-          transitionBuilder: (child, a) => FadeTransition(
-            opacity: a,
-            child: SlideTransition(
-              position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(a),
-              child: child,
-            ),
-          ),
+        return ClipRect(child: SoftSwitcher(
           child: Align(
             key: ValueKey(sp.title + sp.kicker),
             alignment: Alignment.bottomLeft,
