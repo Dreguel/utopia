@@ -1,0 +1,32 @@
+# Fabrique les vidéos d'intro des TV (tool/intro_frames_test.dart), à relancer si l'intro ou un son change :
+# elles arrivent sur les branches intro-<son>, à copier dans assets/.
+name: Vidéos d'intro
+on:
+  workflow_dispatch:
+  push:
+    branches: [intro]
+permissions:
+  contents: write
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix: {son: [eclipse, impact, titan, pulsar]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: |
+          flutter pub get >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          flutter test tool/intro_frames_test.dart --update-goldens --dart-define=SON=${{ matrix.son }}
+          # Lumière diffusée autour des zones claires (impossible à calculer en direct sur une TV), grain très fin
+          ffmpeg -v error -y -framerate 60 -i tool/images/%03d.png -i assets/intro_${{ matrix.son }}.m4a -filter_complex \
+            "[0:v]format=gbrp,split=3[a][b][c];[b]lutrgb=r=max(val-56\,0):g=max(val-56\,0):b=max(val-56\,0),gblur=sigma=14[b1];[c]lutrgb=r=max(val-56\,0):g=max(val-56\,0):b=max(val-56\,0),gblur=sigma=60:steps=2[c1];[a][b1]blend=all_mode=screen:all_opacity=0.55[d];[d][c1]blend=all_mode=screen:all_opacity=0.7,tpad=stop_mode=clone:stop_duration=1.2,noise=alls=2:allf=t,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]" \
+            -map "[v]" -map 1:a -c:v libx264 -preset slow -profile:v high -level 4.2 -crf 21 -g 60 -aq-mode 3 -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+            -c:a copy -t 4.4 -movflags +faststart intro_${{ matrix.son }}.mp4
+          ffmpeg -v error -y -i intro_${{ matrix.son }}.mp4 -vf "select='gte(n,60)*not(mod(n-60,9))',scale=640:-2,tile=4x4" -frames:v 1 planche.png
+          mkdir /tmp/o && cp intro_*.mp4 planche.png /tmp/o && cd /tmp/o && git init -q -b intro-${{ matrix.son }}
+          git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add . && git commit -qm "Intro ${{ matrix.son }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" intro-${{ matrix.son }}

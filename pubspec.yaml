@@ -41,9 +41,13 @@ flutter:
     - assets/icon.png
     - assets/alt_icon.png
     - assets/intro_impact.m4a
+    - assets/intro_impact.mp4
     - assets/intro_titan.m4a
+    - assets/intro_titan.mp4
     - assets/intro_eclipse.m4a
+    - assets/intro_eclipse.mp4
     - assets/intro_pulsar.m4a
+    - assets/intro_pulsar.mp4
   fonts:
     - family: Inter
       fonts:

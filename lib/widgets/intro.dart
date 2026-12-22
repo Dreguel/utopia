@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/native.dart';
+import 'common.dart' show VeilIn;
 import 'intro_sync.dart';
 
 /// Ouverture de l'appli, menée par le son (secondes) :
@@ -18,7 +19,9 @@ import 'intro_sync.dart';
 /// 1,89         la cloche : un éclat traverse le mot ;
 /// 3,05 → 3,50  zoom à travers le logo, vers l'appli.
 /// L'énergie du son (intro_sync.dart) pilote la lumière image par image. Tout est dessiné sans
-/// calque transparent ni flou : fluide aussi sur une petite TV. Un appui passe l'intro.
+/// calque transparent ni flou. Un appui passe l'intro.
+/// Sur TV, la puce graphique est trop lente : la même animation est jouée en vidéo
+/// (assets/intro_<son>.mp4, fabriquée par .github/workflows/intro.yml).
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
   const UtopiaIntro({super.key, required this.child});
@@ -38,6 +41,8 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   late final bool _show;
   AnimationController? _c;
   Timer? _resync;
+  bool _reveal = false; // vidéo finie : l'appli apparaît sous un voile qui se dissipe
+  bool _video = false; // TV : l'intro est une vidéo, l'appli se prépare derrière
 
   @override
   void initState() {
@@ -61,6 +66,17 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   Future<void> _start() async {
     final c = _c, sound = AppState.I.introSound;
     if (!mounted || c == null || c.isAnimating || c.value > 0) return;
+    if (Native.isTv) {
+      setState(() => _video = true);
+      final ok = await Native.introVideo(sound.isEmpty ? 'eclipse' : sound, sound: sound.isNotEmpty, end: UtopiaIntro.length - 0.05);
+      if (!mounted) return;
+      setState(() => _video = false);
+      if (ok) {
+        _reveal = true;
+        c.value = 1;
+        return;
+      }
+    }
     if (sound.isEmpty) {
       c.forward();
       return;
@@ -94,6 +110,10 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   void _skip() {
     final c = _c;
     if (c == null || c.isCompleted) return;
+    if (_video) {
+      Native.stopIntro();
+      return;
+    }
     const out = UtopiaIntro.exit / UtopiaIntro.length;
     if (c.value < out) {
       _resync?.cancel();
@@ -113,12 +133,15 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       textDirection: TextDirection.ltr,
       children: [
         widget.child,
+        if (_reveal) const Positioned.fill(child: IgnorePointer(child: VeilIn(ms: 420))),
         if (running)
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _skip,
-              child: RepaintBoundary(
+              child: _video
+                  ? const ColoredBox(color: _IntroPainter.bg)
+                  : RepaintBoundary(
                 child: CustomPaint(painter: _IntroPainter(c, introEnergy[AppState.I.introSound] ?? introEnergy['eclipse']!), size: Size.infinite),
               ),
             ),
