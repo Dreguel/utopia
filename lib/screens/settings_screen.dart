@@ -617,6 +617,14 @@ class _SectionBody extends StatelessWidget {
             toggle: s.subBackground,
             onTap: () => s.setOpt('subBackground', !s.subBackground),
           ),
+          const _Group('Son'),
+          _Row(
+            icon: Icons.record_voice_over_rounded,
+            title: 'Voix et bruitages',
+            subtitle: "Remonte les voix et retient les explosions. Aussi dans le lecteur, menu Audio",
+            value: _label(AppState.voiceModes, s.voiceMode),
+            onTap: () => _pick(context, 'Voix et bruitages', AppState.voiceModes, s.voiceMode, (v) => s.setOpt('voice', v)),
+          ),
           const _Group('Technique'),
           _Row(
             icon: Icons.developer_board_rounded,

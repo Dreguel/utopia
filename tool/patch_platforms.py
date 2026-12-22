@@ -40,6 +40,7 @@ def patch_android():
         '    <uses-permission android:name="android.permission.INTERNET"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n'
         '    <uses-permission android:name="android.permission.WAKE_LOCK"/>\n'
+        '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n'
         '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n'
         '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>\n'
@@ -402,6 +403,49 @@ class MainActivity : FlutterActivity() {
         android.os.Handler(mainLooper).postDelayed({ if (intro === p) fadeIntro(v - 0.1f) }, 30)
     }
 
+    // ---- Voix et bruitages : compresseur posé sur la session audio du lecteur
+    private var voiceSession = 0
+    private var voiceFx: android.media.audiofx.AudioEffect? = null
+
+    /** Règle le compresseur et répond la session à donner au lecteur (-1 : impossible ici). */
+    private fun voice(mode: Int): Int {
+        try { voiceFx?.release() } catch (e: Exception) {}
+        voiceFx = null
+        if (mode == 0) return -1
+        if (voiceSession == 0) voiceSession = (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId()
+        if (voiceSession <= 0) return -1
+        voiceFx = try { compressor(mode == 2) } catch (e: Throwable) { null } ?: try {
+            // Avant Android 9 : amplificateur simple, qui retient de lui-même les sons déjà forts
+            android.media.audiofx.LoudnessEnhancer(voiceSession).apply {
+                setTargetGain(if (mode == 2) 1200 else 800)
+                enabled = true
+            }
+        } catch (e: Throwable) { null }
+        return if (voiceFx == null) -1 else voiceSession
+    }
+
+    private fun compressor(night: Boolean): android.media.audiofx.AudioEffect? {
+        if (Build.VERSION.SDK_INT < 28) return null
+        // Par bande : fréquence haute, attaque, relâchement (ms), rapport, seuil (dB), gain ajouté (dB)
+        val bands = if (night) arrayOf(
+            floatArrayOf(180f, 5f, 200f, 8f, -40f, 4f),
+            floatArrayOf(5000f, 5f, 200f, 5f, -42f, 14f),
+            floatArrayOf(20000f, 5f, 200f, 6f, -42f, 10f)
+        ) else arrayOf(
+            floatArrayOf(180f, 8f, 180f, 4f, -34f, 5f),
+            floatArrayOf(5000f, 8f, 180f, 3f, -36f, 12f),
+            floatArrayOf(20000f, 8f, 180f, 3.5f, -36f, 9f)
+        )
+        val cfg = android.media.audiofx.DynamicsProcessing.Config.Builder(
+            android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2, false, 0, true, bands.size, false, 0, true).build()
+        for ((i, b) in bands.withIndex()) cfg.setMbcBandAllChannelsTo(i,
+            android.media.audiofx.DynamicsProcessing.MbcBand(true, b[0], b[1], b[2], b[3], b[4], 8f, -90f, 1f, 0f, b[5]))
+        cfg.setLimiterAllChannelsTo(
+            android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1f, 60f, 10f, if (night) -8f else -3f, 0f))
+        return android.media.audiofx.DynamicsProcessing(0, voiceSession, cfg).apply { enabled = true }
+    }
+
     // ---- Intro des TV : une vraie vidéo, lue par la puce vidéo (la puce graphique est trop lente)
     private var introBox: android.widget.FrameLayout? = null
     private var introVideo: android.media.MediaPlayer? = null
@@ -537,6 +581,7 @@ class MainActivity : FlutterActivity() {
                     am.getMemoryInfo(mi)
                     result.success(am.isLowRamDevice || mi.totalMem < 1_800_000_000L)
                 }
+                "voice" -> result.success(voice(call.argument<Int>("mode") ?: 0))
                 "introSound" -> {
                     stopIntro()
                     try {

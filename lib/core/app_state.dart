@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -283,6 +284,13 @@ class AppState extends ChangeNotifier {
     MapEntry('', 'Sans son'),
   ];
   String get introSound => optStr('introSound', 'eclipse');
+  /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit
+  static const voiceModes = [
+    MapEntry(1, 'Voix claires'),
+    MapEntry(2, 'Nuit'),
+    MapEntry(0, "Son d'origine"),
+  ];
+  int get voiceMode => optInt('voice', 1).clamp(0, 2);
   bool get trailers => opt('trailers', true);
   bool get trailerSound => opt('trailerSound', false);
   // Qualité des bandes-annonces : 0 auto (720p), 1 = 480p, 2 = 720p, 3 = 1080p
@@ -894,14 +902,20 @@ class AppState extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  /// Durée sous laquelle un épisode est un court-métrage (« Je s'appelle Groot » : 4 minutes).
+  static const shortEpisode = Duration(minutes: 10);
+
+  /// Regardé jusqu'au bout, générique exclu : il prend bien plus de place dans un épisode très court.
+  static bool isFinished(Duration pos, Duration dur, {required bool episode}) =>
+      pos.inMilliseconds / dur.inMilliseconds > (episode && dur < shortEpisode ? 0.8 : 0.94);
+
   /// [notify] = false pendant la lecture (évite de reconstruire les écrans
   /// cachés derrière le lecteur toutes les 10 s).
   Future<void> saveProgress(String key, Duration pos, Duration dur, Map<String, dynamic> meta,
-      {bool notify = true}) async {
+      {bool notify = true, bool ended = false}) async {
     if (dur.inSeconds < 60) return;
-    final ratio = pos.inMilliseconds / dur.inMilliseconds;
     final now = DateTime.now().millisecondsSinceEpoch;
-    if (ratio > 0.94) {
+    if (ended || isFinished(pos, dur, episode: meta['type'] == 'episode')) {
       progress[key] = {...meta, 'pos': 0, 'dur': dur.inSeconds, 'done': true, 'at': now};
     } else if (pos.inSeconds > 20) {
       progress[key] = {...meta, 'pos': pos.inSeconds, 'dur': dur.inSeconds, 'done': false, 'at': now};
@@ -913,11 +927,12 @@ class AppState extends ChangeNotifier {
 
   /// Épisode terminé : le suivant prend sa place dans « Continuer à regarder » (comme Netflix).
   Future<void> setUpNext(String key, Map<String, dynamic> meta, int durSecs) async {
-    if (progress[key] != null) return;
+    final old = progress[key];
+    if (old?['done'] == true) return;
     progress[key] = {
       ...meta,
-      'pos': 1,
-      'dur': durSecs > 60 ? durSecs : 2700,
+      'pos': math.max(1, asInt(old?['pos'])),
+      'dur': old != null ? asInt(old['dur']) : (durSecs > 60 ? durSecs : 2700),
       'done': false,
       'at': DateTime.now().millisecondsSinceEpoch + 1,
     };
@@ -932,6 +947,12 @@ class AppState extends ChangeNotifier {
       progress.remove(key);
     }
     await _saveProgressMap();
+  }
+
+  Future<void> moveProgress(String from, String to, Map<String, dynamic> meta) async {
+    final old = progress.remove(from);
+    if (old != null) progress[to] = {...old, ...meta};
+    await _saveProgressMap(notify: false);
   }
 
   Future<void> removeProgress(String key) async {
