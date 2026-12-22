@@ -38,7 +38,8 @@ class Updater {
       final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       final build = (j['build'] as num?)?.toInt() ?? 0;
       final apk = (j['apk'] as String?) ?? '';
-      if (build > kBuild && apk.isNotEmpty) {
+      // Jamais d'installation depuis une autre adresse que celle du projet
+      if (build > kBuild && apk.startsWith('https://github.com/Dreguel/utopia/releases/')) {
         return UpdateInfo(build, apk, (j['notes'] as String?) ?? '');
       }
     } catch (e) {

@@ -33,6 +33,9 @@ Future<bool> checkPin(BuildContext context, {String reason = ''}) async {
   return false;
 }
 
+/// Sur un profil enfant, demande le code avant une action réservée aux parents.
+Future<bool> parentOnly(BuildContext context, String reason) async => !AppState.I.profile.kids || await checkPin(context, reason: reason);
+
 class _PinPad extends StatefulWidget {
   final String title;
   final String subtitle;
@@ -96,8 +99,12 @@ class _PinPadState extends State<_PinPad> {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Focus(
+    // Téléphone couché : le pavé rétrécit pour rester entier
+    return SafeArea(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Padding(padding: const EdgeInsets.all(8), child: _pad(context)))));
+  }
+
+  Widget _pad(BuildContext context) {
+    return Focus(
         // Écoute les chiffres sans être sélectionnable (sinon ←/→ tombait dessus et s'y perdait)
         canRequestFocus: false,
         skipTraversal: true,
@@ -159,7 +166,6 @@ class _PinPadState extends State<_PinPad> {
             ),
           ),
         ),
-      ),
     );
   }
 }

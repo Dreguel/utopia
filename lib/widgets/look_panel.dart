@@ -80,10 +80,14 @@ List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
                   children: [
                     _MiniPreview(look: t.look),
                     const SizedBox(height: 6),
-                    Text(t.name.replaceFirst('UTOPIA ', ''),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.topLeft,
+                        child: Text(t.name.replaceFirst('UTOPIA ', ''),
+                            maxLines: 1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
                   ],
                 ),
               ),

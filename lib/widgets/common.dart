@@ -855,7 +855,7 @@ class Rail extends StatelessWidget {
                       children: [
                         Icon(Icons.tune_rounded, size: 16, color: C.muted),
                         const SizedBox(width: 6),
-                        Text(actionLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        Text(actionLabel!, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                       ],
                     ),
                   ),
@@ -986,7 +986,8 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
+        // Défile si la place manque (téléphone couché, clavier ouvert)
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1055,7 +1056,11 @@ class BrandLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    // Petit écran + interface « Grande » : le logo rétrécit au lieu de déborder
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         ClipRRect(
@@ -1078,6 +1083,7 @@ class BrandLogo extends StatelessWidget {
           ),
         ],
       ],
+      ),
     );
   }
 }

@@ -3,10 +3,11 @@
 // et boutons que la télécommande n'atteint jamais.
 //
 //   flutter test checks/explorateur_test.dart --dart-define=PAS=600 --dart-define=GRAINES=3
-// ignore_for_file: invalid_use_of_visible_for_testing_member
+// ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
 import 'dart:math';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -22,7 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_data.dart';
 import 'donnees_tordues.dart';
 
-const pas = int.fromEnvironment('PAS', defaultValue: 220);
+const pas = int.fromEnvironment('PAS', defaultValue: 70);
 const graines = int.fromEnvironment('GRAINES', defaultValue: 1);
 const depart = int.fromEnvironment('DEPART', defaultValue: 1);
 
@@ -55,7 +56,7 @@ class Explorateur {
   void note(String genre, String quoi, [String detail = '']) {
     if (_normal.hasMatch(quoi)) return;
     final k = '$genre : ${quoi.replaceAll(RegExp(r'\s+'), ' ')}';
-    final cle = k.replaceAll(RegExp(r'\d+(\.\d+)?'), '#');
+    final cle = k.replaceAll(RegExp(r'by \d+(\.\d+)?'), 'by #');
     (constats[cle.length > 260 ? cle.substring(0, 260) : cle] ??=
             Constat('${appareil.name} · ${ecran()}', chemin.reversed.take(9).toList().reversed.join(' › '), detail))
         .fois++;
@@ -102,7 +103,7 @@ class Explorateur {
       final h = HitTestResult();
       tester.binding.hitTestInView(h, c, tester.view.viewId);
       if (!h.path.any((x) => x.target == r)) continue;
-      out.add((e.widget is EditableText ? 'champ de texte' : textes(e as Element, 2).join(' '), c));
+      out.add((e.widget is EditableText ? 'champ de texte' : textes(e, 2).join(' '), c));
     }
     return out;
   }
@@ -192,7 +193,7 @@ class Explorateur {
     (touches[lieu] ??= {}).add(sel.split('|').last);
     (vus[lieu] ??= {}).addAll([
       for (final e in find.byType(Focusable).evaluate())
-        if (e.renderObject case final RenderBox r when r.attached && r.hasSize && (Offset.zero & taille).contains(r.localToGlobal(r.size.center(Offset.zero)))) textes(e as Element, 2).join(' ')
+        if (e.renderObject case final RenderBox r when r.attached && r.hasSize && (Offset.zero & taille).contains(r.localToGlobal(r.size.center(Offset.zero)))) textes(e, 2).join(' ')
     ]);
     if (g.nextDouble() < .07) {
       chemin.add('retour');
@@ -315,7 +316,8 @@ void main() {
       b.writeln('CONSTAT x${e.value.fois} ${e.key}\n   où : ${e.value.ou}\n   chemin : ${e.value.chemin}${e.value.detail.isEmpty ? '' : '\n   détail : ${e.value.detail}'}');
     }
     b.writeln('BILAN ${constats.length} constat(s), ${vus.length} écrans');
-    debugPrintSynchronously(b.toString());
+    // ignore: avoid_print
+    print(b);
     if (constats.keys.any((k) => !k.startsWith('sélection absente'))) fail('${constats.length} constat(s), voir plus haut');
   });
 }

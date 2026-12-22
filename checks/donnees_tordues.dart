@@ -60,9 +60,9 @@ class ApiTordue extends FakeApi {
   @override
   Future<SeriesInfo> seriesInfo(int id) async => id % 13 == 0 ? throw XtreamException('Erreur serveur 500') : SeriesInfo.fromJson(infosSerie(id));
   @override
-  Future<List<EpgEntry>> archiveEpg(int streamId) async => streamId.isEven ? [] : super.archiveEpg(streamId);
+  Future<List<EpgEntry>> archiveEpg(int streamId) => streamId.isEven ? Future.value([]) : super.archiveEpg(streamId);
   @override
-  Future<List<EpgEntry>> shortEpg(int streamId, {int limit = 4}) async => streamId % 3 == 0 ? [] : super.shortEpg(streamId);
+  Future<List<EpgEntry>> shortEpg(int streamId, {int limit = 4}) => streamId % 3 == 0 ? Future.value([]) : super.shortEpg(streamId);
 }
 
 Catalog lireTordu() {

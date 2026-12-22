@@ -1,4 +1,5 @@
 // Lecture de réponses abîmées : aucune ne doit faire perdre tout un catalogue ni planter.
+// ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:convert';
 import 'dart:typed_data';
 

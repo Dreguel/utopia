@@ -449,7 +449,7 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Nom, couleur, profil enfant. Chaque profil a sa liste et son historique.',
             chevron: true,
             onTap: () async {
-              if (s.profile.kids && !await checkPin(context, reason: 'Pour gérer les profils')) return;
+              if (!await parentOnly(context, 'Pour gérer les profils')) return;
               if (!context.mounted) return;
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilesScreen(startInEdit: true)));
             },
@@ -510,7 +510,9 @@ class _SectionBody extends StatelessWidget {
             title: 'Changer de compte / se déconnecter',
             subtitle: 'Tes profils et ta progression restent enregistrés',
             danger: true,
-            onTap: s.logout,
+            onTap: () async {
+              if (await parentOnly(context, 'Pour changer de compte')) s.logout();
+            },
           ),
         ];
 
@@ -920,7 +922,11 @@ class _SectionBody extends StatelessWidget {
             icon: Icons.restore_rounded,
             title: 'Restaurer une sauvegarde',
             subtitle: "Remplace les données de l'appli par celles du fichier",
-            onTap: Backup.supported ? () => _restore(context) : null,
+            onTap: Backup.supported
+                ? () async {
+                    if (await parentOnly(context, 'Pour restaurer une sauvegarde') && context.mounted) _restore(context);
+                  }
+                : null,
           ),
         ];
 
@@ -1030,7 +1036,8 @@ class _SectionBody extends StatelessWidget {
     }
   }
 
-  void _openCats(BuildContext context, String type, String title) {
+  Future<void> _openCats(BuildContext context, String type, String title) async {
+    if (!await parentOnly(context, 'Pour changer les catégories masquées') || !context.mounted) return;
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => _HiddenCatsPage(type: type, title: title)));
   }
 

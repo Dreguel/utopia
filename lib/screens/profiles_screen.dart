@@ -218,6 +218,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (result == null) return;
     final s = AppState.I;
     if (result.delete && p != null) {
+      if (!mounted || !await _confirmDelete(p)) return;
       await s.deleteProfile(p);
     } else if (p == null) {
       await s.addProfile(result.name, result.color, result.kids, icon: result.icon);
@@ -227,6 +228,21 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     if (mounted) setState(() {});
   }
 
+  /// Un appui de trop effaçait toute la progression du profil, sans retour possible.
+  Future<bool> _confirmDelete(Profile p) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Supprimer « ${p.name} » ?'),
+          content: const Text('Sa liste, ses favoris et sa progression seront effacés pour de bon.'),
+          actions: [
+            TextButton(autofocus: true, onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Supprimer', style: TextStyle(color: C.danger))),
+          ],
+        ),
+      ) ??
+      false;
+
   Future<void> _choose(Profile p) async {
     if (editing) {
       if (AppState.I.profile.kids && !await checkPin(context, reason: 'Pour modifier les profils')) return;
@@ -234,7 +250,9 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     }
     // Quitter un profil enfant pour un profil adulte : code parental
     final cur = AppState.I.profile;
-    if (cur.kids && !p.kids && cur.id != p.id && !await checkPin(context, reason: 'Pour quitter le profil enfant')) return;
+    // (aussi à l'ouverture de l'appli : sinon un enfant n'avait qu'à choisir le profil d'un adulte)
+    final guarded = cur.kids && cur.id != p.id || !AppState.I.profileChosen && AppState.I.profiles.any((x) => x.kids);
+    if (guarded && !p.kids && !await checkPin(context, reason: cur.kids ? 'Pour quitter le profil enfant' : 'Pour ouvrir ce profil')) return;
     await AppState.I.selectProfile(p);
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
@@ -745,7 +763,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
             child: Text('Supprimer', style: TextStyle(color: C.danger)),
           ),
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
-        FilledButton(onPressed: _save, child: const Text('Enregistrer')),
+        // Télécommande : toujours quelque chose de sélectionné à l'ouverture
+        FilledButton(autofocus: p != null, onPressed: _save, child: const Text('Enregistrer')),
       ],
     );
   }
