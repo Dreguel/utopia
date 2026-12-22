@@ -133,6 +133,24 @@ void main() {
 
   const limit = Timeout(Duration(minutes: 3));
 
+  test('épisode de 4 minutes fini au générique : la saison 2 prend la suite', () async {
+    final s = AppState.I;
+    Map<String, dynamic> meta(int season, int ep) => {'type': 'episode', 'seriesId': 7, 'season': season, 'ep': ep, 'epId': '$season$ep'};
+    s.progress = {};
+    const dur = Duration(minutes: 4);
+    await s.saveProgress('ep:15', const Duration(seconds: 150), dur, meta(1, 5));
+    expect(s.isWatched('ep:15'), isFalse);
+    await s.saveProgress('ep:15', const Duration(seconds: 200), dur, meta(1, 5));
+    expect(s.isWatched('ep:15'), isTrue);
+    await s.setUpNext('ep:21', meta(2, 1), dur.inSeconds);
+    expect(s.continueWatching.single.key, 'ep:21');
+    // Série normale : passée à la main pendant le générique
+    await s.saveProgress('ep:21', const Duration(minutes: 40), const Duration(minutes: 45), meta(2, 1));
+    expect(s.isWatched('ep:21'), isFalse);
+    await s.saveProgress('ep:21', const Duration(minutes: 40), const Duration(minutes: 45), meta(2, 1), ended: true);
+    expect(s.isWatched('ep:21'), isTrue);
+  });
+
   testWidgets('serveur normal : reprend à 15:00', (tester) async {
     expect(await watch(tester, Mode.normal), inInclusiveRange(905, 960));
   }, skip: !tools, timeout: limit);
