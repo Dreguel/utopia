@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../core/my_videos.dart';
-import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
@@ -27,16 +25,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
   bool get isMovies => widget.kind == CatalogKind.movies;
 
   int _catsVersion = -1;
-  int _mineN = -1;
   List<MapEntry<String, String>> _cats = [];
 
   /// Mémorisé : ne reparcourt pas tout le catalogue à chaque reconstruction.
   List<MapEntry<String, String>> _categories() {
     final s = AppState.I;
-    final mineN = isMovies ? MyVideos.I.list.length : 0;
-    if (_catsVersion == s.catalogVersion && _mineN == mineN) return _cats;
+    if (_catsVersion == s.catalogVersion) return _cats;
     _catsVersion = s.catalogVersion;
-    _mineN = mineN;
     final cats = isMovies ? s.vodCats : s.seriesCats;
     final items = isMovies ? s.movies.map((m) => m.categoryId) : s.series.map((x) => x.categoryId);
     final used = items.toSet();
@@ -54,7 +49,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   /// Mémorisé : on ne retrie pas des dizaines de milliers de titres à chaque image.
   List<_Entry> _items() {
     final s = AppState.I;
-    final key = '$selected|${s.catalogVersion}|${s.favorites.length}|${s.progress.length}|${MyVideos.I.list.length}|${MyVideos.I.list.where((v) => v.poster.isNotEmpty).length}';
+    final key = '$selected|${s.catalogVersion}|${s.favorites.length}|${s.progress.length}';
     if (key == _memoKey) return _memo;
     _memoKey = key;
     return _memo = _computeItems();
@@ -62,14 +57,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   List<_Entry> _computeItems() {
     final s = AppState.I;
-    // Tes films à toi (Google Drive) sont des films comme les autres : en tête des récents
-    final mine = isMovies && selected == '__recent'
-        ? [
-            for (final v in MyVideos.I.list)
-              _Entry(v.shownTitle, v.poster, 0, () => playMyVideo(context, v), () => myVideoMenu(context, v),
-                  watched: s.isWatched(v.key)),
-          ]
-        : <_Entry>[];
     if (isMovies) {
       Iterable<Movie> list = s.movies;
       if (selected == '__fav') {
@@ -80,7 +67,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
         list = list.where((m) => m.categoryId == selected);
       }
       return [
-        ...mine,
         ...list.map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
             () => Menus.movie(context, m),
             watched: s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m))),
@@ -123,7 +109,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([AppState.I, MyVideos.I]),
+      listenable: AppState.I,
       builder: (context, _) {
         final cats = _categories();
         final items = _items();

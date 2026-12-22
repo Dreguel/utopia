@@ -365,6 +365,22 @@ void main() {
       });
 
       if (d.tv) {
+        testWidgets('ouverture : sélection sur le Top 10, films du Drive absents des récents', (tester) async {
+          await setDevice(tester, d);
+          final s = AppState.I, progress = s.progress;
+          s.progress = {};
+          MyVideos.I.list = [MyVideo('abc', 'Mon film perso.mkv')];
+          addTearDown(() {
+            s.progress = progress;
+            MyVideos.I.list = [];
+          });
+          await pumpScreen(tester, const HomeScreen());
+          await settle(tester, 4);
+          final line = FocusManager.instance.primaryFocus!.ancestors.map((n) => n.debugLabel ?? '').where((l) => l.startsWith('ligne-'));
+          expect(line.single, startsWith('ligne-Top 10 des films'));
+          expect(find.text('Mon film perso', skipOffstage: false), findsNothing);
+        });
+
         testWidgets('télécommande : lignes de l\'accueil', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const HomeScreen());
