@@ -715,6 +715,20 @@ class _SectionBody extends StatelessWidget {
             ),
           const _Group('Animations'),
           _Row(
+            icon: Icons.music_note_rounded,
+            title: "Son de l'intro",
+            subtitle: "À l'ouverture d'UTOPIA. Choisis pour écouter.",
+            value: _label(AppState.introSounds, s.introSound),
+            onTap: () => _pick(context, "Son de l'intro", AppState.introSounds, s.introSound, (v) async {
+              await s.setOpt('introSound', v);
+              if (v.isEmpty) {
+                Native.stopIntro();
+              } else {
+                Native.introSound(v);
+              }
+            }),
+          ),
+          _Row(
             icon: Icons.animation_rounded,
             title: "Image animée en haut de l'accueil",
             subtitle: s.lite ? 'Désactivée en mode léger (Performances)' : "Léger zoom lent sur l'image du titre sélectionné",

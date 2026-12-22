@@ -49,6 +49,30 @@ class Native {
     await SystemNavigator.pop();
   }
 
+  /// Son de l'intro (assets/intro_<nom>.m4a).
+  /// Répond quand le son sort vraiment, avec sa position en secondes (null = pas de son).
+  static Future<double?> introSound(String name) => _seconds('introSound', {'name': name});
+
+  /// Où en est le son.
+  static Future<double?> introPosition() => _seconds('introPosition');
+
+  static Future<double?> _seconds(String method, [Map<String, Object>? args]) async {
+    if (!canSwitchIcon) return null;
+    try {
+      final ms = await _ch.invokeMethod<num>(method, args);
+      return ms == null || ms < 0 ? null : ms / 1000;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> stopIntro() async {
+    if (!canSwitchIcon) return;
+    try {
+      await _ch.invokeMethod('stopIntro');
+    } catch (_) {}
+  }
+
   static Future<bool> isAltIcon() async {
     if (!canSwitchIcon) return false;
     try {

@@ -143,6 +143,15 @@ void main() {
     await s.setOpt('perf', 0);
   });
 
+  test('son de l\'intro : chaque choix a son fichier, déclaré dans l\'appli', () {
+    final spec = File('pubspec.yaml').readAsStringSync();
+    for (final o in AppState.introSounds.where((o) => o.key.isNotEmpty)) {
+      final path = 'assets/intro_${o.key}.m4a';
+      expect(File(path).lengthSync(), inInclusiveRange(20000, 200000));
+      expect(spec, contains(path));
+    }
+  });
+
   test('catalogue : écrit une fois, rien à refaire si le serveur renvoie pareil, cache gardé en cas d\'erreur', () {
     final dir = Directory.systemTemp.createTempSync('catalogue');
     addTearDown(() => dir.deleteSync(recursive: true));
