@@ -27,5 +27,5 @@ jobs:
         with: {path: f, merge-multiple: true}
       - run: |
           which ffmpeg || (sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null); mkdir /tmp/v; bash monte.sh f/sertir son.m4a /tmp/v/masterclass.mp4
-          cd /tmp/v && git init -q -b intro3d-master && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add . && git commit -qm "Planete"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" intro3d-master
+          cd /tmp/v && git init -q -b intro3d-final && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add . && git commit -qm "Planete"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" intro3d-final
