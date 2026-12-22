@@ -42,7 +42,7 @@ class Tmdb {
   static List<TmdbItem> _items(Map<String, dynamic>? j) => [
         for (final r in ((j?['results'] as List?) ?? const []).whereType<Map>())
           TmdbItem(asInt(r['id']), asStr(r['title'] ?? r['name']), asStr(r['original_title'] ?? r['original_name']),
-              _yearOf(r['release_date'] ?? r['first_air_date'])),
+              yearOf(asStr(r['release_date'] ?? r['first_air_date']))),
       ];
 
   /// Plusieurs pages de titres, gardées en mémoire et sur l'appareil pendant [ttl].
@@ -87,11 +87,6 @@ class Tmdb {
     } catch (_) {
       return null;
     }
-  }
-
-  static String _yearOf(dynamic d) {
-    final s = asStr(d);
-    return s.length >= 4 ? s.substring(0, 4) : '';
   }
 
   /// Titres proches (recommandations TMDB) d'un film ou d'une série.
@@ -187,7 +182,7 @@ class Tmdb {
     if (res.isEmpty) return null;
     final m = Map<String, dynamic>.from(res.first as Map);
     String img(dynamic p, int w) => asStr(p).isEmpty ? '' : 'https://image.tmdb.org/t/p/w$w${asStr(p)}';
-    return TmdbMovie(asStr(m['title']), _yearOf(m['release_date']), img(m['poster_path'], 500), img(m['backdrop_path'], 1280),
+    return TmdbMovie(asStr(m['title']), yearOf(asStr(m['release_date'])), img(m['poster_path'], 500), img(m['backdrop_path'], 1280),
         asStr(m['overview']));
   }
 

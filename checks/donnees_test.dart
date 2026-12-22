@@ -9,10 +9,21 @@ import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'donnees_tordues.dart';
 
 void main() {
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    NetImage.offline = true;
+    await AppState.I.init();
+  });
+  test('année d’une date écrite n’importe comment', () {
+    expect(yearOf('2020-02-01'), '2020');
+    expect(yearOf('12/03/1999'), '1999');
+    expect(yearOf('👩‍👩‍👧‍👦🇵🇹'), '');
+  });
   test('emoji coupés en deux par le serveur', () {
     expect(asStr('Film \ud83d'), 'Film ');
     expect(asStr('\udcfa Télé'), ' Télé');

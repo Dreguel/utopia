@@ -31,7 +31,7 @@ Future<String?> movieTrailer(Movie m, MovieInfo? info) async {
     try {
       final date = info?.releaseDate ?? '';
       final id =
-          (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, date.length >= 4 ? date.substring(0, 4) : '');
+          (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, yearOf(date));
       final t = id == null ? null : await Tmdb.trailer('movie', id);
       if (t != null) return t;
     } catch (_) {}

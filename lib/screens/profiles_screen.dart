@@ -269,7 +269,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     for (final m in s.movies.take(3000)) {
       final info = s.cachedMovieInfo(m.id);
       if (info != null && info.backdrop.isNotEmpty) {
-        movies.add(_Featured(m.name, info.backdrop, m.rating, info.releaseDate.length >= 4 ? info.releaseDate.substring(0, 4) : '', 'Film'));
+        movies.add(_Featured(m.name, info.backdrop, m.rating, yearOf(info.releaseDate), 'Film'));
       }
     }
     final all = <_Featured>[

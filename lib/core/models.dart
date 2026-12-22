@@ -40,6 +40,11 @@ String asStr(dynamic v) {
   return texteSain(v.toString());
 }
 
+final _yearRe = RegExp(r'(19|20)\d{2}');
+
+/// Année d'une date du serveur, quelle que soit son écriture (« 2020-02-01 », « 12/03/2020 »…).
+String yearOf(String date) => _yearRe.firstMatch(date)?.group(0) ?? '';
+
 /// Retire les moitiés d'emoji (noms coupés par le serveur) : elles empêchent d'afficher le texte.
 String texteSain(String s) {
   var seul = false;

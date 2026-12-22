@@ -256,11 +256,6 @@ Widget _metaLine(List<String> parts) => Wrap(
       ],
     );
 
-String _year(String date) {
-  final m = RegExp(r'(19|20)\d{2}').firstMatch(date);
-  return m?.group(0) ?? '';
-}
-
 /// Bouton principal : pleine largeur sur téléphone.
 Widget _mainButton(BuildContext context, String label, VoidCallback onTap) {
   final wide = isWide(context);
@@ -461,7 +456,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                             letterSpacing: -0.5)),
                     const SizedBox(height: 8),
                     _metaLine([
-                      _year(i?.releaseDate ?? ''),
+                      yearOf(i?.releaseDate ?? ''),
                       i?.duration ?? '',
                       if (rating > 0) '★ ${rating.toStringAsFixed(1)}',
                       if (watched) '✓ Vu',
@@ -741,7 +736,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 letterSpacing: -0.5)),
                         const SizedBox(height: 8),
                         _metaLine([
-                          _year(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),
+                          yearOf(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),
                           if (seasons.isNotEmpty) '${seasons.length} saison${seasons.length > 1 ? 's' : ''}',
                           if (s.rating > 0) '★ ${s.rating.toStringAsFixed(1)}',
                         ]),
@@ -825,7 +820,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       child: Column(
                         children: [
                           EmptyState(Icons.error_outline, error!),
-                          PillButton(label: 'Réessayer', onTap: _load),
+                          PillButton(label: 'Réessayer', autofocus: true, onTap: _load),
                         ],
                       ),
                     ),
