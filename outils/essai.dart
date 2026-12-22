@@ -22,10 +22,19 @@ Future<void> main() async {
   final compte = Account(name: 'Essai', server: serveur, username: 'essai', password: 'essai');
   await prefs.setString('accounts', jsonEncode([compte.toJson()]));
   await prefs.setString('currentAccount', compte.id);
+  Timer(const Duration(seconds: 2), () {
+    final avant = FlutterError.onError;
+    FlutterError.onError = (d) {
+      final ou = RegExp(r'lib/\S+\.dart:\d+:\d+').allMatches(d.toString()).map((m) => m[0]).take(3).join(' ');
+      if (ou.isNotEmpty) _details.add('${d.exceptionAsString().split('\n').first} → $ou');
+      avant?.call(d);
+    };
+  });
   Timer.periodic(const Duration(milliseconds: 700), (_) => _raconte());
   await appli.main();
 }
 
+final _details = <String>{};
 bool _occupe = false;
 Future<void> _raconte() async {
   if (_occupe) return;
@@ -79,6 +88,7 @@ Map<String, dynamic> _etat() {
         ? null
         : {'nom': f.debugLabel ?? '', 'textes': lus, 'fige': f is FocusScopeNode, if (zone != null) 'zone': [zone.left.round(), zone.top.round(), zone.width.round(), zone.height.round()]},
     'erreurs': ErrorLog.entries,
+    'details': _details.take(12).toList(),
     'catalogue': {'films': AppState.I.movieById.length, 'series': AppState.I.seriesById.length, 'chaines': AppState.I.channelById.length},
     'progression': AppState.I.progress,
     if (_lecteur != null) 'lecteur': _lecture(_lecteur),

@@ -62,6 +62,7 @@ def e_film():
     verifie(abs(apres - avant) < 20, f'quitté à {avant:.0f} s, repris à {apres:.0f} s'); return f'quitté à {avant:.0f} s, repris à {apres:.0f} s'
 def e_telecommande():
     """Lecteur à la télécommande : pause, avance, options, retour"""
+    if not TV: return 'sans objet sur téléphone'
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); time.sleep(5)
     p = etat()['lecteur']['position']; touche('avance'); attendre("l'avance rapide", lambda e: e['lecteur']['position'] > p + 22, 9)
     touche('pause'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); touche('pause'); attendre('la relance', lambda e: e['lecteur']['joue'], 8)
@@ -159,7 +160,7 @@ def e_singe():
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
 def main():
-    res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
+    details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:
         if choisis and nom not in choisis and nom != 'demarrage': continue
         t0 = time.time(); mode('normal')
@@ -174,6 +175,9 @@ def main():
         except Exception: e = []
         neuves = [x[:260] for x in e if x not in connues and 'ℹ︎' not in x and 'reconnexion' not in x and 'Zone mismatch' not in x]; connues.update(e)
         res.append((nom, f.__doc__, ok, note, time.time() - t0, neuves)); print(f"{'OK   ' if ok else 'ECHEC'} {nom:16s} {time.time() - t0:4.0f} s  {note}", flush=True)
+        try: d = set(etat().get('details', [])) - details; details |= d
+        except Exception: d = set()
+        for x in list(d)[:4]: print('      endroit exact :', x[:260], flush=True)
         for x in neuves[:4]: print('      erreur notée par l\'appli :', x.replace('\n', ' | '), flush=True)
     journal.terminate(); log = open(f'{O.sortie}/logcat.txt', errors='replace').read()
     import re # détail des erreurs d'affichage : quel élément, quel fichier

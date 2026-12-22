@@ -21,7 +21,7 @@ case "${1:-}" in
   tv*|tel|son|explorer) envoie $1;;
   constats) r=$(run essais-explorer); for i in $(seq 1 40); do [ "$(gh api repos/$D/actions/runs/$r -q .status)" = completed ] && break; sleep 14; done
     rm -f /tmp/constats.txt; for j in $(gh api repos/$D/actions/runs/$r/jobs -q '.jobs[]|select(.name|test("explorateur"))|.id'); do gh api repos/$D/actions/jobs/$j/logs 2>/dev/null | cut -c30- >> /tmp/constats.txt; done; python3 outils/constats.py /tmp/constats.txt;;
-  resultats) r=$(run essais-$2); echo "essais $2 : $(attend $r essais)"; rm -rf /tmp/resultats-$2; git clone -q --depth 1 -b resultats-$2 "$(git remote get-url origin)" /tmp/resultats-$2; journal $r essais | grep -E "^(OK   |ECHEC|BILAN|PLANTAGE|BANC|      erreur|e: )" | cut -c1-420;;
+  resultats) r=$(run essais-$2); echo "essais $2 : $(attend $r essais)"; rm -rf /tmp/resultats-$2; git clone -q --depth 1 -b resultats-$2 "$(git remote get-url origin)" /tmp/resultats-$2; journal $r essais | grep -E "^(OK   |ECHEC|BILAN|PLANTAGE|BANC|      e|e: )" | cut -c1-420;;
   tout) "$0" tests & for q in tv tel son; do "$0" $q; done; wait; for q in tv tel son; do "$0" resultats $q; done;;
   publier) r=$(du_commit $(git rev-parse dev)); [ "$(attend $r 'APK')" = success ] || { echo "APK pas prêt ou raté"; exit 1; }
     git checkout -q main && git pull -q --ff-only && git merge -q --no-ff dev -m "$2" && git push -q origin main; git checkout -q dev; echo "envoyé, mise en ligne dans une dizaine de minutes";;

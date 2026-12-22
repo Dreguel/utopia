@@ -3,7 +3,7 @@
 // et boutons que la télécommande n'atteint jamais.
 //
 //   flutter test checks/explorateur_test.dart --dart-define=PAS=600 --dart-define=GRAINES=3
-// ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
+// ignore_for_file: non_constant_identifier_names, invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
 import 'dart:math';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -140,6 +140,7 @@ class Explorateur {
       chemin.add('tourne le téléphone');
       final t = tester.view.physicalSize;
       tester.view.physicalSize = Size(t.height, t.width);
+      x_marges(tester);
     } else {
       c.shuffle(g);
       c.sort((a, b) => (essais['$lieu|${a.$1}'] ?? 0).compareTo(essais['$lieu|${b.$1}'] ?? 0));
@@ -260,6 +261,17 @@ class Explorateur {
   }
 }
 
+/// Encoche, barre d'état et barre de navigation d'un vrai téléphone, debout ou couché.
+void x_marges(WidgetTester tester) {
+  final r = tester.view.devicePixelRatio, t = tester.view.physicalSize / r;
+  if (min(t.width, t.height) > 600) return;
+  final m = t.width > t.height
+      ? FakeViewPadding(left: 47 * r, right: 47 * r, bottom: 21 * r, top: 24 * r)
+      : FakeViewPadding(top: 47 * r, bottom: 34 * r);
+  tester.view.padding = m;
+  tester.view.viewPadding = m;
+}
+
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -280,6 +292,7 @@ void main() {
           Native.isTv = d.tv && !d.name.startsWith('iPad');
           tester.view.physicalSize = Size(d.w * d.dpr, d.h * d.dpr);
           tester.view.devicePixelRatio = d.dpr;
+          x_marges(tester);
           addTearDown(AppState.I.flushArt);
           final x = Explorateur(tester, d, n * 1000 + d.name.length);
           final avant = FlutterError.onError;
