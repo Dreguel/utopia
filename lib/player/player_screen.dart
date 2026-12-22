@@ -130,7 +130,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // Zapping : la chaîne visée s'affiche dans un bandeau, elle se lance quand on s'arrête
   int? _zapIndex;
   Timer? _zapTimer;
-  Duration? _castFrom;
+  Duration? _castFrom, _castLength;
 
   final rootFocus = FocusNode(debugLabel: 'player-root');
   final playFocus = FocusNode(debugLabel: 'player-play');
@@ -241,6 +241,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _scheduleHide();
       } else {
         _hideTimer?.cancel();
+        _saveProgress(); // pause, ou appli mise de côté : rien n'est perdu si elle est fermée
       }
       setState(() {});
     }));
@@ -254,7 +255,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(player.stream.error.listen((e) {
       debugPrint('[UTOPIA] erreur lecteur: $e');
       // Échec d'ouverture = on relance tout de suite ; sinon seulement si rien n'avance
-      final openFailed = e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error');
+      // (sauf si le film avance : c'est alors un fichier annexe, comme des sous-titres introuvables)
+      final openFailed = (e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error')) &&
+          !(_loaded && _lastPos > Duration.zero && DateTime.now().difference(_lastProgressAt) < const Duration(seconds: 4));
       // Films / séries : un message d'erreur pendant le chargement n'est pas une panne
       final quiet = isLive ? const Duration(seconds: 3) : const Duration(seconds: 12);
       if (openFailed || DateTime.now().difference(_lastProgressAt) > quiet) {
@@ -267,7 +270,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _recover('Saut refusé par le serveur');
     }));
     _subs.add(player.stream.completed.listen((done) {
-      if (!done || _retrying) return;
+      if (!done || _retrying || casting) return;
+      // Fin de l'épisode précédent annoncée en retard : le nouveau vient d'être ouvert
+      if (!_loaded && DateTime.now().difference(_openedAt) < const Duration(seconds: 3)) return;
       if (isLive) {
         _recover('Le flux s\'est arrêté');
         return;
@@ -286,7 +291,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }));
 
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
-    _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
+    _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => casting ? _saveCast() : _saveProgress());
 
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
@@ -456,6 +461,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Saut demandé par l'utilisateur (télécommande, barre, intro…).
   void _seekTo(Duration target) {
+    _seekTimer?.cancel();
+    _seekTarget = null;
     _resumeLoop++;
     _protect = null;
     _want(target);
@@ -501,6 +508,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _autoSkipped.clear();
     _jumpFrom = null;
     _countTimer?.cancel();
+    // Avance rapide encore en attente : elle visait l'épisode d'avant
+    _seekTimer?.cancel();
+    _seekTarget = null;
+    seekPreview.value = null;
     _countdown = null;
     _creditsShown = false;
     fatalError = null;
@@ -847,6 +858,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _recover('Nouvel essai');
   }
 
+  bool _subsOff = false; // coupés à la main : ils le restent d'un épisode à l'autre
+
   void _applyPreferredTracks(Tracks t) {
     if (_tracksApplied) return;
     final audios = realAudio(t);
@@ -890,6 +903,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
       Future.delayed(const Duration(milliseconds: 1200), () {
         if (mounted) _flash('Audio : ${sv == 'qc' ? 'Français (Québec)' : 'Français (France)'}');
       });
+    }
+    if (_subsOff || s.subtitleLang.isEmpty && (sv != null || langName(shown.language) == 'Français')) {
+      // « Désactivés » : on garde seulement les sous-titres forcés (passages en langue étrangère)
+      final forced = _subsOff
+          ? null
+          : realSubs(t).where((x) => RegExp('forc', caseSensitive: false).hasMatch(x.title ?? '') && sameLang(x.language, 'fr')).firstOrNull;
+      player.setSubtitleTrack(forced ?? SubtitleTrack.no());
     }
     if (s.subtitleLang.isNotEmpty) {
       final sub = realSubs(t).where((x) => sameLang(x.language, s.subtitleLang)).firstOrNull;
@@ -957,6 +977,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _zap(int delta) {
     if (!isLive || widget.playlist.length < 2) return;
     final n = widget.playlist.length;
+    _zapTimer?.cancel();
+    _zapIndex = null;
     setState(() => index = (index + delta) % n);
     _openCurrent();
     _showControls();
@@ -1020,7 +1042,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!controlsVisible) setState(() => controlsVisible = true);
     _scheduleHide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!_onTop) return;
       final target = focus ?? (_hasAction ? actionFocus : playFocus);
       if (!(FocusManager.instance.primaryFocus?.ancestors.contains(rootFocus) ?? false) ||
           FocusManager.instance.primaryFocus == rootFocus ||
@@ -1030,8 +1052,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  /// Aucun panneau ouvert par-dessus (sinon on lui volerait la sélection de la télécommande).
+  bool get _onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
   void _hideControls() {
-    if (!mounted) return;
+    if (!_onTop) return;
     setState(() => controlsVisible = false);
     rootFocus.requestFocus();
   }
@@ -1047,9 +1072,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _seekBy(Duration delta) {
-    if (isLive) return;
+    if (isLive || !_loaded) return; // pendant le chargement, on perdrait l'endroit de la reprise
     final dur = player.state.duration;
-    var target = (_seekTarget ?? player.state.position) + delta;
+    var target = (_seekTarget ?? _wanted ?? player.state.position) + delta;
     if (target < Duration.zero) target = Duration.zero;
     if (dur > Duration.zero && target > dur - const Duration(seconds: 2)) target = dur - const Duration(seconds: 2);
     _seekTarget = target;
@@ -1061,7 +1086,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _seekTimer = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
       _seekTo(target);
-      _seekTarget = null;
       // L'aperçu reste affiché jusqu'à ce que la vidéo soit vraiment repartie de là
       _previewTimer?.cancel();
       _previewTimer = Timer(const Duration(seconds: 3), () => seekPreview.value = null);
@@ -1120,6 +1144,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    final isOk = k == LogicalKeyboardKey.select ||
+        k == LogicalKeyboardKey.enter ||
+        k == LogicalKeyboardKey.numpadEnter ||
+        k == LogicalKeyboardKey.gameButtonA;
+    // Touche maintenue : lecture / pause ne doit pas clignoter
+    if (e is KeyRepeatEvent && (isOk || k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.space)) {
+      return KeyEventResult.handled;
+    }
 
     // Touches média : toujours actives
     if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.space) {
@@ -1159,11 +1191,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
 
     if (showChannels || casting) return KeyEventResult.ignored;
-
-    final isOk = k == LogicalKeyboardKey.select ||
-        k == LogicalKeyboardKey.enter ||
-        k == LogicalKeyboardKey.numpadEnter ||
-        k == LogicalKeyboardKey.gameButtonA;
 
     if (!controlsVisible) {
       if (isOk && _zapIndex != null && _zapTimer?.isActive == true && _zapIndex != index) {
@@ -1271,6 +1298,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             label: 'Désactivés',
             selected: cur.subtitle.id == 'no' || cur.subtitle.id == 'auto' && subs.every((x) => x.id != cur.subtitle.id),
             onTap: () {
+              _subsOff = true;
               player.setSubtitleTrack(SubtitleTrack.no());
               AppState.I.setSubtitlePref('');
             },
@@ -1280,6 +1308,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               label: subtitleLabel(subs[i], i),
               selected: subs[i].id == cur.subtitle.id,
               onTap: () {
+                _subsOff = false;
                 player.setSubtitleTrack(subs[i]);
                 AppState.I.setSubtitlePref(subs[i].language ?? '');
               },
@@ -1380,7 +1409,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     Fluidity.busy--;
-    if (casting) CastController.I.stop();
+    if (casting) {
+      _saveCast();
+      CastController.I.stop();
+    }
     _saveProgress(notify: true);
     _channelScroll?.dispose();
     for (final s in _subs) {
@@ -1551,7 +1583,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     final startAt = isLive ? 0.0 : player.state.position.inMilliseconds / 1000;
+    _saveProgress();
     _castFrom = player.state.position;
+    _castLength = player.state.duration;
     // On ferme le flux du téléphone (pas juste pause) : beaucoup d'abonnements n'autorisent
     // qu'un écran à la fois, sinon le serveur refuse la TV
     casting = true; // avant l'arrêt : aucune « reconnexion » automatique ne doit se lancer
@@ -1573,14 +1607,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
   }
 
+  /// Film regardé sur la TV depuis le téléphone : on retient aussi où il en est.
+  void _saveCast() {
+    final at = CastController.I.position, known = CastController.I.duration;
+    final dur = known > 0 ? Duration(seconds: known.round()) : (_castLength ?? Duration.zero);
+    if (isLive || item.meta['type'] == 'replay' || at < 1 || dur <= Duration.zero) return;
+    final key = item.key, meta = item.meta;
+    Future.microtask(() => AppState.I.saveProgress(key, Duration(seconds: at.round()), dur, meta));
+  }
+
   Future<void> _stopCast() async {
+    _saveCast();
     final pos = await CastController.I.stop();
     if (!mounted) return;
     setState(() => casting = false);
     // On rouvre le flux là où la TV s'est arrêtée
     if (!isLive) {
-      _pendingSeek = pos > 1 ? Duration(milliseconds: (pos * 1000).round()) : _castFrom;
+      _pendingSeek = _protect = pos > 1 ? Duration(milliseconds: (pos * 1000).round()) : _castFrom;
+      _want(_pendingSeek);
     }
+    _retrying = _loaded = _tracksApplied = _pictureChecked = false;
+    _blind = 0;
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
     await _openMedia();
@@ -2408,7 +2455,7 @@ class _DoubleTapRipple extends StatelessWidget {
               children: [
                 Icon(side < 0 ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded, size: 36),
                 const SizedBox(height: 4),
-                Text(side < 0 ? '-10 s' : '+10 s', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('${side < 0 ? '-' : '+'}${AppState.I.seekStep} s', style: const TextStyle(fontWeight: FontWeight.w700)),
               ],
             ),
           ),
@@ -2513,8 +2560,9 @@ class _SeekBarState extends State<_SeekBar> {
     }
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
       _repeat = e is KeyRepeatEvent ? _repeat + 1 : 0;
-      // Maintenir la touche accélère : 10 s, puis 30 s, puis 60 s
-      final step = _repeat > 12 ? 60 : (_repeat > 4 ? 30 : 10);
+      // Maintenir la touche accélère : le pas choisi dans les réglages, puis 30 s, puis 60 s
+      final base = AppState.I.seekStep;
+      final step = _repeat > 12 ? math.max(60, base) : (_repeat > 4 ? math.max(30, base) : base);
       widget.onSeek(Duration(seconds: k == LogicalKeyboardKey.arrowLeft ? -step : step));
       widget.onInteract();
       return KeyEventResult.handled;
