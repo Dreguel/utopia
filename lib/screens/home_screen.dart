@@ -5,8 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/my_videos.dart';
-import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
@@ -100,6 +98,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  bool _moved = false; // la télécommande a déjà servi sur l'accueil
+  String? _top;
+
+  /// À l'ouverture, les lignes arrivent au fur et à mesure (Top 10 après les récents) : tant qu'on
+  /// n'a pas bougé, la sélection reste en haut de la page.
+  void _stayOnTop(List<Rail> rails, List<String> ids) {
+    if (_moved || ids.isEmpty || ids.first == _top) return;
+    _top = ids.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pf = FocusManager.instance.primaryFocus;
+      final free = pf is FocusScopeNode || _railNodes.values.any((n) => n.hasFocus);
+      if (mounted && !_moved && free && (ModalRoute.of(context)?.isCurrent ?? true)) _goRail(0, rails, ids);
+    });
+  }
+
   bool _goRail(int k, List<Rail> rails, List<String> ids) {
     if (k < 0 || k >= rails.length) return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
     final cards = _cardsOf(ids[k], rails[k].actionNode);
@@ -111,6 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   KeyEventResult _railKey(int i, KeyEvent e, List<Rail> rails, List<String> ids) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    _moved = true;
     final k = e.logicalKey;
     if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
     final pf = FocusManager.instance.primaryFocus;
@@ -216,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([s, Platforms.I, MyVideos.I]),
+      listenable: Listenable.merge([s, Platforms.I]),
       builder: (context, _) {
         _compute();
         Platforms.I.ensure();
@@ -275,7 +289,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'mylist': show('mylist') ? favMovies.length + favSeries.length : 0,
           'platforms': show('platforms') ? plats.length : 0,
           'anime': show('anime') ? Platforms.I.anime.count : 0,
-          'newmovies': show('newmovies') ? MyVideos.I.list.length + recentMovies.length : 0,
+          'newmovies': show('newmovies') ? recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
         String groupOf(String id) => id.startsWith('top10') ? 'top10' : id;
@@ -504,29 +518,10 @@ class _HomeScreenState extends State<HomeScreen> {
             Rail(
               title: 'Films ajoutés récemment',
               group: 'newmovies',
-              count: show('newmovies') ? MyVideos.I.list.length + recentMovies.length : 0,
+              count: show('newmovies') ? recentMovies.length : 0,
               itemWidth: pw,
               height: posterH,
-              // Tes films à toi (Google Drive) d'abord, comme des films du serveur
-              builder: (_, i) {
-                final mine = MyVideos.I.list;
-                if (i < mine.length) {
-                  final v = mine[i];
-                  return PosterCard(
-                    width: pw,
-                    scrollAlignment: align,
-                    autofocus: first('newmovies', i),
-                    title: v.shownTitle,
-                    image: v.poster,
-                    progress: myVideoProgress(v),
-                    watched: s.isWatched(v.key),
-                    onFocus: spotOn(() => _Spot(kicker: 'FILM', title: v.shownTitle, image: v.backdrop.isNotEmpty ? v.backdrop : v.poster, landscape: v.backdrop.isNotEmpty, meta: v.year, plot: v.plot)),
-                    onTap: () => playMyVideo(context, v),
-                    onLongPress: () => myVideoMenu(context, v),
-                  );
-                }
-                return moviePoster(recentMovies[i - mine.length], autofocus: first('newmovies', i));
-              },
+              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i)),
             ),
             Rail(
               title: 'Séries mises à jour',
@@ -600,6 +595,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Builder(builder: (context) {
                         final tvRails = [for (final w in rails) if (w is Rail && w.count > 0) w];
                         final ids = _railIds(tvRails);
+                        _stayOnTop(tvRails, ids);
                         return ListView(
                           padding: const EdgeInsets.only(bottom: 40),
                           cacheExtent: s.lite ? 500 : 900,
