@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-
 import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/errors.dart';
@@ -18,6 +17,7 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/panels.dart';
+import 'relay.dart';
 import 'tracks.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -25,6 +25,9 @@ class PlayerScreen extends StatefulWidget {
   final int index;
 
   const PlayerScreen({super.key, required this.playlist, this.index = 0});
+
+  /// Tests : vrai lecteur, sans affichage de l'image.
+  static bool headless = false;
 
   static Future<void> open(BuildContext context, List<PlayItem> playlist, int index) {
     return Navigator.of(context).push(PageRouteBuilder(
@@ -55,7 +58,7 @@ const _fitModes = [
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
-  late final VideoController controller;
+  VideoController? controller; // absent dans les tests
   late Future<void> _configured;
   final _subs = <StreamSubscription>[];
 
@@ -75,10 +78,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
   DateTime _openedAt = DateTime.now();
   Duration _lastPos = Duration.zero;
   Duration? _pendingSeek;
-  /// Position de reprise tant qu'elle n'est pas atteinte : survit aux reconnexions
-  /// (sinon une relance repartait de zéro) et empêche d'écraser la sauvegarde avec 0:25.
-  Duration? _resumeTarget;
+  /// Position voulue (reprise ou saut) tant qu'elle n'est pas vraiment atteinte : une relance y
+  /// retourne au lieu de repartir du début.
+  Duration? _wanted;
+  DateTime _wantedAt = DateTime(2000);
+  DateTime? _reachedAt;
+  /// Position sauvegardée à l'ouverture : jamais remplacée par le début du film tant qu'on ne l'a pas rejointe.
+  Duration? _protect;
+  int _wantedFails = 0;
   int _resumeLoop = 0;
+  bool _loaded = false; // la vidéo affichée est bien celle de [item] (faux pendant un changement)
+  Relay? _relay;
   int _gen = 0; // change à chaque nouveau contenu : annule les reconnexions en cours
   ScrollController? _channelScroll;
   Timer? _watchdog;
@@ -195,20 +205,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
       configuration: PlayerConfiguration(
         title: 'UTOPIA',
         bufferSize: AppState.I.bufferMb * 1024 * 1024,
+        logLevel: MPVLogLevel.warn, // les refus du serveur n'arrivent qu'à ce niveau
       ),
     );
-    controller = VideoController(
-      player,
-      configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode),
-    );
+    if (!PlayerScreen.headless) {
+      controller = VideoController(
+        player,
+        configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode),
+      );
+    }
     _configured = _configureNative();
 
     _subs.add(player.stream.position.listen(_onPosition));
     _subs.add(player.stream.duration.listen((d) {
+      _loaded = d > Duration.zero;
+      _wantedAt = DateTime.now();
       if (_pendingSeek != null && d > Duration.zero) {
         final target = _pendingSeek!;
         _pendingSeek = null;
-        if (target < d - const Duration(seconds: 10)) _ensureResumed(target, _gen);
+        if (target < d - const Duration(seconds: 10)) {
+          _ensureResumed(target, _gen);
+        } else {
+          _wanted = null;
+        }
       }
       if (d > Duration.zero && !_segsLoading && _segs.isEmpty) _loadSegments(d);
     }));
@@ -239,8 +258,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _recover(e);
       }
     }));
+    // Saut refusé par le serveur (une seule connexion autorisée) : on passe par le relais
+    _subs.add(player.stream.log.listen((l) {
+      if (isLive || _wanted == null || _useRelay || !_refused.hasMatch(l.text)) return;
+      _recover('Saut refusé par le serveur');
+    }));
     _subs.add(player.stream.completed.listen((done) {
-      if (!done) return;
+      if (!done || _retrying) return;
       if (isLive) {
         _recover('Le flux s\'est arrêté');
         return;
@@ -254,7 +278,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         _playNext();
       } else {
         _saveProgress(notify: true);
-        if (mounted) Navigator.of(context).maybePop();
+        if (mounted && _loaded) Navigator.of(context).maybePop();
       }
     }));
 
@@ -314,7 +338,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         columns: true,
         sections: [
           PanelSection('Taille', [
-            for (final e in const [MapEntry(75, 'Petite'), MapEntry(100, 'Normale'), MapEntry(130, 'Grande'), MapEntry(165, 'Très grande')])
+            for (final e in AppState.subSizes)
               PanelOption(label: e.value, selected: s.subSize == e.key, onTap: () => set(() => s.setOpt('subSize', e.key))),
           ]),
           PanelSection('Couleur et fond', [
@@ -357,6 +381,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
       ..._subProps(),
+      if (PlayerScreen.headless) ...{'vid': 'auto', 'ao': 'null'},
     };
     for (final e in props.entries) {
       try {
@@ -367,57 +392,83 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  /// Filet de sécurité : si la vidéo a quand même démarré au début, on saute à la bonne
-  /// position — une fois la lecture vraiment lancée (jamais pendant le chargement,
-  /// sinon chaque saut relance le téléchargement et rien ne démarre sur une connexion lente).
+  /// Vérifie que la lecture a vraiment repris au bon endroit, une fois lancée (jamais pendant le
+  /// chargement : chaque saut relancerait le téléchargement sur une connexion lente).
   Future<void> _ensureResumed(Duration target, int gen) async {
     final loop = ++_resumeLoop;
     _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 30));
     final deadline = DateTime.now().add(const Duration(seconds: 25));
-    var tries = 0;
-    void log(String m) => ErrorLog.add('ℹ︎ Reprise « ${item.title} » : $m', null, where: 'lecteur');
-    while (DateTime.now().isBefore(deadline)) {
+    for (var tries = 0; DateTime.now().isBefore(deadline);) {
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted || gen != _gen || casting || loop != _resumeLoop) return;
       final st = player.state;
       if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
-      final pos = st.position;
-      if (pos >= target - const Duration(seconds: 15)) {
-        log('OK, demandé ${fmtDuration(target)}, lecture à ${fmtDuration(pos)}${tries > 0 ? ' (après $tries saut(s))' : ''}');
-        _resumeTarget = null;
+      if (st.position >= target - _near) {
+        return _logResume('OK à ${fmtDuration(st.position)}${_useRelay ? ' (par le relais)' : ''}');
+      }
+      if (tries++ >= 2) {
+        if (!_useRelay) {
+          _recover('Reprise impossible');
+          return;
+        }
+        // Même le relais n'y arrive pas : on laisse la lecture, sans perdre la position sauvegardée
+        Relay.hosts.remove(Uri.tryParse(_url)?.host);
+        _wanted = null;
+        _protect ??= target;
+        _logResume('ÉCHEC, le serveur refuse ${fmtDuration(target)}');
+        _flash('Le serveur refuse de reprendre à ${fmtDuration(target)}');
         return;
       }
-      if (tries >= 3) {
-        log('ÉCHEC, demandé ${fmtDuration(target)}, le serveur reste à ${fmtDuration(pos)}');
-        _resumeTarget = null;
-        if (mounted) _flash('Impossible de reprendre : le serveur refuse le saut');
-        return;
-      }
-      tries++;
       _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 10));
-      try {
-        await player.seek(target);
-      } catch (e) {
-        log('saut refusé ($e)');
-      }
+      await player.seek(target);
       await Future.delayed(const Duration(seconds: 3));
     }
-    log('pas de démarrage en 25 s (demandé ${fmtDuration(target)})');
   }
 
-  /// Ouvre le flux, en démarrant directement à la position de reprise si besoin.
+  void _logResume(String m) => ErrorLog.add('ℹ︎ Reprise « ${item.title} » : $m', null, where: 'lecteur');
+
+  static const _near = Duration(seconds: 15);
+  static final _refused = RegExp(r'http error [45]\d\d|seek failed|failed to seek', caseSensitive: false);
+
+  String get _url => item.urls[urlIndex % item.urls.length];
+  bool get _useRelay => !isLive && Relay.hosts.contains(Uri.tryParse(_url)?.host);
+
+  void _want(Duration? target) {
+    _wanted = target;
+    _wantedAt = DateTime.now();
+    _reachedAt = null;
+    _wantedFails = 0;
+  }
+
+  /// Saut demandé par l'utilisateur (télécommande, barre, intro…).
+  void _seekTo(Duration target) {
+    _resumeLoop++;
+    _protect = null;
+    _want(target);
+    player.seek(target);
+  }
+
+  /// Ouvre le flux, en démarrant directement à la position voulue si besoin.
   Future<void> _openMedia() async {
-    await player.open(_media(), play: true);
-  }
-
-  Media _media() {
+    final gen = _gen;
+    var url = _url;
+    _relay?.close();
+    _relay = null;
+    if (_useRelay) {
+      try {
+        final r = await Relay.start(url, AppState.I.userAgent);
+        if (!mounted || gen != _gen) return r.close();
+        url = (_relay = r).url;
+      } catch (e) {
+        _logResume('relais indisponible ($e)');
+      }
+    }
     final at = _pendingSeek;
-    final resume = !isLive && at != null && at > const Duration(seconds: 5);
-    return Media(
-      item.urls[urlIndex % item.urls.length],
+    await player.open(Media(
+      url,
       httpHeaders: {'User-Agent': AppState.I.userAgent},
-      start: resume ? at : null,
-    );
+      start: !isLive && at != null && at > const Duration(seconds: 5) ? at : null,
+    ));
   }
 
   Future<void> _openCurrent() async {
@@ -441,15 +492,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     fatalError = null;
     reconnecting = false;
     epg = [];
-    _pendingSeek = null;
-    _resumeTarget = null;
+    _pendingSeek = _protect = null;
+    _loaded = false;
+    _want(null);
     _resumeLoop++;
     if (!isLive) {
       final p = AppState.I.progressFor(item.key);
       if (p != null && p['done'] != true && asInt(p['pos']) > 20) {
-        _pendingSeek = Duration(seconds: asInt(p['pos']));
-        _flash('Reprise à ${fmtDuration(_pendingSeek!)}');
-        _resumeTarget = _pendingSeek;
+        final at = _pendingSeek = _protect = Duration(seconds: asInt(p['pos']));
+        _want(at);
+        _flash('Reprise à ${fmtDuration(at)}');
       }
     }
     _lastPos = Duration.zero;
@@ -525,7 +577,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (active != null && AppState.I.skipMode == 1 && !_autoSkipped.contains(active.kind)) {
       _autoSkipped.add(active.kind);
-      _skip(active, auto: true);
+      _skip(active);
       return;
     }
     if (active?.kind != _activeSeg?.kind || active?.start != _activeSeg?.start) {
@@ -533,11 +585,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _skip(Segment g, {bool auto = false}) {
+  void _skip(Segment g) {
     if (!mounted) return;
     final end = g.end ?? player.state.duration;
     _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 4));
-    player.seek(end);
+    _seekTo(end);
     _autoSkipped.add(g.kind);
     setState(() => _activeSeg = null);
     _flash(g.kind == 'recap' ? 'Récap passé' : 'Intro passée');
@@ -580,7 +632,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final c = (_countdown ?? 0) - 1;
       if (c <= 0) {
         t.cancel();
-        _playNext();
+        if (_loaded) _playNext();
       } else {
         setState(() => _countdown = c);
       }
@@ -588,10 +640,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   void _onPosition(Duration pos) {
-    final rt = _resumeTarget;
-    if (rt != null && pos >= rt - const Duration(seconds: 15) && player.state.playing && !player.state.buffering) {
-      _resumeTarget = null;
-    }
+    if (!isLive) _trackWanted(pos);
     if (!isLive && pos != _lastPos) {
       _learnJump(pos, pos - _lastPos);
       _trackSegments(pos);
@@ -606,6 +655,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final dur = player.state.duration;
       final near = hasNext && dur > const Duration(minutes: 2) && dur - pos <= const Duration(seconds: 35);
       if (near != _nearEnd && mounted) setState(() => _nearEnd = near);
+    }
+  }
+
+  /// Position voulue atteinte pour de bon (2 s de lecture sur place) : on peut l'oublier.
+  void _trackWanted(Duration pos) {
+    if (!player.state.playing || player.state.buffering) return;
+    final now = DateTime.now(), w = _wanted, p = _protect;
+    if (w != null) {
+      if (pos < w - _near || p == null && pos > w + const Duration(minutes: 1)) {
+        _reachedAt = null;
+        // Saut abandonné par le lecteur sans erreur : on n'y retourne plus
+        if (p == null && now.difference(_wantedAt) > const Duration(seconds: 20)) _wanted = null;
+      } else if (now.difference(_reachedAt ??= now) > const Duration(seconds: 2)) {
+        _wanted = _protect = null;
+      }
+    } else if (p != null && pos >= p) {
+      _protect = null;
     }
   }
 
@@ -638,12 +704,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     if (item.urls.length > 1 && retries.isEven) urlIndex++;
     var resumeAt = isLive ? null : (player.state.position > Duration.zero ? player.state.position : _lastPos);
-    final rt = _resumeTarget;
-    if (rt != null && (resumeAt == null || resumeAt < rt)) {
-      resumeAt = rt; // la reprise n'était pas encore faite : on la redemande, jamais depuis le début
-      ErrorLog.add('ℹ︎ Reprise « ${item.title} » : relance ($reason), on redemande ${fmtDuration(rt)}', null,
-          where: 'lecteur');
+    final w = _wanted;
+    if (w != null) resumeAt = w;
+    if (!isLive && !_useRelay && (w != null || retries > 1)) {
+      Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
+      _logResume('$reason, on passe par le relais');
+    } else if (w != null && ++_wantedFails >= (_relay?.refused ?? false ? 3 : 6)) {
+      // Refus du serveur (et pas une simple coupure du réseau) : on lit depuis le début, sans
+      // écraser la position connue
+      resumeAt = null;
+      _wanted = null;
+      _protect ??= w;
+      _logResume('ÉCHEC après 3 relances ($reason)');
+      _flash('Le serveur refuse de reprendre à ${fmtDuration(w)}');
     }
+    // Coupure en pleine lecture : l'endroit où on en était devient la position voulue
+    if (w == null && resumeAt != null && resumeAt > _near) _want(resumeAt);
     setState(() => reconnecting = true);
     try {
       await player.stop();
@@ -652,7 +728,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     if (gen != _gen) return; // l'utilisateur a changé de chaîne entre-temps
     _tracksApplied = false;
-    if (resumeAt != null && resumeAt > Duration.zero) _pendingSeek = resumeAt;
+    _loaded = false;
+    _resumeLoop++;
+    _pendingSeek = resumeAt != null && resumeAt > Duration.zero ? resumeAt : null;
     _lastBuffer = Duration.zero;
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
@@ -751,9 +829,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final dur = player.state.duration;
     final pos = player.state.position;
     if (dur <= Duration.zero || pos <= Duration.zero) return;
-    // Reprise pas encore atteinte : ne jamais écraser la position sauvegardée par le début du film
-    final rt = _resumeTarget;
-    if (rt != null && pos < rt && DateTime.now().difference(_openedAt) < const Duration(seconds: 90)) return;
+    final p = _protect;
+    if (!_loaded || p != null && pos < p) return;
     final key = item.key, meta = item.meta;
     final next = _isEpisode && hasNext && pos.inMilliseconds / dur.inMilliseconds > 0.94 ? widget.playlist[index + 1] : null;
     // Différé : on ne doit pas rafraîchir d'autres écrans pendant la fermeture du lecteur
@@ -883,9 +960,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _seekTimer?.cancel();
     _seekTimer = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
-      _resumeTarget = null;
-      _resumeLoop++;
-      player.seek(target);
+      _seekTo(target);
       _seekTarget = null;
       // L'aperçu reste affiché jusqu'à ce que la vidéo soit vraiment repartie de là
       _previewTimer?.cancel();
@@ -987,7 +1062,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return KeyEventResult.handled;
       }
       if (isOk) {
-        if ((_nearEnd || _countdown != null || _creditsShown) && !_nextDismissed && hasNext) {
+        if (_nextOffered) {
           _playNext();
         } else if (isLive) {
           _showControls();
@@ -1015,23 +1090,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return KeyEventResult.handled;
       }
       if (k == LogicalKeyboardKey.arrowUp) {
-        if (isLive && AppState.I.zapping) {
-          _zapPreview(-1);
-        } else if (isLive) {
-          _showControls();
-        } else {
-          _showControls();
-        }
+        isLive && AppState.I.zapping ? _zapPreview(-1) : _showControls();
         return KeyEventResult.handled;
       }
       if (k == LogicalKeyboardKey.arrowDown) {
-        if (isLive && AppState.I.zapping) {
-          _zapPreview(1);
-        } else if (isLive) {
-          _showControls();
-        } else {
-          _showControls();
-        }
+        isLive && AppState.I.zapping ? _zapPreview(1) : _showControls();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -1195,6 +1258,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _countTimer?.cancel();
     _zapTimer?.cancel();
     player.dispose();
+    _relay?.close();
     rootFocus.dispose();
     playFocus.dispose();
     seekFocus.dispose();
@@ -1310,8 +1374,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Widget _buildVideo() {
     final mode = fitIndex;
+    final c = controller;
+    if (c == null) return const ColoredBox(color: Colors.black);
     final video = Video(
-      controller: controller,
+      controller: c,
       controls: NoVideoControls,
       fit: mode == 0 ? BoxFit.contain : (mode == 1 ? BoxFit.cover : BoxFit.fill),
       fill: Colors.black,
@@ -1393,7 +1459,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         start: isLive ? 0 : pos.inMilliseconds / 1000,
       );
       if (!mounted) return;
-      if (!isLive && t > 1) await player.seek(Duration(milliseconds: (t * 1000).round()));
+      if (!isLive && t > 1) _seekTo(Duration(milliseconds: (t * 1000).round()));
     } catch (e) {
       if (mounted) _flash('AirPlay indisponible pour ce flux');
     }
@@ -1677,7 +1743,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isLive)
-                    _row(_rowSeek, _SeekBar(player: player, preview: seekPreview, focusNode: seekFocus, onSeek: _seekBy, onInteract: _scheduleHide)),
+                    _row(_rowSeek, _SeekBar(player: player, preview: seekPreview, focusNode: seekFocus, onSeek: _seekBy, onSeekTo: _seekTo, onInteract: _scheduleHide)),
                   if (isLive && nowEpg != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -2218,11 +2284,11 @@ class _SeekBar extends StatefulWidget {
   final Player player;
   final ValueNotifier<Duration?> preview; // position visée pendant qu'on appuie sur ←/→
   final FocusNode focusNode;
-  final void Function(Duration) onSeek;
+  final void Function(Duration) onSeek, onSeekTo;
   final VoidCallback onInteract;
 
   const _SeekBar(
-      {required this.player, required this.preview, required this.focusNode, required this.onSeek, required this.onInteract});
+      {required this.player, required this.preview, required this.focusNode, required this.onSeek, required this.onSeekTo, required this.onInteract});
 
   @override
   State<_SeekBar> createState() => _SeekBarState();
@@ -2247,14 +2313,15 @@ class _SeekBarState extends State<_SeekBar> {
       final want = widget.preview.value;
       // Vidéo repartie à la position visée : on lâche l'aperçu
       if (want != null && (v - want).abs() < const Duration(seconds: 4)) widget.preview.value = null;
-      setState(() => pos = v);
+      // mpv envoie la position à chaque image : inutile de redessiner la barre 25 fois par seconde
+      if (v.inSeconds != pos.inSeconds) setState(() => pos = v);
     }));
     widget.preview.addListener(_onPreview);
     _subs.add(p.stream.duration.listen((v) {
       if (mounted) setState(() => dur = v);
     }));
     _subs.add(p.stream.buffer.listen((v) {
-      if (mounted) setState(() => buf = v);
+      if (mounted && (v - buf).inSeconds.abs() >= 1) setState(() => buf = v);
     }));
   }
 
@@ -2287,7 +2354,7 @@ class _SeekBarState extends State<_SeekBar> {
   void _commit() {
     if (dragFraction != null && dur > Duration.zero) {
       final target = Duration(milliseconds: (dur.inMilliseconds * dragFraction!).round());
-      widget.player.seek(target);
+      widget.onSeekTo(target);
       pos = target;
     }
     setState(() => dragFraction = null);

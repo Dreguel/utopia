@@ -165,9 +165,10 @@ class Menus {
     final isSeries = meta['seriesId'] != null;
     final favKey = isSeries ? 'series:${meta['seriesId']}' : key;
     final fav = _s.isFav(favKey);
+    final mine = meta['type'] == 'drive'; // film perso : pas de fiche ni de liste
     return showItemMenu(context, title: asStr(meta['title']), subtitle: asStr(meta['sub']), entries: [
       MenuEntry(Icons.play_arrow_rounded, 'Reprendre', () => Launcher.resume(context, key, meta)),
-      MenuEntry(Icons.info_outline_rounded, isSeries ? 'Voir les épisodes' : 'Infos', () {
+      if (!mine) MenuEntry(Icons.info_outline_rounded, isSeries ? 'Voir les épisodes' : 'Infos', () {
         if (isSeries) {
           final x = Launcher.findSeries(asInt(meta['seriesId']));
           if (x != null) openSeries(context, x);
@@ -176,7 +177,7 @@ class Menus {
           if (m != null) openMovie(context, m);
         }
       }),
-      MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
+      if (!mine) MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
           () => _s.toggleFav(favKey)),
       MenuEntry(Icons.check_circle_outline_rounded, 'Marquer comme vu', () => _s.markWatched(key, meta, true)),
       MenuEntry(Icons.remove_circle_outline_rounded, 'Retirer de « Continuer à regarder »',

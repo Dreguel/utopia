@@ -750,6 +750,7 @@ class Rail extends StatelessWidget {
     if (count == 0) return const SizedBox.shrink();
     return Appear(
       dy: 18,
+      once: group.isEmpty ? null : '$group/$title',
       child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1008,7 +1009,11 @@ class Appear extends StatefulWidget {
   final int delayMs;
   final double dy;
   final int durationMs;
-  const Appear({super.key, required this.child, this.delayMs = 0, this.dy = 14, this.durationMs = 320});
+
+  /// Si donné : l'animation ne se joue qu'une fois par lancement (pas à chaque retour en arrière dans une liste).
+  final String? once;
+  static final _done = <String>{};
+  const Appear({super.key, required this.child, this.delayMs = 0, this.dy = 14, this.durationMs = 320, this.once});
 
   @override
   State<Appear> createState() => _AppearState();
@@ -1017,11 +1022,13 @@ class Appear extends StatefulWidget {
 class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
   AnimationController? _c;
   Animation<double>? _a;
+  // Appareil modeste : montée seule, sans fondu (le fondu oblige à recopier toute la zone à chaque image)
+  final _fade = !AppState.I.lite;
 
   @override
   void initState() {
     super.initState();
-    if (!Look.cur.animations) return;
+    if (!Look.cur.animations || widget.once != null && !Appear._done.add(widget.once!)) return;
     final c = AnimationController(vsync: this, duration: Look.cur.dur(widget.durationMs));
     _c = c;
     _a = CurvedAnimation(parent: c, curve: Curves.easeOutCubic);
@@ -1049,7 +1056,7 @@ class _AppearState extends State<Appear> with SingleTickerProviderStateMixin {
       child: widget.child,
       // Toujours la même structure (sinon le contenu serait recréé à la fin : focus perdu)
       builder: (_, child) => Opacity(
-        opacity: a.value,
+        opacity: _fade || a.value == 0 ? a.value : 1,
         child: Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
       ),
     );

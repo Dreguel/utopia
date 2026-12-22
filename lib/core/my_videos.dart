@@ -123,12 +123,13 @@ class MyVideos extends ChangeNotifier {
   List<MyVideo> _fromJson(dynamic j) => [
         for (final e in (j as List))
           MyVideo(asStr(e['id']), asStr(e['f']),
-              title: asStr(e['t']), year: asStr(e['y']), poster: asStr(e['p']), backdrop: asStr(e['b']), plot: asStr(e['o'])),
+              title: asStr(e['t']), year: asStr(e['y']), poster: asStr(e['p']), backdrop: asStr(e['b']), plot: asStr(e['o']))
+            ..subs = [for (final x in (e['s'] as List?) ?? const []) Map<String, String>.from(x as Map)],
       ];
 
   Future<void> _save() async {
     final p = await SharedPreferences.getInstance();
-    await p.setString('myVideos.list', jsonEncode([for (final v in list) {'id': v.id, 'f': v.fileName, ...v.metaJson()}]));
+    await p.setString('myVideos.list', jsonEncode([for (final v in list) {'id': v.id, 'f': v.fileName, 's': v.subs, ...v.metaJson()}]));
   }
 
   bool _isVideo(String name) {

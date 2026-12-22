@@ -106,11 +106,7 @@ class _LiveScreenState extends State<LiveScreen> {
       case '__all':
         return s.channels;
       case '__fav':
-        return [
-          for (final f in s.favorites)
-            if (f.startsWith('live:') && s.channelById[int.tryParse(f.substring(5)) ?? -1] != null)
-              s.channelById[int.tryParse(f.substring(5))]!,
-        ]..sort((a, b) => s.channels.indexOf(a).compareTo(s.channels.indexOf(b)));
+        return s.channels.where((c) => s.isFav('live:${c.id}')).toList();
       case '__recent':
         return s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
       case '__sport':

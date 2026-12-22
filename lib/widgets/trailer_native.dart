@@ -140,7 +140,7 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
       if (v) _hideInfoSoon();
     }));
     _subs.add(p.stream.position.listen((v) {
-      if (mounted) setState(() => pos = v);
+      if (mounted && v.inSeconds != pos.inSeconds) setState(() => pos = v);
     }));
     _subs.add(p.stream.duration.listen((v) {
       if (mounted) setState(() => dur = v);

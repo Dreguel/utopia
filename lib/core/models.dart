@@ -1,6 +1,40 @@
 // Modèles de données Xtream Codes + helpers de parsing tolérants
 // (les serveurs Xtream renvoient souvent des nombres en texte, des null, etc.)
 
+const _accents = {
+  'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a', 'å': 'a', 'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
+  'î': 'i', 'ï': 'i', 'í': 'i', 'ì': 'i', 'ô': 'o', 'ö': 'o', 'ó': 'o', 'ò': 'o', 'õ': 'o', 'ø': 'o',
+  'û': 'u', 'ü': 'u', 'ú': 'u', 'ù': 'u', 'ÿ': 'y', 'ñ': 'n', 'œ': 'oe', 'æ': 'ae', '’': "'",
+};
+final _notAscii = RegExp(r'[^\x00-\x7F]');
+
+/// Minuscules sans accents, pour comparer et chercher.
+String fold(String s) {
+  final l = s.toLowerCase();
+  return l.contains(_notAscii) ? l.replaceAllMapped(_notAscii, (m) => _accents[m[0]] ?? m[0]!) : l;
+}
+
+/// Les [n] plus grands d'une liste, sans trier les dizaines de milliers d'autres.
+List<T> topBy<T>(Iterable<T> items, int n, num Function(T) key) {
+  final out = <T>[], keys = <num>[];
+  for (final x in items) {
+    final k = key(x);
+    if (out.length == n && k <= keys.last) continue;
+    var lo = 0, hi = keys.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      keys[mid] >= k ? lo = mid + 1 : hi = mid;
+    }
+    out.insert(lo, x);
+    keys.insert(lo, k);
+    if (out.length > n) {
+      out.removeLast();
+      keys.removeLast();
+    }
+  }
+  return out;
+}
+
 String asStr(dynamic v) {
   if (v == null) return '';
   return v.toString();

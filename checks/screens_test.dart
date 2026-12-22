@@ -13,6 +13,7 @@ import 'package:onde/core/models.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
+import 'package:onde/core/tmdb.dart' show normTitle;
 import 'package:onde/player/tracks.dart';
 import 'package:onde/core/my_videos.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack;
@@ -44,6 +45,7 @@ Future<void> settle(WidgetTester tester, [int steps = 6]) async {
 }
 
 Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
+  addTearDown(AppState.I.flushArt);
   await tester.pumpWidget(MaterialApp(
     theme: buildTheme(),
     shortcuts: tvShortcuts,
@@ -115,7 +117,7 @@ void main() {
     expect(isCanalPlus('CANAL+ SÉRIES'), isFalse);
   });
 
-  test('apparence : UTOPIA ORIGINAL = valeurs d\'origine, code de partage aller-retour', () {
+  test('apparence : UTOPIA ORIGINAL = valeurs d\'origine, enregistrement aller-retour', () {
     const o = Look();
     C.apply(o);
     expect(C.bg, const Color(0xFF08080E));
@@ -125,9 +127,8 @@ void main() {
     expect(C.progress, C.accent); // « Auto » suit la couleur principale
     expect(C.gradient, isNull);
     final t = builtInThemes.firstWhere((t) => t.id == 'neon').look.copyWith(navStyle: 3, cardRadius: 4);
-    final back = Look.fromShareCode(t.shareCode())!;
-    expect(back.sameAs(t), isTrue);
-    expect(Look.fromShareCode('n\'importe quoi'), isNull);
+    expect(Look.decode(t.encode()).sameAs(t), isTrue);
+    expect(Look.decode('n\'importe quoi').sameAs(const Look()), isTrue);
     // Valeurs absurdes : ramenées dans les limites
     expect(Look.fromJson({'radius': 99, 'navStyle': -4}).radius, 2);
     expect(builtInThemes.first.name, 'UTOPIA ORIGINAL');
@@ -143,16 +144,8 @@ void main() {
     final p2 = await s.addProfile('Test look', 0, false);
     await s.selectProfile(p2);
     expect(C.accent, const Color(0xFF8B5CF6)); // nouveau profil : UTOPIA ORIGINAL
-    // Aperçu puis annulation : rien n'est enregistré
-    s.previewLook(crimson);
-    expect(C.accent, const Color(0xFFE11D48));
-    s.cancelLookDraft();
-    expect(C.accent, const Color(0xFF8B5CF6));
-    await s.saveUserTheme('Mon thème', crimson.copyWith(cardRadius: 2));
-    expect(s.userThemes.map((t) => t.name), ['Mon thème']);
     await s.selectProfile(p0);
     expect(C.accent, const Color(0xFFE11D48));
-    expect(s.userThemes, isEmpty); // thèmes personnels du profil 1 seulement
     await s.applyLook(const Look(), 'UTOPIA ORIGINAL');
     await s.deleteProfile(p2);
     expect(C.accent, const Color(0xFF8B5CF6));
@@ -183,6 +176,14 @@ void main() {
     expect(audioLabel(pair[0], 0, variant: v[0]), 'Français (Québec)');
     expect(audioLabel(pair[1], 1, variant: v[1]), 'Français (France)');
     expect(audioLabel(AudioTrack('4', 'VFQ AC3 5.1', 'fre'), 3), 'Français (Québec) · VFQ AC3 5.1');
+  });
+
+  test('comparaison des titres et « les plus récents »', () {
+    expect(fold('L’Été à Œdipe'), "l'ete a oedipe");
+    expect(normTitle('FR - Amélie (2001) 4K'), 'amelie');
+    final r = [for (var i = 0; i < 500; i++) (i * 7919) % 503];
+    expect(topBy(r, 20, (x) => x), ([...r]..sort((a, b) => b - a)).take(20));
+    expect(topBy([(1, 'a'), (2, 'b'), (2, 'c')], 2, (e) => e.$1), [(2, 'b'), (2, 'c')]); // à égalité : l'ordre du serveur
   });
 
   test('le filtre adulte masque la catégorie XXX', () {

@@ -39,24 +39,6 @@ class Sports {
 
 const countryNames = ['France', 'Portugal', 'Royaume-Uni', 'Espagne', 'Autres pays'];
 
-const _accents = {
-  'à': 'a', 'â': 'a', 'ä': 'a', 'á': 'a', 'ã': 'a',
-  'ç': 'c', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e',
-  'î': 'i', 'ï': 'i', 'í': 'i',
-  'ô': 'o', 'ö': 'o', 'ó': 'o', 'õ': 'o',
-  'û': 'u', 'ü': 'u', 'ú': 'u', 'ñ': 'n', '’': "'",
-};
-
-String _fold(String raw) {
-  final s = raw.toLowerCase();
-  final b = StringBuffer();
-  for (final r in s.runes) {
-    final ch = String.fromCharCode(r);
-    b.write(_accents[ch] ?? ch);
-  }
-  return b.toString();
-}
-
 final _sep = RegExp(r'[^a-z0-9]+');
 
 // ---------------- Pays ----------------
@@ -89,7 +71,7 @@ int? _langFromText(String raw) {
     // Codes courts (FR, PT, UK, IT…) : seulement écrits en majuscules, pour ne pas confondre
     // avec des mots ordinaires ; les noms de pays complets, eux, dans n'importe quelle casse.
     if (t.length <= 3 && t != t.toUpperCase()) continue;
-    final key = _fold(t);
+    final key = fold(t);
     for (final g in _groups.entries) {
       if (g.value.contains(key)) return g.key;
     }
@@ -153,7 +135,7 @@ bool _onlyJunk(String s) => s.split(_sep).where((t) => t.isNotEmpty).every(_junk
 /// La chaîne Canal+ « normale » (pas Canal+ Cinéma, Séries, Kids, Afrique…), quelles que soient
 /// les mentions de qualité ou de pays autour : « FR | CANAL+ FHD », « Canal Plus HD »…
 bool isCanalPlus(String name) {
-  final f = _fold(name);
+  final f = fold(name);
   final m = _canalPlain.firstMatch(f);
   if (m == null) return false;
   return _onlyJunk(f.substring(0, m.start)) && _onlyJunk(f.substring(m.end));
@@ -165,7 +147,7 @@ final _separator = RegExp(r'([#=*~_\-─━▬★●•])\1{2,}');
 /// Index du paquet d'une chaîne, ou null si ce n'est pas une chaîne de sport.
 int? sportPackOf(String name) {
   if (_separator.hasMatch(name)) return null;
-  final f = _fold(name);
+  final f = fold(name);
   for (var i = 0; i < _packs.length; i++) {
     if (!_packs[i].re.hasMatch(f)) continue;
     if (i == 0 && !isCanalPlus(name) && !_canalSport.hasMatch(f)) return null; // Canal+ Cinéma, Séries…

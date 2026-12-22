@@ -123,9 +123,8 @@ class Look {
   Color c(String key) {
     final v = colors[key];
     if (v != null) return Color(v);
-    final t = colorTokens[key]!;
-    if (t.follows != null) return c(t.follows!);
-    return Color(t.original!);
+    final f = _follows[key];
+    return f != null ? c(f) : Color(_originals[key]!);
   }
 
   bool isSet(String key) => colors.containsKey(key);
@@ -283,7 +282,7 @@ class Look {
     final rawCols = j['colors'];
     if (rawCols is Map) {
       for (final e in rawCols.entries) {
-        if (colorTokens.containsKey(e.key) && e.value is num) cols[e.key as String] = (e.value as num).toInt();
+        if ((_originals.containsKey(e.key) || _follows.containsKey(e.key)) && e.value is num) cols[e.key as String] = (e.value as num).toInt();
       }
     }
     final order = <String>[];
@@ -357,20 +356,6 @@ class Look {
     }
   }
 
-  /// Code à partager (copier / coller) : « UTOPIA1: » + JSON en base64.
-  String shareCode() => 'UTOPIA1:${base64Url.encode(utf8.encode(encode()))}';
-
-  static Look? fromShareCode(String code) {
-    final t = code.trim();
-    if (!t.startsWith('UTOPIA1:')) return null;
-    try {
-      final j = jsonDecode(utf8.decode(base64Url.decode(t.substring(8))));
-      return j is Map<String, dynamic> ? Look.fromJson(j) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
   bool sameAs(Look o) => encode() == o.encode();
 
   // ---------------- Valeurs dérivées utilisées par les composants ----------------
@@ -410,85 +395,35 @@ class Look {
   }
 }
 
-/// Un jeton de couleur : nom affiché, catégorie, valeur d'origine ou jeton qu'il suit par défaut.
-class ColorToken {
-  final String label;
-  final String group;
-  final int? original;
-  final String? follows; // ex. la barre de progression suit la couleur principale
-  final String hint;
-  const ColorToken(this.label, this.group, {this.original, this.follows, this.hint = ''});
-}
+/// Couleurs d'origine (UTOPIA ORIGINAL).
+const _originals = <String, int>{
+  'primary': 0xFF8B5CF6, 'secondary': 0xFF2DD4BF, 'tertiary': 0xFFEC4899, 'focus': 0xF2FFFFFF,
+  'button': 0xFFFFFFFF, 'buttonText': 0xFF000000, 'icon': 0xFFFFFFFF, 'text': 0xFFF5F5F7, 'muted': 0xFF9A9AA8,
+  'disabled': 0x62FFFFFF, 'bg': 0xFF08080E, 'surface': 0xFF15151C, 'surface2': 0xFF1F1F29, 'nav': 0xFF0B0B13,
+  'panel': 0xFF101016, 'sheet': 0xF7111118, 'card': 0xFF181824, 'card2': 0xFF111119, 'tile': 0xFF2A2A3D,
+  'tile2': 0xFF1B1B28, 'bgGrad1': 0xFF1A1035, 'bgGrad2': 0xFF08080E, 'bgGrad3': 0xFF0A2A2A,
+  'border': 0x12FFFFFF, 'divider': 0x1FFFFFFF, 'toast': 0xF2202030, 'badgeQuality': 0xFFFFFFFF,
+  'rating': 0xFFFFFFFF, 'error': 0xFFEF4444,
+};
 
-/// Tous les jetons de couleur, dans l'ordre d'affichage. Les valeurs d'origine sont celles
-/// d'UTOPIA ORIGINAL (relevées dans le code avant la refonte).
-const colorTokens = <String, ColorToken>{
-  // Couleurs générales
-  'primary': ColorToken('Couleur principale', 'Générales', original: 0xFF8B5CF6, hint: 'Boutons actifs, sélection du menu, interrupteurs'),
-  'secondary': ColorToken('Couleur secondaire', 'Générales', original: 0xFF2DD4BF, hint: 'Coches, détails, badge « Nouvel épisode »'),
-  'tertiary': ColorToken('Couleur tertiaire', 'Générales', original: 0xFFEC4899, hint: 'Dégradé du logo, détails'),
-  'focus': ColorToken('Couleur de sélection', 'Générales', original: 0xF2FFFFFF, hint: 'Contour de ce qui est sélectionné à la télécommande'),
-  'button': ColorToken('Boutons principaux', 'Générales', original: 0xFFFFFFFF, hint: 'Fond des boutons « Lecture », « Valider »…'),
-  'buttonText': ColorToken('Texte des boutons principaux', 'Générales', original: 0xFF000000),
-  'icon': ColorToken('Icônes', 'Générales', original: 0xFFFFFFFF),
-  'text': ColorToken('Textes principaux', 'Générales', original: 0xFFF5F5F7),
-  'muted': ColorToken('Textes secondaires', 'Générales', original: 0xFF9A9AA8),
-  'disabled': ColorToken('Textes désactivés', 'Générales', original: 0x62FFFFFF),
-  // Arrière-plans
-  'bg': ColorToken('Fond principal', 'Arrière-plans', original: 0xFF08080E),
-  'surface': ColorToken('Fond des fenêtres', 'Arrière-plans', original: 0xFF15151C, hint: 'Fenêtres, menus du bas'),
-  'surface2': ColorToken('Fond secondaire', 'Arrière-plans', original: 0xFF1F1F29, hint: 'Champs de saisie, interrupteurs, pastilles'),
-  'nav': ColorToken('Fond du menu', 'Arrière-plans', original: 0xFF0B0B13, hint: 'Menu de gauche fermé (TV)'),
-  'navOpen': ColorToken('Fond du menu ouvert', 'Arrière-plans', follows: 'bg'),
-  'panel': ColorToken('Fond des panneaux', 'Arrière-plans', original: 0xFF101016, hint: 'Colonne des catégories du Direct'),
-  'sheet': ColorToken('Fond des menus contextuels', 'Arrière-plans', original: 0xF7111118, hint: 'Menus et choix qui glissent sur le côté'),
-  'card': ColorToken('Fond des cartes (haut)', 'Arrière-plans', original: 0xFF181824, hint: 'Lignes de chaînes, paquets'),
-  'card2': ColorToken('Fond des cartes (bas)', 'Arrière-plans', original: 0xFF111119),
-  'tile': ColorToken('Fond des logos (haut)', 'Arrière-plans', original: 0xFF2A2A3D),
-  'tile2': ColorToken('Fond des logos (bas)', 'Arrière-plans', original: 0xFF1B1B28),
-  'bgGrad1': ColorToken('Dégradé : couleur 1', 'Dégradé', original: 0xFF1A1035),
-  'bgGrad2': ColorToken('Dégradé : couleur 2', 'Dégradé', original: 0xFF08080E),
-  'bgGrad3': ColorToken('Dégradé : couleur 3', 'Dégradé', original: 0xFF0A2A2A),
-  // Éléments interactifs
-  'navSelected': ColorToken('Indicateur du menu', 'Éléments interactifs', follows: 'primary'),
-  'border': ColorToken('Bordures des affiches', 'Éléments interactifs', original: 0x12FFFFFF),
-  'divider': ColorToken('Séparateurs', 'Éléments interactifs', original: 0x1FFFFFFF),
-  'progress': ColorToken('Barres de progression', 'Éléments interactifs', follows: 'primary'),
-  'toast': ColorToken('Notifications', 'Éléments interactifs', original: 0xF2202030, hint: 'Petits messages en bas de l\'écran'),
-  // Couleurs complémentaires
-  'badgeNew': ColorToken('Badge « Nouveau »', 'Complémentaires', follows: 'primary'),
-  'badgeEpisode': ColorToken('Badge « Nouvel épisode »', 'Complémentaires', follows: 'secondary'),
-  'badgeQuality': ColorToken('Badges 4K / HDR', 'Complémentaires', original: 0xFFFFFFFF),
-  'rating': ColorToken('Notes (étoiles)', 'Complémentaires', original: 0xFFFFFFFF),
-  'watched': ColorToken('Coche « Vu »', 'Complémentaires', follows: 'secondary'),
-  'error': ColorToken('Erreur / suppression', 'Complémentaires', original: 0xFFEF4444),
+/// Couleurs qui en suivent une autre tant qu'on ne les change pas.
+const _follows = <String, String>{
+  'navOpen': 'bg', 'navSelected': 'primary', 'progress': 'primary', 'badgeNew': 'primary', 'badgeEpisode': 'secondary', 'watched': 'secondary',
 };
 
 /// Un thème : un nom et une apparence complète.
 class LookTheme {
   final String id;
   final String name;
-  final String description;
   final Look look;
-  final bool builtIn;
-  const LookTheme(this.id, this.name, this.look, {this.description = '', this.builtIn = false});
-
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'look': look.toJson()};
-
-  static LookTheme? fromJson(Object? j) {
-    if (j is! Map) return null;
-    final id = j['id'], name = j['name'], look = j['look'];
-    if (id is! String || name is! String || look is! Map<String, dynamic>) return null;
-    return LookTheme(id, name, Look.fromJson(look));
-  }
+  const LookTheme(this.id, this.name, this.look);
 }
 
 Look _palette(Map<String, int> c, {Look base = const Look()}) => base.copyWith(colors: c);
 
 /// Thèmes prêts à l'emploi. UTOPIA ORIGINAL est toujours le premier et ne change jamais.
 final builtInThemes = <LookTheme>[
-  const LookTheme('original', 'UTOPIA ORIGINAL', Look(),
-      description: "L'apparence officielle d'UTOPIA", builtIn: true),
+  const LookTheme('original', 'UTOPIA ORIGINAL', Look()),
   LookTheme(
       'premium',
       'UTOPIA PREMIUM',
@@ -501,9 +436,7 @@ final builtInThemes = <LookTheme>[
       }, base: const Look(
         bgType: 1, bgDirection: 1, bgIntensity: 0.6, posterScale: 1.1, cardGap: 18, focusZoom: 1, focusGlow: true,
         navIndicator: 3, navGap: 3, bannerShade: 0.5, glowIntensity: 0.3,
-      )),
-      description: 'Bleu nuit et cyan · grandes affiches · sélection lumineuse',
-      builtIn: true),
+      ))),
   LookTheme(
       'midnight',
       'UTOPIA MIDNIGHT',
@@ -512,9 +445,7 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF708080B, 'card': 0xFF121218, 'card2': 0xFF0A0A0E, 'tile': 0xFF202028, 'tile2': 0xFF141419,
         'primary': 0xFF6D6AF5, 'secondary': 0xFF8FA3FF, 'tertiary': 0xFFB18CFF,
         'bgGrad1': 0xFF0A0A1A, 'bgGrad2': 0xFF000000,
-      }, base: const Look(navStyle: 2, cardRadius: 6, radius: 0.6, focusZoom: 1, glow: false, titleWeight: 2, shadows: 1.5, bgType: 1, bgDirection: 0, bgIntensity: 0.5)),
-      description: 'Noir profond · menu en icônes seules · coins nets',
-      builtIn: true),
+      }, base: const Look(navStyle: 2, cardRadius: 6, radius: 0.6, focusZoom: 1, glow: false, titleWeight: 2, shadows: 1.5, bgType: 1, bgDirection: 0, bgIntensity: 0.5))),
   LookTheme(
       'ocean',
       'UTOPIA OCEAN',
@@ -523,9 +454,7 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF70A1824, 'card': 0xFF10263A, 'card2': 0xFF0A1A28, 'tile': 0xFF1B3550, 'tile2': 0xFF112538,
         'primary': 0xFF0EA5E9, 'secondary': 0xFF22D3EE, 'tertiary': 0xFF38BDF8, 'muted': 0xFF8FA9BF,
         'bgGrad1': 0xFF0B2A44, 'bgGrad2': 0xFF04101A,
-      }, base: const Look(radius: 1.6, cardRadius: 18, navIndicator: 1, cardGap: 18, posterScale: 1.1, density: 1.1, bgType: 1, bgDirection: 0, bgIntensity: 0.8, focusGlow: true)),
-      description: 'Bleus · formes très arrondies · affiches plus grandes',
-      builtIn: true),
+      }, base: const Look(radius: 1.6, cardRadius: 18, navIndicator: 1, cardGap: 18, posterScale: 1.1, density: 1.1, bgType: 1, bgDirection: 0, bgIntensity: 0.8, focusGlow: true))),
   LookTheme(
       'purple',
       'UTOPIA PURPLE',
@@ -534,9 +463,7 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF7140C26, 'card': 0xFF22163A, 'card2': 0xFF170F2A, 'tile': 0xFF34245A, 'tile2': 0xFF221840,
         'primary': 0xFFA855F7, 'secondary': 0xFFE879F9, 'tertiary': 0xFFC084FC, 'muted': 0xFFA898C0,
         'bgGrad1': 0xFF2A1050, 'bgGrad2': 0xFF0C0618, 'bgGrad3': 0xFF1A0830,
-      }, base: const Look(titleCaps: true, navIndicator: 3, focusGlow: true, cardRadius: 14, bgType: 2, bgDirection: 1, bgIntensity: 0.7, glowIntensity: 0.6)),
-      description: 'Violet · dégradé 3 couleurs · titres en majuscules',
-      builtIn: true),
+      }, base: const Look(titleCaps: true, navIndicator: 3, focusGlow: true, cardRadius: 14, bgType: 2, bgDirection: 1, bgIntensity: 0.7, glowIntensity: 0.6))),
   LookTheme(
       'neon',
       'UTOPIA NEON',
@@ -546,9 +473,7 @@ final builtInThemes = <LookTheme>[
         'primary': 0xFFFF2BD6, 'secondary': 0xFF00F0FF, 'tertiary': 0xFFB6FF00, 'focus': 0xFF00F0FF,
         'navSelected': 0xFF00F0FF,
       }, base: const Look(borderWidth: 3, focusZoom: 3, glowIntensity: 0.7, titleCaps: true, navIndicator: 1, cardRadius: 10, bgType: 1, bgDirection: 1, bgIntensity: 0.7)).withColor('bgGrad1', const Color(0xFF1D0638))
-          .withColor('bgGrad2', const Color(0xFF05040C)),
-      description: 'Néon · gros contours · sélection très marquée',
-      builtIn: true),
+          .withColor('bgGrad2', const Color(0xFF05040C))),
   LookTheme(
       'luxury',
       'UTOPIA LUXURY',
@@ -558,9 +483,7 @@ final builtInThemes = <LookTheme>[
         'primary': 0xFFD4AF37, 'secondary': 0xFFF0D78C, 'tertiary': 0xFFB8860B, 'focus': 0xFFD4AF37,
         'button': 0xFFD4AF37, 'muted': 0xFFA79C86, 'rating': 0xFFF0D78C,
         'bgGrad1': 0xFF1E170A, 'bgGrad2': 0xFF070605,
-      }, base: const Look(navStyle: 3, titleCaps: true, titleWeight: 0, cardRadius: 4, radius: 0.5, cardGap: 22, posterScale: 1.15, focusZoom: 1, density: 1.2, bgType: 1, bgDirection: 0, bgIntensity: 0.6)),
-      description: 'Noir et or · menu toujours ouvert · affiches XL espacées',
-      builtIn: true),
+      }, base: const Look(navStyle: 3, titleCaps: true, titleWeight: 0, cardRadius: 4, radius: 0.5, cardGap: 22, posterScale: 1.15, focusZoom: 1, density: 1.2, bgType: 1, bgDirection: 0, bgIntensity: 0.6))),
   LookTheme(
       'emerald',
       'UTOPIA EMERALD',
@@ -569,9 +492,7 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF7081A13, 'card': 0xFF0F261C, 'card2': 0xFF091A13, 'tile': 0xFF18392B, 'tile2': 0xFF10281E,
         'primary': 0xFF10B981, 'secondary': 0xFF2DD4BF, 'tertiary': 0xFF34D399, 'muted': 0xFF8CAA9C,
         'bgGrad1': 0xFF0B2A1E, 'bgGrad2': 0xFF03100B,
-      }, base: const Look(navStyle: 1, cardRadius: 16, radius: 1.3, focusGlow: true, density: 1.1, cardGap: 16, bgType: 1, bgDirection: 3, bgIntensity: 0.6)),
-      description: 'Verts · menu compact · coins arrondis',
-      builtIn: true),
+      }, base: const Look(navStyle: 1, cardRadius: 16, radius: 1.3, focusGlow: true, density: 1.1, cardGap: 16, bgType: 1, bgDirection: 3, bgIntensity: 0.6))),
   LookTheme(
       'crimson',
       'UTOPIA CRIMSON',
@@ -581,18 +502,14 @@ final builtInThemes = <LookTheme>[
         'primary': 0xFFE11D48, 'secondary': 0xFFF87171, 'tertiary': 0xFFBE123C, 'focus': 0xFFFFFFFF,
         'muted': 0xFFB0989B,
         'bgGrad1': 0xFF2A0A10, 'bgGrad2': 0xFF0A0405,
-      }, base: const Look(cardRadius: 0, radius: 0.3, focusZoom: 3, borderWidth: 3, titleWeight: 2, titleCaps: true, shadows: 1.5, bgType: 1, bgDirection: 0, bgIntensity: 0.6)),
-      description: 'Rouge et noir · coins carrés · effet de sélection fort',
-      builtIn: true),
+      }, base: const Look(cardRadius: 0, radius: 0.3, focusZoom: 3, borderWidth: 3, titleWeight: 2, titleCaps: true, shadows: 1.5, bgType: 1, bgDirection: 0, bgIntensity: 0.6))),
   LookTheme(
       'minimal',
       'UTOPIA MINIMAL',
       _palette({
         'primary': 0xFFE5E5E5, 'secondary': 0xFFBDBDBD, 'tertiary': 0xFF9E9E9E, 'progress': 0xFFFFFFFF,
         'badgeNew': 0xFF3F3F46, 'badgeEpisode': 0xFF52525B,
-      }, base: const Look(shadows: 0, glow: false, focusZoom: 1, cardRadius: 6, radius: 0.6, navIndicator: 2, navStyle: 2, showRatings: false, showBadges: false, titleWeight: 0, cardGap: 18, showBanner: false)),
-      description: 'Épuré · sans bannière, ombres, notes ni badges',
-      builtIn: true),
+      }, base: const Look(shadows: 0, glow: false, focusZoom: 1, cardRadius: 6, radius: 0.6, navIndicator: 2, navStyle: 2, showRatings: false, showBadges: false, titleWeight: 0, cardGap: 18, showBanner: false))),
   LookTheme(
       'monochrome',
       'UTOPIA MONOCHROME',
@@ -601,9 +518,7 @@ final builtInThemes = <LookTheme>[
         'sheet': 0xF7141414, 'card': 0xFF1E1E1E, 'card2': 0xFF151515, 'tile': 0xFF2E2E2E, 'tile2': 0xFF202020,
         'primary': 0xFF9CA3AF, 'secondary': 0xFFD1D5DB, 'tertiary': 0xFF6B7280, 'muted': 0xFF9E9E9E,
         'badgeNew': 0xFF4B5563, 'badgeEpisode': 0xFF6B7280,
-      }, base: const Look(cardRadius: 8, glow: false, focusGlow: true, focusZoom: 1, shadows: 0.5, titleWeight: 0)),
-      description: 'Gris · sans halo lumineux · sobre',
-      builtIn: true),
+      }, base: const Look(cardRadius: 8, glow: false, focusGlow: true, focusZoom: 1, shadows: 0.5, titleWeight: 0))),
   LookTheme(
       'softdark',
       'UTOPIA SOFT',
@@ -611,26 +526,5 @@ final builtInThemes = <LookTheme>[
         'bg': 0xFF1B1E26, 'surface': 0xFF262A35, 'surface2': 0xFF313643, 'nav': 0xFF1F222B, 'panel': 0xFF22252F,
         'sheet': 0xF722252F, 'card': 0xFF2B2F3B, 'card2': 0xFF232631, 'tile': 0xFF3A3F4E, 'tile2': 0xFF2C303C,
         'primary': 0xFF7C9CFF, 'secondary': 0xFF7FE0C8, 'tertiary': 0xFFF0A6CA, 'muted': 0xFFA9AFBF,
-      }, base: const Look(radius: 1.4, cardRadius: 20, posterScale: 1.05, density: 1.15, navStyle: 3, cardGap: 18, focusGlow: true, bannerShade: 0.3)),
-      description: 'Gris doux · très arrondi · menu toujours ouvert',
-      builtIn: true),
+      }, base: const Look(radius: 1.4, cardRadius: 20, posterScale: 1.05, density: 1.15, navStyle: 3, cardGap: 18, focusGlow: true, bannerShade: 0.3))),
 ];
-
-/// Familles de couleurs pour le sélecteur (plusieurs nuances chacune).
-const colorFamilies = <String, List<int>>{
-  'Bleus': [0xFFDBEAFE, 0xFF93C5FD, 0xFF60A5FA, 0xFF3B82F6, 0xFF2563EB, 0xFF1D4ED8, 0xFF1E3A8A, 0xFF0B1A3F],
-  'Violets': [0xFFEDE9FE, 0xFFC4B5FD, 0xFFA78BFA, 0xFF8B5CF6, 0xFF7C3AED, 0xFF6D28D9, 0xFF4C1D95, 0xFF1E0B3F],
-  'Roses': [0xFFFCE7F3, 0xFFF9A8D4, 0xFFF472B6, 0xFFEC4899, 0xFFDB2777, 0xFFBE185D, 0xFF831843, 0xFF3A0A1F],
-  'Rouges': [0xFFFEE2E2, 0xFFFCA5A5, 0xFFF87171, 0xFFEF4444, 0xFFDC2626, 0xFFB91C1C, 0xFF7F1D1D, 0xFF2E0A0A],
-  'Oranges': [0xFFFFEDD5, 0xFFFDBA74, 0xFFFB923C, 0xFFF97316, 0xFFEA580C, 0xFFC2410C, 0xFF7C2D12, 0xFF2E1208],
-  'Jaunes': [0xFFFEF9C3, 0xFFFDE047, 0xFFFACC15, 0xFFEAB308, 0xFFCA8A04, 0xFFA16207, 0xFF713F12, 0xFF2B1A06],
-  'Verts': [0xFFDCFCE7, 0xFF86EFAC, 0xFF4ADE80, 0xFF22C55E, 0xFF16A34A, 0xFF15803D, 0xFF14532D, 0xFF06200F],
-  'Turquoises': [0xFFCCFBF1, 0xFF5EEAD4, 0xFF2DD4BF, 0xFF14B8A6, 0xFF0D9488, 0xFF0F766E, 0xFF134E4A, 0xFF062420],
-  'Cyans': [0xFFCFFAFE, 0xFF67E8F9, 0xFF22D3EE, 0xFF06B6D4, 0xFF0891B2, 0xFF0E7490, 0xFF164E63, 0xFF07222C],
-  'Blancs': [0xFFFFFFFF, 0xFFFAFAFA, 0xFFF5F5F7, 0xFFF1F0EC, 0xFFFFF8E7, 0xFFF0F4FF, 0xFFF0FFF8, 0xFFFFF0F5],
-  'Gris': [0xFFE5E7EB, 0xFFD1D5DB, 0xFF9CA3AF, 0xFF9A9AA8, 0xFF6B7280, 0xFF4B5563, 0xFF374151, 0xFF1F2937],
-  'Noirs': [0xFF000000, 0xFF050507, 0xFF08080E, 0xFF0B0B13, 0xFF101016, 0xFF15151C, 0xFF1F1F29, 0xFF111827],
-  'Pastel': [0xFFFFB3BA, 0xFFFFDFBA, 0xFFFFFFBA, 0xFFBAFFC9, 0xFFBAE1FF, 0xFFD7BAFF, 0xFFFFC8E8, 0xFFC9F2EE],
-  'Néon': [0xFFFF2BD6, 0xFF00F0FF, 0xFFB6FF00, 0xFFFFF200, 0xFFFF6B00, 0xFF7B2BFF, 0xFF00FF85, 0xFFFF0055],
-  'Métalliques': [0xFFD4AF37, 0xFFF0D78C, 0xFFC0C0C0, 0xFFE5E4E2, 0xFFB87333, 0xFFCD7F32, 0xFF8C7853, 0xFF71797E],
-};

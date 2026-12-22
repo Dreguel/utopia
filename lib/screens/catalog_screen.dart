@@ -75,7 +75,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (selected == '__fav') {
         list = list.where((m) => s.isFav('movie:${m.id}'));
       } else if (selected == '__recent') {
-        list = ([...s.movies]..sort((a, b) => b.added.compareTo(a.added))).take(300);
+        list = topBy(s.movies, 300, (m) => m.added);
       } else {
         list = list.where((m) => m.categoryId == selected);
       }
@@ -90,7 +90,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (selected == '__fav') {
       list = list.where((x) => s.isFav('series:${x.id}'));
     } else if (selected == '__recent') {
-      list = ([...s.series]..sort((a, b) => b.lastModified.compareTo(a.lastModified))).take(300);
+      list = topBy(s.series, 300, (x) => x.lastModified);
     } else {
       list = list.where((x) => x.categoryId == selected);
     }

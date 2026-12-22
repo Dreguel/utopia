@@ -52,7 +52,17 @@ class Updater {
     if (_checkedThisLaunch || !supported) return;
     _checkedThisLaunch = true;
     final info = await check();
-    if (info != null && context.mounted) await offer(context, info);
+    if (info == null) return clean();
+    if (context.mounted) await offer(context, info);
+  }
+
+  /// Efface les APK déjà téléchargés (70 à 100 Mo chacun).
+  static Future<void> clean() async {
+    try {
+      for (final f in Directory(await cacheDir()).listSync()) {
+        if (f is File && f.path.contains('/utopia-')) await f.delete();
+      }
+    } catch (_) {}
   }
 
   static Future<bool> canInstall() async {
@@ -186,11 +196,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       final ready = await done.exists() && await file.exists() && await file.length() > 1000000;
       if (!ready) {
         // Nettoie les anciens téléchargements
-        try {
-          for (final f in Directory(dir).listSync()) {
-            if (f is File && f.path.contains('/utopia-')) await f.delete();
-          }
-        } catch (_) {}
+        await Updater.clean();
         _client = http.Client();
         final res = await _client!.send(http.Request('GET', Uri.parse(widget.info.apkUrl)));
         if (res.statusCode != 200) throw 'le serveur a répondu ${res.statusCode}';

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -157,27 +158,19 @@ class AppState extends ChangeNotifier {
   bool get lite => perfMode == 1 || (perfMode == 0 && lowEndDevice);
 
   // ---------------- Apparence (propre à chaque profil) ----------------
-  // Chaque profil a son apparence complète (`Look`), ses thèmes personnels, et le nom du thème
-  // dont elle vient. Un aperçu en cours (`lookDraft`) s'affiche partout sans être enregistré.
-
   /// Apparence enregistrée du profil actuel.
   Look look = const Look();
 
   /// Nom du thème d'où vient l'apparence (affiché dans le centre de personnalisation).
   String lookName = 'UTOPIA ORIGINAL';
 
-  /// Aperçu en cours (null = aucun) : visible partout, effacé si on annule.
-  Look? lookDraft;
-
   String get _lookKey => 'look2#${profile.id}';
   String get _lookNameKey => 'look2.name#${profile.id}';
-  String get _themesKey => 'look2.themes#${profile.id}';
 
   void _loadLook() {
     final raw = _prefs.getString(_lookKey);
     look = raw != null ? Look.decode(raw) : _legacyLook();
     lookName = _prefs.getString(_lookNameKey) ?? (raw == null && look.sameAs(const Look()) ? 'UTOPIA ORIGINAL' : 'Personnalisé');
-    lookDraft = null;
     C.apply(look);
   }
 
@@ -217,90 +210,16 @@ class AppState extends ChangeNotifier {
     return l;
   }
 
-  /// Apparence affichée en ce moment (aperçu compris).
-  Look get shownLook => lookDraft ?? look;
-
-  void _show(Look l) {
-    C.apply(l);
+  /// Change l'apparence de ce profil, tout de suite et partout.
+  Future<void> applyLook(Look v, [String? name]) async {
+    look = v;
+    lookName = name ?? builtInThemes.where((t) => t.look.sameAs(v)).firstOrNull?.name ?? 'Personnalisé';
+    await _prefs.setString(_lookKey, v.encode());
+    await _prefs.setString(_lookNameKey, lookName);
+    C.apply(v);
     notifyListeners();
     rebuildEverything();
   }
-
-  /// Aperçu en direct : tout l'écran change, rien n'est enregistré.
-  void previewLook(Look l) {
-    lookDraft = l;
-    _show(l);
-  }
-
-  bool get hasLookDraft => lookDraft != null && !lookDraft!.sameAs(look);
-
-  /// Annule l'aperçu : on revient à l'apparence enregistrée.
-  void cancelLookDraft() {
-    if (lookDraft == null) return;
-    lookDraft = null;
-    _show(look);
-  }
-
-  /// Enregistre l'aperçu (ou l'apparence donnée) pour ce profil.
-  Future<void> applyLook([Look? l, String? name]) async {
-    final v = l ?? lookDraft ?? look;
-    look = v;
-    lookDraft = null;
-    if (name != null) lookName = name;
-    if (name == null && l == null) lookName = _matchingThemeName(v) ?? 'Personnalisé';
-    await _prefs.setString(_lookKey, v.encode());
-    await _prefs.setString(_lookNameKey, lookName);
-    _show(v);
-  }
-
-  String? _matchingThemeName(Look v) {
-    for (final t in [...builtInThemes, ...userThemes]) {
-      if (t.look.sameAs(v)) return t.name;
-    }
-    return null;
-  }
-
-  /// Thèmes personnels du profil.
-  List<LookTheme> get userThemes {
-    final raw = _prefs.getString(_themesKey);
-    if (raw == null) return const [];
-    try {
-      final list = jsonDecode(raw);
-      return [if (list is List) ...list.map(LookTheme.fromJson).whereType<LookTheme>()];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<void> _saveThemes(List<LookTheme> list) async {
-    await _prefs.setString(_themesKey, jsonEncode([for (final t in list) t.toJson()]));
-    notifyListeners();
-  }
-
-  /// Enregistre une apparence comme thème personnel (remplace celui du même nom).
-  Future<LookTheme> saveUserTheme(String name, Look l) async {
-    final list = [...userThemes];
-    final i = list.indexWhere((t) => t.name.toLowerCase() == name.toLowerCase());
-    final t = LookTheme(i >= 0 ? list[i].id : 'u${DateTime.now().millisecondsSinceEpoch}', name, l);
-    if (i >= 0) {
-      list[i] = t;
-    } else {
-      list.add(t);
-    }
-    await _saveThemes(list);
-    return t;
-  }
-
-  Future<void> renameUserTheme(String id, String name) async {
-    final list = [for (final t in userThemes) t.id == id ? LookTheme(t.id, name, t.look) : t];
-    await _saveThemes(list);
-    if (list.any((t) => t.id == id && t.look.sameAs(look))) {
-      lookName = name;
-      await _prefs.setString(_lookNameKey, name);
-    }
-  }
-
-  Future<void> deleteUserTheme(String id) => _saveThemes([for (final t in userThemes) if (t.id != id) t]);
 
   double get uiScale => Look.cur.uiScale;
 
@@ -322,7 +241,11 @@ class AppState extends ChangeNotifier {
   bool get zapInvert => opt('zapInvert', false);
   /// 0 = numéro du serveur, 1 = alphabétique
   int get channelSort => optInt('channelSort', 0);
-  int get subSize => optInt('subSize', 100);
+  static const subSizes = [MapEntry(75, 'Petite'), MapEntry(100, 'Normale'), MapEntry(130, 'Grande'), MapEntry(165, 'Très grande')];
+  int get subSize {
+    final v = optInt('subSize', 100);
+    return topBy(subSizes, 1, (e) => -(e.key - v).abs()).first.key;
+  }
   bool get subBackground => opt('subBackground', false);
   /// 0 = blanc, 1 = jaune
   int get subColor => optInt('subColor', 0);
@@ -331,7 +254,6 @@ class AppState extends ChangeNotifier {
   /// Heure de la recharge automatique du catalogue (-1 = jamais)
   int get refreshHour => optInt('refreshHour', 1);
   bool get autoUpdate => opt('autoUpdate', true);
-  bool get clock24 => opt('clock', true);
   String get pin => optStr('pin', '');
   bool get backupEnabled => opt('backup', false);
   bool get backupAuto => opt('backupAuto', false);
@@ -611,8 +533,9 @@ class AppState extends ChangeNotifier {
     vodCats = (_raw.vodCats ?? []).where((c) => !aVod.contains(c.id)).toList();
     seriesCats = (_raw.seriesCats ?? []).where((c) => !aSer.contains(c.id)).toList();
     channels = (_raw.live ?? []).where((c) => !aLive.contains(c.categoryId)).toList();
-    if (optInt('channelSort', 0) == 1) {
-      channels.sort((x, y) => x.name.toLowerCase().compareTo(y.name.toLowerCase()));
+    if (channelSort == 1) {
+      final names = {for (final c in channels) c: c.name.toLowerCase()};
+      channels.sort((x, y) => names[x]!.compareTo(names[y]!));
     } else {
       channels.sort((x, y) => (x.num == 0 ? 1 << 30 : x.num).compareTo(y.num == 0 ? 1 << 30 : y.num));
     }
@@ -825,6 +748,7 @@ class AppState extends ChangeNotifier {
   // La liste des films ne donne que l'affiche (portrait). L'image paysage n'arrive qu'avec
   // la fiche du film : on la garde pour avoir des bannières nettes (pas une affiche agrandie).
   Map<int, String>? _art;
+  Timer? _artSave;
   Map<int, String> get movieArt {
     if (_art != null) return _art!;
     try {
@@ -842,8 +766,17 @@ class AppState extends ChangeNotifier {
     if (url.isEmpty || movieArt[movieId] == url) return;
     movieArt[movieId] = url;
     if (movieArt.length > 1500) movieArt.remove(movieArt.keys.first);
-    _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
+    // Écrit une seule fois quand on arrête de parcourir (le fichier peut contenir 1500 images)
+    _artSave?.cancel();
+    _artSave = Timer(const Duration(seconds: 3), flushArt);
     if (notify) notifyListeners();
+  }
+
+  void flushArt() {
+    if (_artSave == null) return;
+    _artSave!.cancel();
+    _artSave = null;
+    _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
   }
 
   final Set<int> _artAsked = {};

@@ -95,12 +95,12 @@ class _HomeScreenState extends State<HomeScreen> {
     Scrollable.ensureVisible(
       ctx,
       alignment: 0,
-      duration: rapid || AppState.I.lite ? Duration.zero : const Duration(milliseconds: 200),
+      duration: rapid ? Duration.zero : Look.cur.dur(AppState.I.lite ? 140 : 200),
       curve: Curves.easeOutCubic,
     );
   }
 
-  bool _goRail(int k, int dir, List<Rail> rails, List<String> ids) {
+  bool _goRail(int k, List<Rail> rails, List<String> ids) {
     if (k < 0 || k >= rails.length) return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
     final cards = _cardsOf(ids[k], rails[k].actionNode);
     if (cards.isEmpty) return false; // pas encore construite : défilement normal
@@ -124,9 +124,10 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final up = k == LogicalKeyboardKey.arrowUp;
     // ↓ depuis « Gérer » : les vignettes de la même ligne
-    final ok = _goRail(up ? i - 1 : (onAction ? i : i + 1), up ? -1 : 1, rails, ids);
+    final ok = _goRail(up ? i - 1 : (onAction ? i : i + 1), rails, ids);
     return ok ? KeyEventResult.handled : KeyEventResult.ignored;
   }
+
   int _version = -1;
   Map<int, Series> _seriesById = {};
   Map<int, Movie> _movieById = {};
@@ -172,8 +173,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _seriesById = s.seriesById;
     _movieById = s.movieById;
     s.initSeenBaseline();
-    recentMovies = ([...s.movies]..sort((a, b) => b.added.compareTo(a.added))).take(30).toList();
-    recentSeries = ([...s.series]..sort((a, b) => b.lastModified.compareTo(a.lastModified))).take(30).toList();
+    recentMovies = topBy(s.movies, 30, (m) => m.added);
+    recentSeries = topBy(s.series, 30, (x) => x.lastModified);
 
     final byCat = <String, List<Movie>>{};
     for (final m in s.movies) {
@@ -735,7 +736,6 @@ class _SpotBackground extends StatelessWidget {
       builder: (context, sp, _) {
         final size = MediaQuery.sizeOf(context);
         return AnimatedSwitcher(
-          // Mode léger : changement instantané (pas de fondu plein écran)
           duration: AppState.I.lite ? Duration.zero : Look.cur.dur(220),
           child: sp == null
               ? const SizedBox.expand()
@@ -810,6 +810,14 @@ class _SpotBackground extends StatelessWidget {
                         ),
                       ),
                     ),
+                    // Appareil modeste : un simple voile de la couleur du fond se dissipe (bien moins
+                    // coûteux que de mélanger deux images plein écran)
+                    if (AppState.I.lite)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 1, end: 0),
+                        duration: Look.cur.dur(260),
+                        builder: (_, t, __) => t == 0 ? const SizedBox.shrink() : ColoredBox(color: C.bg.withValues(alpha: t)),
+                      ),
                     // Dégradé sombre en plus derrière les textes (réglable, absent d'origine)
                     if (Look.cur.bannerShade > 0)
                       DecoratedBox(
@@ -1147,41 +1155,22 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = isWide(context);
     final size = MediaQuery.sizeOf(context);
-    String title = '', image = '', poster = '', meta = '';
+    String title = '', image = '', meta = '';
     var isMovie = false;
     if (item is Movie) {
       final m = item as Movie;
       isMovie = true;
       title = m.name;
-      poster = m.poster;
       image = m.poster;
       meta = ['Film', if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}'].join('  ·  ');
     } else if (item is Series) {
       final s = item as Series;
       title = s.name;
-      poster = s.poster;
       image = s.backdrop.isNotEmpty ? s.backdrop : s.poster;
       meta = ['Série', if (s.year.isNotEmpty) s.year, if (s.genre.isNotEmpty) s.genre].join('  ·  ');
     }
 
-    final buttons = Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      alignment: wide ? WrapAlignment.start : WrapAlignment.center,
-      children: [
-        PillButton(
-          label: isMovie ? 'Lecture' : 'Voir',
-          icon: Icons.play_arrow_rounded,
-          primary: true,
-          onTap: onPlay,
-        ),
-        PillButton(label: 'Infos', icon: Icons.info_outline_rounded, onTap: onOpen),
-      ],
-    );
-
-    if (!wide) {
       // Téléphone : grande carte-affiche arrondie sur fond d'ambiance (façon Netflix mobile)
       final top = MediaQuery.paddingOf(context).top + 64;
       // En paysage, la carte ne doit pas dépasser ~60 % de la hauteur
@@ -1296,66 +1285,6 @@ class _Hero extends StatelessWidget {
           ],
         ),
       );
-    }
-
-    final h = math.min(420.0, size.height * 0.7);
-    return SizedBox(
-      height: h,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: FractionallySizedBox(
-              widthFactor: 0.72,
-              heightFactor: 1,
-              child: NetImage(image, label: title, cacheWidth: 1280),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [C.bg, C.bg.withAlpha(0xE6), C.bg.withAlpha(0x00)],
-                stops: [0.2, 0.42, 0.75],
-              ),
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [C.bg.withAlpha(0x00), C.bg],
-                stops: [0.7, 1],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 36,
-            bottom: 28,
-            width: math.min(520, size.width * 0.5),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (poster.isNotEmpty && !isMovie)
-                  const SizedBox.shrink(),
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, height: 1.05),
-                ),
-                const SizedBox(height: 8),
-                Text(meta, style: const TextStyle(color: Colors.white70)),
-                const SizedBox(height: 16),
-                buttons,
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 

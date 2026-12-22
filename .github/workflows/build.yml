@@ -26,6 +26,8 @@ jobs:
         run: flutter pub get
       - name: Analyse
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib checks
+      - name: Moteur vidéo (test réel de la reprise face à un faux serveur IPTV)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libmpv2 ffmpeg
       - name: Tests de tous les écrans à toutes les tailles
         run: flutter test checks/ --reporter expanded
 
@@ -96,7 +98,7 @@ jobs:
 
       - name: Compiler l'APK
         run: |
-          flutter build apk --release \
+          flutter build apk --release --target-platform android-arm,android-arm64 \
             --build-name=1.0.${{ github.run_number }} \
             --build-number=${{ github.run_number }} \
             --dart-define=BUILD_NUMBER=${{ github.run_number }} \
@@ -109,6 +111,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk UTOPIA.apk
+          # Jamais d'APK publié sans l'appli et le moteur vidéo des TV (32 bits) et téléphones (64 bits)
+          ls -l UTOPIA.apk && unzip -Z1 UTOPIA.apk | grep '^lib/' | tee libs.txt
+          for abi in armeabi-v7a arm64-v8a; do for so in libapp libflutter libmpv; do grep -q "^lib/$abi/$so.so$" libs.txt; done; done
+          ! grep -q x86 libs.txt
           python3 - <<'PY'
           import json, os
           msg = (os.environ.get("MSG") or "").strip()
