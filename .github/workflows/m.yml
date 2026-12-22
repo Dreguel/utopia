@@ -1,0 +1,15 @@
+name: Montage des essais
+on: {push: {branches: [intro3d-montage]}}
+permissions: {contents: write, actions: read}
+jobs:
+  montage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: f, merge-multiple: true, run-id: 51116251460, github-token: "${{ github.token }}"}
+      - run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; mkdir /tmp/v
+          for s in marbre desert soie neon contrejour; do n=$(ls f/${s}_*.png | wc -l); echo $s $n; [ $n = 106 ] && bash monte.sh f/$s son.m4a /tmp/v/$s.mp4; done || true
+          cd /tmp/v && git init -q -b intro3d-pretes && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add . && git commit -qm "Essais 3D"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" intro3d-pretes
