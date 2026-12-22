@@ -1035,7 +1035,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // ---------- Contrôles ----------
   void _scheduleHide() {
     _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(seconds: 4), () {
+    // TV : plus long, le temps d'aller jusqu'au bouton voulu à la télécommande
+    _hideTimer = Timer(Duration(seconds: Native.isTv ? 6 : 4), () {
       if (!mounted || !player.state.playing || showChannels) return;
       _hideControls();
     });

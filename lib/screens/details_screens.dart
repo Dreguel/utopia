@@ -663,7 +663,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         final next = _nextToWatch(i);
         season = next?.season ?? (i.seasons.keys.isEmpty ? null : (i.seasons.keys.toList()..sort()).first);
         // Série sans épisode : pas de bouton « Lecture », la sélection va sur « Ma liste »
-        if (next == null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _favNode.requestFocus() : null);
+        if (Launcher.flatEpisodes(i).isEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _favNode.requestFocus() : null);
       });
       _startTrailer(i);
     } catch (e) {
