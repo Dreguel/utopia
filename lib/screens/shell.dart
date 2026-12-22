@@ -566,6 +566,12 @@ class _SideNavState extends State<_SideNav> {
           child: SafeArea(
               right: false,
               child: FocusTraversalGroup(
+                // Téléphone couché : le menu défile (le bas était coupé, Réglages compris)
+                child: LayoutBuilder(
+                  builder: (_, box) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: IntrinsicHeight(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -645,6 +651,10 @@ class _SideNavState extends State<_SideNav> {
                       ),
                     const SizedBox(height: 16),
                   ],
+                ),
+                ),
+                ),
+                  ),
                 ),
               ),
           ),

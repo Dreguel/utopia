@@ -23,7 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_data.dart';
 import 'donnees_tordues.dart';
 
-const pas = int.fromEnvironment('PAS', defaultValue: 70);
+const pas = int.fromEnvironment('PAS', defaultValue: 40);
 const graines = int.fromEnvironment('GRAINES', defaultValue: 1);
 const depart = int.fromEnvironment('DEPART', defaultValue: 1);
 

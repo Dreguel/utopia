@@ -301,7 +301,7 @@ class _Row extends StatelessWidget {
               if (value.isNotEmpty) ...[
                 const SizedBox(width: 12),
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
+                  constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.36).clamp(80.0, 220.0)),
                   child: Text(value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
