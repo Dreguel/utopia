@@ -91,10 +91,10 @@ void main() {
   });
 
   // (seulement les secondes passées, pas la position exacte : elle avance pendant le test)
-  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0}) async {
+  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0, File? file}) async {
     ErrorLog.entries.clear();
     Relay.hosts.clear();
-    final server = await serve(film, mode);
+    final server = await serve(file ?? film, mode);
     final s = AppState.I;
     s.progress = {if (from > 0) 'movie:1': {'type': 'movie', 'id': 1, 'pos': from, 'dur': 1800, 'done': false, 'at': 1}};
     await tester.pumpWidget(MaterialApp(
@@ -153,6 +153,7 @@ void main() {
 
   testWidgets('serveur normal : reprend à 15:00', (tester) async {
     expect(await watch(tester, Mode.normal), inInclusiveRange(905, 960));
+    expect(ErrorLog.entries.join(), isNot(contains('Image')));
   }, skip: !tools, timeout: limit);
 
   testWidgets('le moteur vidéo revient à 0 tout seul : on retourne à 15:00', (tester) async {
@@ -175,5 +176,25 @@ void main() {
 
   testWidgets('film jamais vu : part du début et se sauvegarde', (tester) async {
     expect(await watch(tester, Mode.uneConnexion, from: 0, secs: 34), inInclusiveRange(21, 40));
+  }, skip: !tools, timeout: limit);
+
+  // Fichier dont l'image est détruite (ou absente) : le son avance seul
+  Future<File> broken(List<String> args) async {
+    final f = File('${film.parent.path}/sans_image.mkv');
+    final r = await Process.run('ffmpeg', ['-v', 'error', '-y', '-i', film.path, '-t', '120', '-c', 'copy', ...args, f.path]);
+    expect(r.exitCode, 0, reason: '${r.stderr}');
+    return f;
+  }
+
+  testWidgets('image indéchiffrable : essaie les autres décodages, puis le dit', (tester) async {
+    final f = (await tester.runAsync(() => broken(['-bsf:v', 'noise=amount=1'])))!;
+    expect(await watch(tester, Mode.normal, from: 0, secs: 45, file: f), greaterThan(21));
+    expect(ErrorLog.entries.join(), allOf(contains('Compatible'), contains('Sans la puce vidéo'), contains('illisible ici')));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('fichier sans vidéo : dit que ça vient du serveur', (tester) async {
+    final f = (await tester.runAsync(() => broken(['-vn'])))!;
+    await watch(tester, Mode.normal, from: 0, secs: 20, file: f);
+    expect(ErrorLog.entries.join(), contains('ne contient pas de vidéo'));
   }, skip: !tools, timeout: limit);
 }

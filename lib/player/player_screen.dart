@@ -522,6 +522,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _lastBuffer = Duration.zero;
     _lastProgressAt = DateTime.now();
     _openedAt = DateTime.now();
+    _blind = 0;
+    _pictureChecked = false;
     setState(() {});
     await _openMedia();
     if (isLive && item.streamId != null) {
@@ -690,9 +692,91 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  // ---------- Son sans image ----------
+  /// Façons de décoder l'image, essayées l'une après l'autre quand rien ne s'affiche.
+  static const _decoders = [
+    MapEntry('auto-safe', 'Automatique'),
+    MapEntry('mediacodec-copy', 'Compatible'),
+    MapEntry('no', 'Sans la puce vidéo'),
+  ];
+  int _decoder = 0;
+  int _blind = 0; // contrôles de suite où le son avance sans aucune image
+  Duration _blindPos = Duration.zero;
+  bool _pictureChecked = false;
+
+  Future<String> _prop(String name) async {
+    try {
+      return '${await (player.platform as dynamic).getProperty(name) ?? ''}';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// « HEVC · 3840×2160 · 10 bits », tel que le fichier l'annonce.
+  Future<String> _videoInfo() async {
+    final codec = await _prop('video-format'), w = await _prop('video-params/w'), h = await _prop('video-params/h');
+    final deep = RegExp('10|p010').hasMatch(await _prop('video-params/pixelformat'));
+    return [
+      if (codec.isNotEmpty) codec.toUpperCase(),
+      if (w.isNotEmpty && w != '0') '$w×$h',
+      if (deep) '10 bits',
+    ].join(' · ');
+  }
+
+  Future<void> _setDecoder(int i) async {
+    _decoder = i;
+    _blind = 0;
+    _pictureChecked = false;
+    final at = player.state.position, p = player.platform as dynamic;
+    try {
+      await p.setProperty('hwdec', _decoders[i].key);
+      // Sans la puce, on simplifie le calcul pour garder un maximum de fluidité
+      await p.setProperty('vd-lavc-fast', i == 2 ? 'yes' : 'no');
+      await p.setProperty('vd-lavc-skiploopfilter', i == 2 ? 'nonref' : 'default');
+      // Le décodeur n'est recréé pour de bon qu'en resélectionnant l'image
+      await p.setProperty('vid', 'no');
+      await p.setProperty('vid', 'auto');
+    } catch (_) {}
+    if (!isLive && mounted && at > Duration.zero) await player.seek(at);
+  }
+
+  /// Le son avance mais aucune image n'a été décodée : la puce vidéo ne sait pas lire ce format.
+  Future<void> _checkPicture() async {
+    if (_pictureChecked) return;
+    final st = player.state, gen = _gen;
+    if (!st.playing || st.buffering || !_loaded && !isLive || st.position == _blindPos) return;
+    _blindPos = st.position;
+    final seen = (await _prop('video-params/pixelformat')).isNotEmpty;
+    if (!mounted || gen != _gen) return;
+    if (seen) {
+      _pictureChecked = true;
+      if (_decoder > 0) _logPicture('image retrouvée, décodage « ${_decoders[_decoder].value} » (${await _videoInfo()})');
+      return;
+    }
+    if (++_blind < 4) return;
+    final none = realVideo(st.tracks).isEmpty;
+    if (isLive && none) {
+      _pictureChecked = true; // radio
+      return;
+    }
+    final info = await _videoInfo();
+    if (!mounted || gen != _gen) return;
+    if (!none && AppState.I.hwDecode && _decoder < _decoders.length - 1) {
+      _logPicture('aucune image ($info), on essaie « ${_decoders[_decoder + 1].value} »');
+      _flash("Pas d'image, j'essaie autrement…", secs: 4);
+      return _setDecoder(_decoder + 1);
+    }
+    _pictureChecked = true;
+    _logPicture(none ? 'le fichier du serveur ne contient pas de vidéo' : 'illisible ici ($info)');
+    _flash(none ? "Ce fichier ne contient que du son : l'erreur vient du serveur" : 'Image illisible sur cet appareil ($info)', secs: 10);
+  }
+
+  void _logPicture(String m) => ErrorLog.add('ℹ︎ Image « ${item.title} ${item.subtitle} » : $m', null, where: 'lecteur');
+
   void _checkStall() {
     if (!mounted || fatalError != null || _retrying || casting) return;
     if (!player.state.playing) return;
+    _checkPicture();
     // Premier chargement d'un film plus long sur une connexion lente
     final starting = player.state.position <= const Duration(seconds: 1);
     final limit = isLive ? const Duration(seconds: 12) : Duration(seconds: starting ? 45 : 30);
@@ -954,10 +1038,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _toggleControls() => controlsVisible ? _hideControls() : _showControls();
 
-  void _flash(String text) {
+  void _flash(String text, {double secs = 1.4}) {
     _toastTimer?.cancel();
     setState(() => _toast = text);
-    _toastTimer = Timer(const Duration(milliseconds: 1400), () {
+    _toastTimer = Timer(Duration(milliseconds: (secs * 1000).round()), () {
       if (mounted) setState(() => _toast = null);
     });
   }
@@ -1000,7 +1084,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _openFit() async {
     _hideTimer?.cancel();
-    await showPanel(context, title: "Format de l'image", sections: [
+    final info = await _videoInfo();
+    if (!mounted) return;
+    await showPanel(context, title: "Format de l'image", subtitle: info, sections: [
       PanelSection('', [
         for (var i = 0; i < _fitModes.length; i++)
           PanelOption(
@@ -1011,6 +1097,17 @@ class _PlayerScreenState extends State<PlayerScreen> {
             onTap: () => _setFit(i),
           ),
       ]),
+      if (AppState.I.hwDecode)
+        PanelSection("Pas d'image, image verte ou saccadée ?", [
+          for (var i = 0; i < _decoders.length; i++)
+            PanelOption(
+              label: _decoders[i].value,
+              sublabel: const ['La puce vidéo fait tout', 'La puce vidéo, autrement', 'Lit presque tout, mais saccade en 4K'][i],
+              icon: Icons.developer_board_rounded,
+              selected: i == _decoder,
+              onTap: () => _setDecoder(i),
+            ),
+        ]),
     ]);
     if (mounted) _showControls();
   }

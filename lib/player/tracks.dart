@@ -85,5 +85,6 @@ String subtitleLabel(SubtitleTrack t, int i) {
   return 'Sous-titres ${i + 1}';
 }
 
+List<VideoTrack> realVideo(Tracks t) => t.video.where((v) => v.id != 'auto' && v.id != 'no').toList();
 List<AudioTrack> realAudio(Tracks t) => t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
 List<SubtitleTrack> realSubs(Tracks t) => t.subtitle.where((s) => s.id != 'auto' && s.id != 'no').toList();
