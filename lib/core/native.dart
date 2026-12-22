@@ -77,7 +77,7 @@ class Native {
     }
   }
 
-  /// Compresseur audio d'Android : 0 = éteint, 1 = voix claires, 2 = nuit.
+  /// Compresseur audio d'Android : 0 = éteint, 1 = voix claires, 2 = nuit, 3 = léger.
   /// Répond la session audio à donner au lecteur (null si l'appareil n'en est pas capable).
   static Future<int?> voice(int mode) async {
     if (!_isAndroid) return null;

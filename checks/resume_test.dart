@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:onde/core/app_state.dart';
@@ -91,10 +92,10 @@ void main() {
   });
 
   // (seulement les secondes passées, pas la position exacte : elle avance pendant le test)
-  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0}) async {
+  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0, File? file, Map<int, List<LogicalKeyboardKey>> keys = const {}}) async {
     ErrorLog.entries.clear();
     Relay.hosts.clear();
-    final server = await serve(film, mode);
+    final server = await serve(file ?? film, mode);
     final s = AppState.I;
     s.progress = {if (from > 0) 'movie:1': {'type': 'movie', 'id': 1, 'pos': from, 'dur': 1800, 'done': false, 'at': 1}};
     await tester.pumpWidget(MaterialApp(
@@ -106,12 +107,24 @@ void main() {
           urls: ['http://127.0.0.1:${server.port}/movie/1.mkv'],
           meta: const {'type': 'movie', 'id': 1},
         ),
+        if (keys.isNotEmpty)
+          PlayItem(
+            kind: MediaKind.movie,
+            key: 'movie:2',
+            title: 'Suite',
+            urls: ['http://127.0.0.1:${server.port}/movie/2.mkv'],
+            meta: const {'type': 'movie', 'id': 2},
+          ),
       ]),
     ));
     var near = 0;
     final end = DateTime.now().add(Duration(seconds: secs));
+    var tick = 0;
     while (DateTime.now().isBefore(end)) {
       await tester.pump(const Duration(milliseconds: 200));
+      for (final k in keys[tick++] ?? const <LogicalKeyboardKey>[]) {
+        await tester.sendKeyEvent(k);
+      }
       // Comme media_kit_video 1.3.1 sur Android : retour à 0 dès que l'écran vidéo est prêt
       final player = (tester.state(find.byType(PlayerScreen)) as dynamic).player as Player;
       // (vu sur une TV : environ 3 s après être arrivé au bon endroit)
@@ -153,6 +166,7 @@ void main() {
 
   testWidgets('serveur normal : reprend à 15:00', (tester) async {
     expect(await watch(tester, Mode.normal), inInclusiveRange(905, 960));
+    expect(ErrorLog.entries.join(), isNot(contains('Image')));
   }, skip: !tools, timeout: limit);
 
   testWidgets('le moteur vidéo revient à 0 tout seul : on retourne à 15:00', (tester) async {
@@ -175,5 +189,34 @@ void main() {
 
   testWidgets('film jamais vu : part du début et se sauvegarde', (tester) async {
     expect(await watch(tester, Mode.uneConnexion, from: 0, secs: 34), inInclusiveRange(21, 40));
+  }, skip: !tools, timeout: limit);
+
+  // Fichier dont l'image est détruite (ou absente) : le son avance seul
+  Future<File> broken(List<String> args) async {
+    final f = File('${film.parent.path}/sans_image.mkv');
+    final r = await Process.run('ffmpeg', ['-v', 'error', '-y', '-i', film.path, '-t', '120', '-c', 'copy', ...args, f.path]);
+    expect(r.exitCode, 0, reason: '${r.stderr}');
+    return f;
+  }
+
+  testWidgets('image indéchiffrable : essaie les autres décodages, puis le dit', (tester) async {
+    final f = (await tester.runAsync(() => broken(['-bsf:v', 'noise=amount=1'])))!;
+    expect(await watch(tester, Mode.normal, from: 0, secs: 45, file: f), greaterThan(21));
+    expect(ErrorLog.entries.join(), allOf(contains('Compatible'), contains('Sans la puce vidéo'), contains('illisible ici')));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('fichier sans vidéo : dit que ça vient du serveur', (tester) async {
+    final f = (await tester.runAsync(() => broken(['-vn'])))!;
+    await watch(tester, Mode.normal, from: 0, secs: 20, file: f);
+    expect(ErrorLog.entries.join(), contains('ne contient pas de vidéo'));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('avance rapide pendant le chargement : la reprise est gardée', (tester) async {
+    expect(await watch(tester, Mode.normal, keys: {0: [LogicalKeyboardKey.mediaFastForward]}), inInclusiveRange(903, 960));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('avance rapide puis épisode suivant : le suivant part du début', (tester) async {
+    await watch(tester, Mode.normal, secs: 45, keys: {50: [LogicalKeyboardKey.mediaFastForward, LogicalKeyboardKey.mediaTrackNext]});
+    expect(asInt(AppState.I.progress['movie:2']?['pos']), inInclusiveRange(21, 45));
   }, skip: !tools, timeout: limit);
 }

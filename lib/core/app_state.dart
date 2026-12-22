@@ -284,13 +284,14 @@ class AppState extends ChangeNotifier {
     MapEntry('', 'Sans son'),
   ];
   String get introSound => optStr('introSound', 'eclipse');
-  /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit
+  /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit, 3 = léger
   static const voiceModes = [
+    MapEntry(3, 'Léger'),
     MapEntry(1, 'Voix claires'),
     MapEntry(2, 'Nuit'),
     MapEntry(0, "Son d'origine"),
   ];
-  int get voiceMode => optInt('voice', 1).clamp(0, 2);
+  int get voiceMode => optInt('voice', 1).clamp(0, 3);
   bool get trailers => opt('trailers', true);
   bool get trailerSound => opt('trailerSound', false);
   // Qualité des bandes-annonces : 0 auto (720p), 1 = 480p, 2 = 720p, 3 = 1080p
