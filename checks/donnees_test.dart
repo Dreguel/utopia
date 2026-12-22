@@ -3,14 +3,26 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
+import 'package:onde/widgets/common.dart';
 
 import 'donnees_tordues.dart';
 
 void main() {
+  test('emoji coupés en deux par le serveur', () {
+    expect(asStr('Film \ud83d'), 'Film ');
+    expect(asStr('\udcfa Télé'), ' Télé');
+    expect(asStr('🎬 Film 🇵🇹'), '🎬 Film 🇵🇹');
+  });
+  testWidgets('initiales d’un nom qui commence par un emoji', (t) async {
+    await t.pumpWidget(const MaterialApp(home: SizedBox(width: 200, height: 200, child: NetImage('', label: '🎬🍿 📺📺 Canal'))));
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('🎬'), findsOneWidget);
+  });
   test('un champ bizarre ne fait pas perdre tout le catalogue', () {
     final c = lireTordu();
     expect(c.errors, isEmpty);

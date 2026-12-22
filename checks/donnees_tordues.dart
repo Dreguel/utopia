@@ -12,7 +12,7 @@ import 'fake_data.dart';
 /// Valeurs qui remplacent n'importe quel champ.
 const List<Object?> bizarres = [
   null, '', ' ', 'null', 0, -1, 3.7, true, 'NaN', 'Infinity', '-', '99999999999999999999999', <Object>[], <String, Object>{},
-  '👩‍👩‍👧‍👦🇵🇹', '<b>gras</b>&amp;', 'ligne\nligne\ttab', '\u202Eretourné', 'http://[mauvaise url', r'${x} %s \u0000',
+  '👩‍👩‍👧‍👦🇵🇹', '🎬🎬 📺📺', 'Emoji coupé \ud83d', '\udcfa au début', '<b>gras</b>&amp;', 'ligne\nligne\ttab', '\u202Eretourné', 'http://[mauvaise url', r'${x} %s \u0000',
   'MotSansAucunEspaceVraimentTresTresLongPourVoirSiCaDebordeQuelquePartDansLInterfaceDeLAppli', 'مرحبا بالعالم', '1,5', '2026-13-45', //
 ];
 

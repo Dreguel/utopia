@@ -51,6 +51,7 @@ class Explorateur {
   final chemin = <String>[];
   final essais = <String, int>{};
   int perdue = 0;
+  String dernierEcran = '?'; // jamais relu pendant une erreur : on peut être en pleine mise en page
   Explorateur(this.tester, this.appareil, int graine) : g = Random(graine);
 
   void note(String genre, String quoi, [String detail = '']) {
@@ -58,7 +59,7 @@ class Explorateur {
     final k = '$genre : ${quoi.replaceAll(RegExp(r'\s+'), ' ')}';
     final cle = k.replaceAll(RegExp(r'by \d+(\.\d+)?'), 'by #');
     (constats[cle.length > 260 ? cle.substring(0, 260) : cle] ??=
-            Constat('${appareil.name} · ${ecran()}', chemin.reversed.take(9).toList().reversed.join(' › '), detail))
+            Constat('${appareil.name} · $dernierEcran', chemin.reversed.take(9).toList().reversed.join(' › '), detail))
         .fois++;
   }
 
@@ -87,7 +88,7 @@ class Explorateur {
 
     final r = tester.binding.rootElement;
     if (r != null) lit(r);
-    return nom;
+    return dernierEcran = nom;
   }
 
   Size get taille => tester.view.physicalSize / tester.view.devicePixelRatio;
@@ -313,7 +314,7 @@ void main() {
           Native.isTv = false;
           tester.view.reset();
           FocusManager.instance.primaryFocus?.unfocus();
-        }, timeout: const Timeout(Duration(minutes: 25)));
+        }, timeout: const Timeout(Duration(minutes: 12)));
       }
     }
   }

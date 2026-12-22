@@ -159,7 +159,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               SizedBox(
                 width: 200,
                 child: FocusTraversalGroup(
-                  child: _CategoryList(cats: cats, selected: selected, onSelect: _select),
+                  child: CategoryList(cats: cats, selected: selected, onSelect: _select),
                 ),
               ),
               Expanded(
@@ -238,48 +238,6 @@ class _Entry {
   final bool watched;
   final Tag? Function()? tagOf; // calculé seulement pour les affiches visibles
   _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watched = false, this.tagOf});
-}
-
-class _CategoryList extends StatelessWidget {
-  final List<MapEntry<String, String>> cats;
-  final String selected;
-  final ValueChanged<String> onSelect;
-
-  const _CategoryList({required this.cats, required this.selected, required this.onSelect});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: C.panel,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
-        itemCount: cats.length,
-        itemBuilder: (_, i) {
-          final c = cats[i];
-          final sel = c.key == selected;
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Focusable(
-              radius: 8,
-              focusScale: 1.02,
-              autofocus: sel,
-              onTap: () => onSelect(c.key),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                color: sel ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
-                child: Text(
-                  c.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: sel ? Colors.white : C.muted, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 class _MiniChip extends StatelessWidget {

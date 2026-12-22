@@ -385,7 +385,7 @@ class NetImage extends StatelessWidget {
 
   Widget _placeholder() {
     final words = label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty && w.length > 1).toList();
-    final initials = words.take(2).map((w) => w[0].toUpperCase()).join();
+    final initials = words.take(2).map((w) => w.characters.first.toUpperCase()).join();
     final colors = _placeholderColors[label.hashCode.abs() % _placeholderColors.length];
     return Container(
       decoration: BoxDecoration(
@@ -668,7 +668,6 @@ class WideCard extends StatelessWidget {
   final BoxFit fit;
   final VoidCallback? onLongPress;
   final ValueChanged<bool>? onFocus;
-  final bool showPlay;
   final bool autofocus;
   final double scrollAlignment;
   /// Image en portrait (affiche) : fond coloré + affiche nette à droite, au lieu d'un recadrage flou.
@@ -685,7 +684,6 @@ class WideCard extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.onLongPress,
     this.onFocus,
-    this.showPlay = true,
     this.autofocus = false,
     this.scrollAlignment = 0.5,
     this.portrait = false,
@@ -745,7 +743,7 @@ class WideCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (showPlay && !logo)
+                if (!logo)
                   Positioned(
                     top: 8,
                     right: 8,
@@ -1193,5 +1191,80 @@ class VeilIn extends StatelessWidget {
         tween: Tween(begin: 1, end: 0),
         duration: Look.cur.dur(ms),
         builder: (_, t, __) => t == 0 ? const SizedBox.shrink() : ColoredBox(color: C.bg.withValues(alpha: t)),
+      );
+}
+
+/// Colonne des catégories (films, séries, direct sur grand écran).
+class CategoryList extends StatelessWidget {
+  final List<MapEntry<String, String>> cats;
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  const CategoryList({required this.cats, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: C.panel,
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
+        itemCount: cats.length,
+        itemBuilder: (_, i) {
+          final c = cats[i];
+          final sel = c.key == selected;
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
+            child: Focusable(
+              radius: 8,
+              focusScale: 1.02,
+              autofocus: sel,
+              onTap: () => onSelect(c.key),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                color: sel ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
+                child: Text(
+                  c.value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: sel ? Colors.white : C.muted, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Zone cliquable au doigt, à la souris ou avec OK ; `builder` reçoit « sélectionné ou non ».
+class Pressable extends StatefulWidget {
+  final VoidCallback onTap;
+  final FocusNode? focusNode;
+  final Widget Function(bool focused) builder;
+  const Pressable({super.key, required this.onTap, required this.builder, this.focusNode});
+
+  @override
+  State<Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<Pressable> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+        focusNode: widget.focusNode,
+        onFocusChange: (f) => setState(() => _focused = f),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+            widget.onTap();
+            return null;
+          }),
+        },
+        child: GestureDetector(
+          onTap: widget.onTap,
+          behavior: HitTestBehavior.opaque,
+          child: widget.builder(_focused),
+        ),
       );
 }

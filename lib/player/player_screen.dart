@@ -2313,7 +2313,7 @@ class _SheetTitle extends StatelessWidget {
       );
 }
 
-class _CtrlButton extends StatefulWidget {
+class _CtrlButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final double size;
@@ -2331,44 +2331,28 @@ class _CtrlButton extends StatefulWidget {
   });
 
   @override
-  State<_CtrlButton> createState() => _CtrlButtonState();
-}
-
-class _CtrlButtonState extends State<_CtrlButton> {
-  bool focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      focusNode: widget.focusNode,
-      onFocusChange: (f) => setState(() => focused = f),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap();
-          return null;
-        }),
-      },
-      child: Semantics(
+    return Pressable(
+      focusNode: focusNode,
+      onTap: onTap,
+      builder: (focused) => Semantics(
         button: true,
-        label: widget.tooltip,
-        child: GestureDetector(
-          onTap: widget.onTap,
+        label: tooltip,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: EdgeInsets.all(widget.big ? 14 : 10),
+            padding: EdgeInsets.all(big ? 14 : 10),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: focused ? Colors.white : (widget.big ? Colors.white.withValues(alpha: 0.16) : Colors.transparent),
+              color: focused ? Colors.white : (big ? Colors.white.withValues(alpha: 0.16) : Colors.transparent),
             ),
-            child: Icon(widget.icon, size: widget.size, color: focused ? Colors.black : Colors.white),
+            child: Icon(icon, size: size, color: focused ? Colors.black : Colors.white),
           ),
-        ),
       ),
     );
   }
 }
 
-class _CtrlChip extends StatefulWidget {
+class _CtrlChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -2377,39 +2361,24 @@ class _CtrlChip extends StatefulWidget {
   const _CtrlChip({required this.icon, required this.label, required this.onTap, this.focusNode, this.highlight = false});
 
   @override
-  State<_CtrlChip> createState() => _CtrlChipState();
-}
-
-class _CtrlChipState extends State<_CtrlChip> {
-  bool focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      focusNode: widget.focusNode,
-      onFocusChange: (f) => setState(() => focused = f),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap();
-          return null;
-        }),
-      },
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
+    return Pressable(
+      focusNode: focusNode,
+      onTap: onTap,
+      builder: (focused) => AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: focused ? Colors.white : (widget.highlight ? C.accent.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.08)),
+            color: focused ? Colors.white : (highlight ? C.accent.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.08)),
             borderRadius: BorderRadius.circular(20),
-            border: widget.highlight && !focused ? Border.all(color: C.accent, width: 1.5) : null,
+            border: highlight && !focused ? Border.all(color: C.accent, width: 1.5) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(widget.icon, size: 18, color: focused ? Colors.black : Colors.white),
+              Icon(icon, size: 18, color: focused ? Colors.black : Colors.white),
               const SizedBox(width: 6),
-              Text(widget.label,
+              Text(label,
                   style: TextStyle(
                     color: focused ? Colors.black : Colors.white,
                     fontWeight: FontWeight.w600,
@@ -2418,7 +2387,6 @@ class _CtrlChipState extends State<_CtrlChip> {
             ],
           ),
         ),
-      ),
     );
   }
 }

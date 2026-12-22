@@ -231,36 +231,7 @@ class _LiveScreenState extends State<LiveScreen> {
             children: [
               SizedBox(
                 width: 200,
-                child: Container(
-                  color: C.panel,
-                  child: FocusTraversalGroup(
-                    child: ListView.builder(
-                      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
-                      itemCount: cats.length,
-                      itemBuilder: (_, i) {
-                        final c = cats[i];
-                        final sel = c.key == selected;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Focusable(
-                            radius: 8,
-                            focusScale: 1.02,
-                            autofocus: sel,
-                            onTap: () => _select(c.key),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                              color: sel ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
-                              child: Text(c.value,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: sel ? Colors.white : C.muted, fontWeight: FontWeight.w600)),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
+                child: FocusTraversalGroup(child: CategoryList(cats: cats, selected: selected, onSelect: _select)),
               ),
               Expanded(child: SafeArea(left: false, right: false, child: FocusTraversalGroup(child: shown))),
               if (MediaQuery.sizeOf(context).width >= 940)
@@ -490,19 +461,7 @@ class _PackRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
           child: Row(
             children: [
-              Container(
-                width: 96,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [C.tileA, C.tileB],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: NetImage(logo.logo, fit: BoxFit.contain, label: pack.title, cacheWidth: 200),
-              ),
+              _RowLogo(logo.logo, pack.title),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -528,6 +487,27 @@ class _PackRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Logo à gauche d'une ligne (chaîne ou bouquet).
+class _RowLogo extends StatelessWidget {
+  final String logo, label;
+  const _RowLogo(this.logo, this.label);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 96,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [C.tileA, C.tileB],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: NetImage(logo, fit: BoxFit.contain, label: label, cacheWidth: 200),
+      );
 }
 
 class _ChannelRow extends StatelessWidget {
@@ -566,19 +546,7 @@ class _ChannelRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
           child: Row(
             children: [
-              Container(
-                width: 96,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [C.tileA, C.tileB],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: NetImage(c.logo, fit: BoxFit.contain, label: c.name, cacheWidth: 200),
-              ),
+              _RowLogo(c.logo, c.name),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
