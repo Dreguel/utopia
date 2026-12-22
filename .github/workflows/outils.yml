@@ -1,0 +1,50 @@
+# Essais de la vraie appli sur Android simulé. Se lance avec outils/lancer.sh (branche essais-<quoi>),
+# résultats sur la branche resultats-<quoi>.
+name: Essais sur Android simulé
+on:
+  push:
+    branches: ['essais-*']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: q
+        run: |
+          Q=${GITHUB_REF_NAME#essais-}; echo "quoi=$Q" >> "$GITHUB_OUTPUT"
+          [ $Q = tel ] && echo "profil=pixel_6" >> "$GITHUB_OUTPUT" || echo "profil=tv_1080p" >> "$GITHUB_OUTPUT"
+          [ $Q = son ] && echo "entree=outils/banc_son.dart" >> "$GITHUB_OUTPUT" || echo "entree=outils/essai.dart" >> "$GITHUB_OUTPUT"
+          [ -f outils/.options ] && cat outils/.options >> "$GITHUB_ENV" || true
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - name: APK d'essai
+        run: |
+          flutter create --platforms=android --org com.dreguel --project-name onde . >/dev/null
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core >/dev/null
+          python3 -m pip install -q --break-system-packages pillow numpy rangehttpserver
+          python3 tool/patch_platforms.py && python3 outils/preparer_android.py $(echo ${{ steps.q.outputs.quoi }} | sed 's/^tv.*/tv/')
+          flutter pub get >/dev/null
+          for i in 1 2 3; do flutter build apk --debug --target-platform android-x64 --dart-define=BUILD_NUMBER=999999 -t ${{ steps.q.outputs.entree }} && break; sleep 20; done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: ${{ steps.q.outputs.profil }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: bash outils/sur_simulateur.sh $(echo ${{ steps.q.outputs.quoi }} | sed 's/^tv.*/tv/')
+      - if: always()
+        run: |
+          mkdir -p /tmp/essais && cd /tmp/essais && gzip -f logcat.txt || true
+          git init -q -b resultats-${{ steps.q.outputs.quoi }} && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add . && git commit -qm "Essais ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" resultats-${{ steps.q.outputs.quoi }}

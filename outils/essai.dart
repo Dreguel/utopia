@@ -1,0 +1,129 @@
+// La vraie appli, déjà connectée au faux serveur (outils/serveur.py), qui raconte au robot ce qu'elle
+// affiche et lui obéit. Jamais incluse dans l'appli publiée.
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:http/http.dart' as http;
+import 'package:onde/core/app_state.dart';
+import 'package:onde/core/errors.dart';
+import 'package:onde/core/launcher.dart';
+import 'package:onde/core/models.dart';
+import 'package:onde/main.dart' as appli;
+import 'package:onde/player/player_screen.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const serveur = String.fromEnvironment('SERVEUR', defaultValue: 'http://10.0.2.2:8099');
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final compte = Account(name: 'Essai', server: serveur, username: 'essai', password: 'essai');
+  await prefs.setString('accounts', jsonEncode([compte.toJson()]));
+  await prefs.setString('currentAccount', compte.id);
+  Timer.periodic(const Duration(milliseconds: 700), (_) => _raconte());
+  await appli.main();
+}
+
+bool _occupe = false;
+Future<void> _raconte() async {
+  if (_occupe) return;
+  _occupe = true;
+  try {
+    final r = await http.post(Uri.parse('$serveur/etat'), body: jsonEncode(_etat())).timeout(const Duration(seconds: 4));
+    for (final o in jsonDecode(r.body) as List) {
+      _obeit('$o');
+    }
+  } catch (e) {
+    debugPrint('ESSAI $e');
+  }
+  _occupe = false;
+}
+
+BuildContext? _nav;
+dynamic _lecteur;
+
+Map<String, dynamic> _etat() {
+  final textes = <Map<String, dynamic>>[];
+  _lecteur = null;
+  final ratio = WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
+  final ecran = WidgetsBinding.instance.platformDispatcher.views.first.physicalSize;
+  void visite(Element e) {
+    if (e is StatefulElement && e.state is NavigatorState) _nav ??= e;
+    if (e is StatefulElement && e.widget is PlayerScreen) _lecteur = e.state;
+    final ro = e.renderObject;
+    if (e is RenderObjectElement && ro is RenderParagraph && ro.attached && ro.hasSize) {
+      final c = ro.localToGlobal(ro.size.center(Offset.zero)) * ratio;
+      final t = ro.text.toPlainText().trim();
+      if (t.isNotEmpty && c.dx > 0 && c.dy > 0 && c.dx < ecran.width && c.dy < ecran.height && textes.length < 160) {
+        textes.add({'t': t.length > 80 ? t.substring(0, 80) : t, 'x': c.dx.round(), 'y': c.dy.round()});
+      }
+    }
+    e.debugVisitOnstageChildren(visite);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visite);
+  final f = FocusManager.instance.primaryFocus;
+  final lus = <String>[];
+  void lit(Element e) {
+    if (e.widget is Text && lus.length < 4) lus.add((e.widget as Text).data ?? '');
+    e.visitChildren(lit);
+  }
+
+  (f?.context as Element?)?.visitChildren(lit);
+  final zone = f?.context == null ? null : f!.rect;
+  return {
+    'textes': textes,
+    'focus': f == null
+        ? null
+        : {'nom': f.debugLabel ?? '', 'textes': lus, 'fige': f is FocusScopeNode, if (zone != null) 'zone': [zone.left.round(), zone.top.round(), zone.width.round(), zone.height.round()]},
+    'erreurs': ErrorLog.entries,
+    'catalogue': {'films': AppState.I.movieById.length, 'series': AppState.I.seriesById.length, 'chaines': AppState.I.channelById.length},
+    'progression': AppState.I.progress,
+    if (_lecteur != null) 'lecteur': _lecture(_lecteur),
+  };
+}
+
+Map<String, dynamic> _lecture(dynamic l) {
+  final s = l.player.state;
+  return {
+    'titre': l.item.title,
+    'sous': l.item.subtitle,
+    'cle': l.item.key,
+    'position': s.position.inMilliseconds / 1000,
+    'duree': s.duration.inMilliseconds / 1000,
+    'joue': s.playing,
+    'charge': s.buffering,
+    'largeur': s.width,
+    'audio': '${s.track.audio.id} ${s.track.audio.language} ${s.track.audio.title}',
+    'sous_titres': '${s.track.subtitle.id} ${s.track.subtitle.title}',
+    'erreur': l.fatalError,
+    'reconnexion': l.reconnecting,
+    'commandes': l.controlsVisible,
+  };
+}
+
+/// film:1 · episode:serie:saison:numero · chaine:3 · aller:120 (secondes) · fermer · reglage:cle:valeur
+Future<void> _obeit(String ordre) async {
+  final p = ordre.split(':'), s = AppState.I, ctx = _nav;
+  if (ctx == null || !ctx.mounted) return;
+  int n(int i) => int.parse(p[i]);
+  switch (p[0]) {
+    case 'film':
+      Launcher.playMovie(ctx, s.movieById[n(1)]!);
+    case 'episode':
+      final serie = s.seriesById[n(1)]!;
+      final infos = await s.api!.seriesInfo(serie.id);
+      if (!ctx.mounted) return;
+      Launcher.playEpisode(ctx, serie, infos, infos.seasons[n(2)]!.firstWhere((e) => e.number == n(3)));
+    case 'chaine':
+      Launcher.playChannels(ctx, s.channelById.values.take(30).toList(), n(1));
+    case 'aller':
+      _lecteur?.player.seek(Duration(seconds: n(1)));
+    case 'fermer':
+      (ctx as StatefulElement).state is NavigatorState ? ((ctx).state as NavigatorState).popUntil((r) => r.isFirst) : null;
+    case 'reglage':
+      await s.setOpt(p[1], int.tryParse(p[2]) ?? (p[2] == 'true' ? true : p[2] == 'false' ? false : p[2]));
+  }
+}

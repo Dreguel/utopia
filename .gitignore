@@ -12,3 +12,4 @@ pubspec.lock
 *.iml
 .metadata
 /keys/
+outils/.options
