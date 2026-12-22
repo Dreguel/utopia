@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/models.dart';
 import 'package:onde/core/native.dart';
 import 'package:onde/main.dart';
 import 'package:onde/player/player_screen.dart';
@@ -257,8 +258,21 @@ class Explorateur {
       } else {
         vides = 0;
       }
+      textesCasses();
       remet();
     }
+  }
+
+  /// Un texte avec une moitié d'emoji ne s'affiche pas : on dit lequel, et qui l'a créé.
+  void textesCasses() {
+    void lit(Element e) {
+      final w = e.widget;
+      final t = w is Text ? w.data ?? w.textSpan?.toPlainText() ?? '' : w is RichText ? w.text.toPlainText() : '';
+      if (texteSain(t) != t) note('texte cassé', '${t.runes.map((r) => r.toRadixString(16)).join(' ')} dans ${e.debugGetCreatorChain(9)}');
+      e.visitChildren(lit);
+    }
+
+    if (tester.binding.rootElement case final r?) lit(r);
   }
 }
 
@@ -300,7 +314,7 @@ void main() {
           FlutterError.onError = (e) {
             final long = e.toString();
             final ou = RegExp(r'(\w+:file:///\S*/(lib/\S+))').firstMatch(long)?.group(2) ?? RegExp(r'package:onde/\S+').firstMatch(e.stack.toString())?.group(0) ?? '';
-            x.note('erreur', '${e.exceptionAsString().split('\n').first} [$ou]', '${e.stack}'.split('\n').where((l) => l.contains('package:onde')).take(4).join(' ← '));
+            x.note('erreur', '${e.exceptionAsString().split('\n').first} [$ou]', '${e.stack}'.split('\n').where((l) => ou.isEmpty || l.contains('package:onde')).take(9).join(' ← '));
           };
           await tester.pumpWidget(const UtopiaApp());
           for (var i = 0; i < 14; i++) {

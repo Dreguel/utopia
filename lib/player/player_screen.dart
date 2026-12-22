@@ -2223,7 +2223,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           top: 0,
           bottom: 0,
           width: math.min(400, MediaQuery.sizeOf(context).width * 0.8),
-          child: Container(
+          child: Material(
             color: const Color(0xF20A0A0E),
             child: SafeArea(
               right: false,
@@ -2692,6 +2692,8 @@ class _CastPickerState extends State<_CastPicker> {
               ),
             if (searching)
               ListTile(
+                autofocus: true,
+                onTap: () {}, // garde la sélection visible pendant la recherche
                 leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
                 title: Text('Recherche sur le Wi-Fi…'),
                 subtitle: Text('Chromecast, Google TV et TV compatibles DLNA', style: TextStyle(color: C.muted, fontSize: 12)),
