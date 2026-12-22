@@ -98,6 +98,9 @@ class _PinPadState extends State<_PinPad> {
   Widget build(BuildContext context) {
     return Center(
       child: Focus(
+        // Écoute les chiffres sans être sélectionnable (sinon ←/→ tombait dessus et s'y perdait)
+        canRequestFocus: false,
+        skipTraversal: true,
         onKeyEvent: _onKey,
         child: Material(
           color: const Color(0xF7111118),

@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/native.dart';
 import 'package:onde/core/errors.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/player/player_screen.dart';
@@ -218,5 +219,48 @@ void main() {
   testWidgets('avance rapide puis épisode suivant : le suivant part du début', (tester) async {
     await watch(tester, Mode.normal, secs: 45, keys: {50: [LogicalKeyboardKey.mediaFastForward, LogicalKeyboardKey.mediaTrackNext]});
     expect(asInt(AppState.I.progress['movie:2']?['pos']), inInclusiveRange(21, 45));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets("TV : aller jusqu'au format de l'image sans perdre la sélection", (tester) async {
+    Native.isTv = true;
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(() {
+      Native.isTv = false;
+      tester.view.reset();
+    });
+    String focus() {
+      final out = <String>[];
+      void lit(Element e) {
+        if (e.widget is Text) out.add((e.widget as Text).data ?? '');
+        e.visitChildren(lit);
+      }
+
+      final f = FocusManager.instance.primaryFocus;
+      (f?.context as Element?)?.visitChildren(lit);
+      return '${f?.debugLabel} ${out.join(' ')}';
+    }
+
+    final server = (await tester.runAsync(() => serve(film, Mode.normal)))!;
+    await tester.pumpWidget(MaterialApp(
+      home: PlayerScreen(playlist: [
+        PlayItem(kind: MediaKind.movie, key: 'movie:9', title: 'Film', urls: ['http://127.0.0.1:${server.port}/movie/9.mkv'], meta: const {'type': 'movie', 'id': 9}),
+      ]),
+    ));
+    await tester.pump(const Duration(milliseconds: 400));
+    final vus = <String>[focus()];
+    for (final k in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft]) {
+      await tester.sendKeyEvent(k);
+      await tester.pump(const Duration(milliseconds: 60));
+      vus.add(focus());
+    }
+    debugPrint('parcours : ${vus.join(' > ')}');
+    expect(vus[2], contains('Audio'));
+    expect(vus[3], contains('Original'));
+    expect(vus[4], contains('Vitesse'));
+    expect(vus[6], contains('Audio'));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.runAsync(() => server.close(force: true));
   }, skip: !tools, timeout: limit);
 }

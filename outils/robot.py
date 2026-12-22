@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Robot : utilise la vraie appli sur un Android branché ou simulé (adb) et note tout ce qui cloche.
+
+    python3 outils/robot.py tv|tel [--touches 250] [--graine 1] [--sortie /tmp/essais] [--seul film,direct]
+
+L'APK doit être compilé avec -t outils/essai.dart et outils/serveur.py doit tourner sur la même machine.
+Rend un code d'erreur si un essai échoue ; rapport.md et captures dans le dossier de sortie.
+"""
+import argparse, json, os, random, subprocess, sys, time, traceback, urllib.request
+A = argparse.ArgumentParser(); A.add_argument('ecran', choices=['tv', 'tel']); A.add_argument('--touches', type=int, default=250); A.add_argument('--graine', type=int, default=1); A.add_argument('--sortie', default='/tmp/essais'); A.add_argument('--seul', default=''); A.add_argument('--port', default='8099')
+O = A.parse_args(); os.makedirs(O.sortie, exist_ok=True)
+P = 'com.dreguel.onde'; TV = O.ecran == 'tv'
+K = dict(haut=19, bas=20, gauche=21, droite=22, ok=23, retour=4, accueil=3, pause=85, avance=90, suivant=87, menu=82)
+
+def web(chemin):
+    with urllib.request.urlopen(f'http://127.0.0.1:{O.port}{chemin}', timeout=8) as r: return json.load(r)
+def adb(*a, brut=False, t=40):
+    r = subprocess.run(['adb', *a], capture_output=True, timeout=t); return r.stdout if brut else r.stdout.decode(errors='replace').strip()
+def sh(c): return adb('shell', c)
+def touche(*n, pause=.35):
+    for k in n: sh(f'input keyevent {K[k]}'); time.sleep(pause)
+def etat(): return web('/etat')
+def mode(m): web(f'/essai?mode={m}')
+def ordre(o): web(f'/essai?ordre={o}')
+def photo(nom):
+    b = adb('exec-out', 'screencap', '-p', brut=True)
+    with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
+def vivant(): return bool(sh(f'pidof {P}'))
+def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
+class Rate(Exception): pass
+def attendre(quoi, test, t=30):
+    fin = time.time() + t; e = {}; morts = 0
+    while time.time() < fin:
+        e = etat()
+        morts = 0 if vivant() else morts + 1
+        if morts > 5: raise Rate(f"l'appli s'est fermée en attendant : {quoi}")
+        try: r = test(e)
+        except (KeyError, TypeError): r = None
+        if r: return e
+        time.sleep(.7)
+    l = e.get('lecteur'); print('      sélection à cet instant :', json.dumps(e.get('focus'), ensure_ascii=False), flush=True); raise Rate(f'jamais arrivé en {t} s : {quoi}' + (f' ; lecteur {json.dumps(l, ensure_ascii=False)[:300]}' if l else f' ; écran {textes(e)[:12]}'))
+def verifie(ok, quoi):
+    if not ok: raise Rate(quoi)
+def lancer(froid=True):
+    if froid: sh(f'am force-stop {P}'); time.sleep(1)
+    sh(f'am start -n {P}/.MainActivity')
+    if froid and TV: time.sleep(3); sh('input keyevent 19') # la toute première flèche ne fait que sortir du mode tactile
+def fermer(): ordre('fermer'); attendre('fermeture du lecteur', lambda e: 'lecteur' not in e, 15)
+def joue(e, mini=0): l = e['lecteur']; return l['joue'] and not l['charge'] and l['position'] > mini
+ERREURS0 = lambda: list(etat().get('erreurs', []))
+
+# ---------- essais
+def e_demarrage():
+    """L'appli s'ouvre et affiche l'accueil"""
+    t0 = time.time(); lancer(); attendre("l'accueil avec le catalogue", lambda e: e['age'] < 4 and e['catalogue']['films'] > 1000 and len(e['textes']) > 8 and 'lecteur' not in e, 120)
+    time.sleep(3); photo('accueil'); return f'accueil en {time.time() - t0:.0f} s (simulateur, version de test)'
+def e_film():
+    """Un film se lance, avance rapide, et reprend au bon endroit"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); photo('film')
+    ordre('aller:600'); attendre('le saut à 10:00', lambda e: joue(e, 604), 40); time.sleep(12); avant = etat()['lecteur']['position']; fermer(); time.sleep(1)
+    ordre('film:1'); e = attendre('la reprise', lambda e: joue(e, 5), 45); apres = e['lecteur']['position']; photo('film_reprise'); fermer()
+    verifie(abs(apres - avant) < 20, f'quitté à {avant:.0f} s, repris à {apres:.0f} s'); return f'quitté à {avant:.0f} s, repris à {apres:.0f} s'
+def e_telecommande():
+    """Lecteur à la télécommande : pause, avance, options, retour"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); time.sleep(5)
+    p = etat()['lecteur']['position']; touche('avance'); attendre("l'avance rapide", lambda e: e['lecteur']['position'] > p + 22, 9)
+    touche('pause'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); touche('pause'); attendre('la relance', lambda e: e['lecteur']['joue'], 8)
+    touche('bas', 'bas', 'bas'); time.sleep(1); f = etat().get('focus') or {}; photo('options'); touche('retour', 'retour', 'retour', pause=1); attendre('la sortie du lecteur', lambda e: 'lecteur' not in e, 10); return f"sélection sur « {' '.join(f.get('textes', []))} »"
+def ou(e=None): f = (e or etat()).get('focus') or {}; return f"{f.get('nom', '')}[{' '.join(x for x in f.get('textes', []) if x)[:30]}]"
+def aller_sur(*mots):
+    """Télécommande : descend jusqu'aux options du lecteur puis va à droite jusqu'au bouton voulu."""
+    chemin = []
+    for k in ['bas'] * 4 + ['droite'] * 7:
+        o = ou(); chemin.append(o)
+        if any(m in o for m in mots): return o
+        if k == 'bas' and any(m in o for m in ('Audio', 'suivant', 'Vitesse', 'Favori', 'Chaînes')): k = 'droite'
+        touche(k, pause=.9)
+    raise Rate(f'bouton {mots[0]} introuvable à la télécommande : {" > ".join(chemin)}')
+def e_format():
+    """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); suivi = [ou()]; time.sleep(6); suivi.append(ou())
+    touche('haut', pause=.6)
+    for tour in range(5):
+        aller_sur('Original', 'Remplir', 'Étirer', 'Forcer'); touche('ok', pause=2); e = attendre('le panneau du format', lambda e: any("Format de l'image" in t for t in textes(e)), 8); photo(f'format_{tour}'); a = ou(e)
+        verifie(e['focus'] and not e['focus']['fige'] and e['focus']['textes'], f'rien de sélectionné dans le panneau : {a}')
+        touche('bas', pause=.8); b = ou(); verifie(a != b, f'la sélection ne bouge pas dans le panneau : {a}'); touche('ok', pause=[.2, 1.5, 5.5, .2, 1.5][tour]); e = etat(); c = ou(e); photo(f'format_{tour}_apres'); print(f'      tour {tour} : {a} > {b} > choix > {c}', flush=True)
+        verifie(e['focus'] and not e['focus']['fige'] and c not in ('[]', ''), f'plus rien de sélectionné après le choix : {c}')
+    time.sleep(6); p = etat()['lecteur']['position']; touche('avance'); attendre("que le film réponde encore", lambda e: e['lecteur']['position'] > p + 20, 9); touche('retour', 'retour', pause=1.2); attendre('la sortie du lecteur', lambda e: 'lecteur' not in e, 10)
+def e_langues():
+    """Version française choisie, sous-titres désactivés"""
+    ordre('film:2'); e = attendre('la lecture', lambda e: joue(e, 4), 45); photo('langues'); l = e['lecteur']; fermer(); return f"audio {l['audio']}, sous-titres {l['sous_titres']}"
+def e_4k():
+    """Film 4K HEVC 10 bits"""
+    ordre('film:3'); e = attendre("une image 4K", lambda e: (e['lecteur']['largeur'] or 0) > 3000, 60); photo('4k'); l = e['lecteur']; fermer(); return f"image {l['largeur']} px"
+def e_sans_image():
+    """Fichier sans vidéo : l'appli le dit"""
+    ordre('film:4'); attendre('le message', lambda e: any('ne contient pas de vidéo' in x for x in e['erreurs']), 45); photo('sans_image'); fermer()
+def e_abime():
+    """Image indéchiffrable : autres décodages essayés, puis message"""
+    ordre('film:5'); attendre('le message', lambda e: any('illisible ici' in x for x in e['erreurs']), 60); photo('image_abimee'); fermer()
+def e_episodes():
+    """Fin d'un épisode très court : la saison 2 s'enchaîne"""
+    ordre('episode:1:1:5'); attendre('la lecture', lambda e: joue(e, 3), 45); ordre('aller:232'); e = attendre("l'épisode 1 de la saison 2", lambda e: 'S2' in e['lecteur']['sous'] and joue(e, 1), 60); s = e['lecteur']['sous']; time.sleep(3); fermer()
+    p = etat()['progression']; verifie(p.get('ep:1105', {}).get('done') is True, "S1 É5 n'est pas marqué vu"); return s
+def e_direct():
+    """Chaîne en direct, zapping, puis coupure du serveur"""
+    ordre('chaine:0'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(5)
+    if TV: touche('bas'); attendre('le zapping', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30)
+    photo('direct'); mode('panne'); time.sleep(16); photo('direct_coupe'); mode('normal'); attendre('le retour après la coupure', lambda e: joue(e) and not e['lecteur']['reconnexion'] and not e['lecteur']['erreur'], 90); fermer()
+def e_une_connexion():
+    """Serveur à une seule connexion : la reprise marche"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); ordre('aller:900'); attendre('le saut', lambda e: joue(e, 904), 30); time.sleep(4); fermer()
+    mode('une'); ordre('film:1'); e = attendre('la reprise', lambda e: joue(e, 895), 60); fermer(); mode('normal'); return f"repris à {e['lecteur']['position']:.0f} s"
+def e_quitter():
+    """Touche accueil pendant un film, puis retour dans l'appli"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); touche('accueil'); time.sleep(5); verifie(vivant(), "fermée en arrière-plan"); lancer(froid=False); attendre("le retour", lambda e: e['age'] < 3, 25); time.sleep(2); photo('retour_appli'); fermer()
+def e_panne_demarrage():
+    """Ouverture pendant une panne : pas de blocage, puis tout revient"""
+    mode('panne'); lancer(); time.sleep(35); verifie(vivant(), 'fermée pendant la panne'); photo('ouverture_en_panne'); e = etat(); vus = textes(e); mode('normal')
+    verifie(e['age'] < 5, "l'appli ne répond plus"); verifie(len(vus) > 2, f'écran vide : {vus}'); lancer(); attendre('le retour du catalogue', lambda e: e['age'] < 4 and e['catalogue']['films'] > 1000 and len(e['textes']) > 8, 120); return f'pendant la panne : {vus[:6]}'
+def e_rotation():
+    """Téléphone tourné dans tous les sens"""
+    if TV: return 'sans objet sur TV'
+    sh('settings put system accelerometer_rotation 0')
+    for r in (1, 0, 3, 0): sh(f'settings put system user_rotation {r}'); time.sleep(2); photo(f'rotation_{r}')
+    verifie(vivant(), 'fermée en tournant')
+def e_singe():
+    """Touches au hasard dans toute l'appli"""
+    g = random.Random(O.graine); faites = []; perdu = 0; vus = set(); lancer(); attendre("l'accueil", lambda e: e['age'] < 4 and len(e['textes']) > 8, 120); time.sleep(5)
+    for i in range(O.touches):
+        e = etat()
+        if TV: k = g.choices(['bas', 'haut', 'droite', 'gauche', 'ok', 'retour'], [26, 14, 24, 12, 17, 7])[0]; touche(k, pause=.3)
+        else:
+            t = e.get('textes') or []; q = g.random()
+            interdits = ('déconnecter', 'Changer de compte', 'Supprimer', 'Quitter')
+            if q < .55 and t:
+                c = g.choice(t); k = f"appui « {c['t'][:24]} »"
+                if not any(m in c['t'] for m in interdits): sh(f"input tap {c['x']} {c['y']}")
+            elif q < .85: k = 'glisser'; sh('input swipe 500 1500 500 500 250' if g.random() < .7 else 'input swipe 500 600 500 1500 250')
+            else: k = 'retour'; touche('retour')
+            time.sleep(.5)
+        faites.append(k)
+        if i % 5 == 4:
+            time.sleep(.5)
+            if not vivant():
+                if sh('dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity"').find(P) < 0 and 'retour' in faites[-5:]: lancer(); time.sleep(14); continue # sortie normale par Retour
+                raise Rate(f'plantage après : {faites[-12:]}')
+            e = etat()
+            if e['age'] > 12: photo('singe_fige'); raise Rate(f"l'appli ne répond plus après : {faites[-12:]}")
+            vus.update(textes(e)[:6])
+            if sh('dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity"').find(P) < 0: lancer(froid=False); time.sleep(2)
+            f = e.get('focus')
+            if TV and (not f or f.get('fige')) and 'lecteur' not in e:
+                perdu += 1
+                if perdu >= 3: photo('singe_selection_perdue'); raise Rate(f'plus rien de sélectionné après : {faites[-15:]} ; écran {textes(e)[:8]}')
+            else: perdu = 0
+            if i % 50 == 49: photo(f'singe_{i + 1}')
+    return f'{O.touches} touches, {len(vus)} textes différents vus'
+
+ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
+def main():
+    res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
+    for nom, f in ESSAIS:
+        if choisis and nom not in choisis and nom != 'demarrage': continue
+        t0 = time.time(); mode('normal')
+        try:
+            if not vivant() and nom != 'demarrage': lancer(); attendre("l'accueil", lambda e: e['age'] < 4 and len(e['textes']) > 8, 120)
+            note = f() or ''; ok = True
+        except Exception as x:
+            ok = False; note = str(x) if isinstance(x, Rate) else traceback.format_exc()[-400:]
+            try: photo(f'ECHEC_{nom}'); mode('normal'); ordre('fermer'); time.sleep(3)
+            except Exception: pass
+        try: e = etat().get('erreurs', [])
+        except Exception: e = []
+        neuves = [x[:260] for x in e if x not in connues and 'ℹ︎' not in x and 'reconnexion' not in x and 'Zone mismatch' not in x]; connues.update(e)
+        res.append((nom, f.__doc__, ok, note, time.time() - t0, neuves)); print(f"{'OK   ' if ok else 'ECHEC'} {nom:16s} {time.time() - t0:4.0f} s  {note}", flush=True)
+        for x in neuves[:4]: print('      erreur notée par l\'appli :', x.replace('\n', ' | '), flush=True)
+    journal.terminate(); log = open(f'{O.sortie}/logcat.txt', errors='replace').read()
+    import re # détail des erreurs d'affichage : quel élément, quel fichier
+    for b in re.findall(r'overflowed by.*?(?:\n.*?){0,30}', log)[:3]: print('DETAIL', ' '.join(x.split('flutter :')[-1].strip() for x in b.splitlines())[:900])
+    fatals = [l for l in log.splitlines() if 'FATAL EXCEPTION' in l or 'Fatal signal' in l or 'ANR in ' + P in l]
+    for l in fatals[:5]: print('PLANTAGE', l[:220])
+    with open(f'{O.sortie}/rapport.md', 'w') as h:
+        h.write(f'# Essais sur {O.ecran}\n\n| Essai | Résultat | Détail |\n|---|---|---|\n' + ''.join(f"| {d} | {'réussi' if ok else '**raté**'} | {str(n).replace('|', '/')[:300]} |\n" for _, d, ok, n, _, _ in res))
+        h.write('\n## Erreurs notées par l\'appli\n\n' + ''.join(f'- ({n}) {x}\n' for n, _, _, _, _, l in res for x in l) + ''.join(f'- PLANTAGE {l}\n' for l in fatals))
+    rates = sum(not r[2] for r in res); print(f'BILAN {O.ecran} : {len(res) - rates}/{len(res)} réussis, {len(fatals)} plantage(s)'); sys.exit(bool(rates or fatals))
+main()

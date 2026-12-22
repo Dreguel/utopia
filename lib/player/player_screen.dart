@@ -132,7 +132,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Timer? _zapTimer;
   Duration? _castFrom, _castLength;
 
-  final rootFocus = FocusNode(debugLabel: 'player-root');
+  // Hors du parcours : il couvre tout l'écran, et son centre passait pour le bouton le plus proche
+  // (→ depuis « Audio & sous-titres » sur TV : la sélection s'y perdait sans pouvoir revenir)
+  final rootFocus = FocusNode(debugLabel: 'player-root', skipTraversal: true);
   final playFocus = FocusNode(debugLabel: 'player-play');
   final seekFocus = FocusNode(debugLabel: 'player-seek');
   final actionFocus = FocusNode(debugLabel: 'player-action');
@@ -1242,6 +1244,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     // Contrôles visibles : la navigation se fait entre les boutons
     _scheduleHide();
+    // Sélection restée sur le fond : la première flèche la ramène toujours sur un bouton
+    if (rootFocus.hasPrimaryFocus &&
+        (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown || isOk)) {
+      k == LogicalKeyboardKey.arrowDown ? _focusRow(_rowChips) : playFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
   }
 
