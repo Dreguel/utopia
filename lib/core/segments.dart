@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_state.dart';
 import 'models.dart';
 import 'tmdb.dart';
 
@@ -71,7 +72,9 @@ class Segments {
     final out = <Segment>[];
     final tmdb = offline ? null : await tmdbFor(series, infoTmdb: infoTmdb);
     if (tmdb != null) out.addAll(await _fetch(tmdb, season, episode, duration));
-    if (!out.any((x) => x.kind == 'intro')) {
+    // Épisode très court : pas d'intro à deviner (elle ferait sauter la moitié de l'épisode)
+    final short = duration != null && duration < AppState.shortEpisode;
+    if (!short && !out.any((x) => x.kind == 'intro')) {
       final l = await learned(series.id);
       if (l != null) out.add(l);
     }

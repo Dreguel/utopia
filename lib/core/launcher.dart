@@ -108,11 +108,18 @@ class Launcher {
     }
     if (meta['type'] == 'episode') {
       final s = findSeries(asInt(meta['seriesId']));
-      if (s == null) return;
+      if (s == null) return showToast(context, "Cette série n'est plus dans ton abonnement", icon: Icons.info_outline_rounded);
       final info = await withLoading(context, _s.api!.seriesInfo(s.id));
       if (info == null || !context.mounted) return;
-      final ep = flatEpisodes(info).where((e) => e.id == asStr(meta['epId'])).firstOrNull;
-      if (ep == null) return;
+      final all = flatEpisodes(info);
+      var ep = all.where((e) => e.id == asStr(meta['epId'])).firstOrNull;
+      if (ep == null) {
+        // Le serveur a renuméroté ses fichiers : même saison, même épisode, au même endroit
+        ep = all.where((e) => e.season == asInt(meta['season']) && e.number == asInt(meta['ep'])).firstOrNull;
+        if (ep == null) return Menus.openSeries(context, s);
+        await _s.moveProgress(key, 'ep:${ep.id}', episodeItem(s, ep).meta);
+        if (!context.mounted) return;
+      }
       return playEpisode(context, s, info, ep);
     }
   }

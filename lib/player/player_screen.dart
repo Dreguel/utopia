@@ -611,7 +611,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Si tu sautes l'intro toi-même, on retient où elle finit pour les autres épisodes.
   void _learnJump(Duration pos, Duration delta) {
-    if (!_isEpisode || AppState.I.skipMode == 2 || _segs.any((g) => g.kind == 'intro' && !g.learned)) return;
+    if (!_isEpisode || player.state.duration < AppState.shortEpisode || AppState.I.skipMode == 2 || _segs.any((g) => g.kind == 'intro' && !g.learned)) return;
     final now = DateTime.now();
     if (now.isBefore(_ignoreJumpUntil) || now.difference(_openedAt) < const Duration(seconds: 5)) return;
     if (delta > const Duration(seconds: 3)) {
@@ -839,7 +839,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
-  void _saveProgress({bool notify = false}) {
+  /// [ended] : épisode terminé, même si son générique n'est pas allé au bout.
+  void _saveProgress({bool notify = false, bool ended = false}) {
     if (isLive || item.meta['type'] == 'replay') return;
     final dur = player.state.duration;
     final pos = player.state.position;
@@ -847,10 +848,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final p = _protect;
     if (!_loaded || p != null && pos < p) return;
     final key = item.key, meta = item.meta;
-    final next = _isEpisode && hasNext && pos.inMilliseconds / dur.inMilliseconds > 0.94 ? widget.playlist[index + 1] : null;
+    final next = _isEpisode && hasNext && (ended || AppState.isFinished(pos, dur, episode: true)) ? widget.playlist[index + 1] : null;
     // Différé : on ne doit pas rafraîchir d'autres écrans pendant la fermeture du lecteur
     Future.microtask(() async {
-      await AppState.I.saveProgress(key, pos, dur, meta, notify: next == null && notify);
+      await AppState.I.saveProgress(key, pos, dur, meta, notify: next == null && notify, ended: ended);
       // Épisode fini : le suivant apparaît dans « Continuer à regarder »
       if (next != null) {
         await AppState.I.setUpNext(next.key, next.meta, dur.inSeconds);
@@ -863,7 +864,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _playNext() {
     if (!hasNext) return;
     _countTimer?.cancel();
-    _saveProgress();
+    _saveProgress(ended: _nearEnd || _creditsShown);
     setState(() => index++);
     _openCurrent();
     _showControls();
