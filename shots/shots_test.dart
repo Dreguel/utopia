@@ -118,6 +118,7 @@ Future<void> _shot(WidgetTester tester, Device d, String name, Widget? screen,
     {Future<void> Function()? before}) async {
   Native.isTv = d.name.startsWith('tv');
   addTearDown(() => Native.isTv = false);
+  addTearDown(AppState.I.flushArt);
   tester.view.physicalSize = Size(d.w * d.dpr, d.h * d.dpr);
   tester.view.devicePixelRatio = d.dpr;
   addTearDown(tester.view.reset);

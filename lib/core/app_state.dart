@@ -198,8 +198,9 @@ class AppState extends ChangeNotifier {
   bool get lite => perfMode == 1 || (perfMode == 0 && (lowEndDevice || opt('perfSlow', false)));
 
   /// Fondus transparents sur de grandes zones : chaque image oblige à tout recopier. Réservés aux
-  /// téléphones et tablettes ; sur TV, on les remplace par des glissements et des voiles unis.
-  bool get fades => !lite && !Native.isTv;
+  /// téléphones et tablettes ; sur TV, on les remplace par des glissements et des voiles unis
+  /// (sauf si « Qualité maximale » est choisie).
+  bool get fades => !lite && (!Native.isTv || perfMode == 2);
 
   /// Affiches décodées plus petites : choisi une fois au lancement (sinon tout serait redécodé).
   late final bool smallImages = lite;

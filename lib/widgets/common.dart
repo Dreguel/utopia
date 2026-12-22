@@ -461,9 +461,9 @@ class AmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Mode léger : pas de fond d'ambiance (moins de travail pour le GPU des petites box)
+    // TV et appareil modeste : pas de fond d'ambiance (un plein écran de moins à mélanger à chaque image)
     final l = Look.cur;
-    if (image.isEmpty || AppState.I.lite || !l.glow) return const SizedBox.shrink();
+    if (image.isEmpty || !AppState.I.fades || !l.glow) return const SizedBox.shrink();
     // Intensité réglable (Animations et effets) ; 0,45 = origine
     final o = l.glowIntensity == 0.45 ? opacity : (opacity * l.glowIntensity / 0.45).clamp(0.05, 1.0);
     return IgnorePointer(

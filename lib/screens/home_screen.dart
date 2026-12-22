@@ -734,7 +734,7 @@ class _SpotBackground extends StatelessWidget {
         final size = MediaQuery.sizeOf(context);
         final fades = AppState.I.fades;
         // Sans halo, les dégradés ne couvrent que l'image au lieu de tout l'écran (deux fois moins à dessiner)
-        final flat = AppState.I.lite && C.gradient == null;
+        final flat = !fades && C.gradient == null;
         return AnimatedSwitcher(
           duration: fades ? Look.cur.dur(220) : Duration.zero,
           child: sp == null
