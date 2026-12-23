@@ -511,7 +511,7 @@ class _IntroPainter extends CustomPainter {
       }
     }
     if (planet > 0) {
-      final col = Color.lerp(const Color(0xFF7E6CF2), warm, 0.5 * light)!.withValues(alpha: alpha);
+      final col = Color.lerp(noel ? const Color(0xFFE8394C) : const Color(0xFF7E6CF2), warm, 0.5 * light)!.withValues(alpha: alpha);
       canvas.translate(0.5 * b, 0.32 * b);
       canvas.scale(planet.clamp(0.0, 1.3));
       canvas.drawCircle(Offset.zero, 0.06 * b, Paint()..color = col);

@@ -18,7 +18,7 @@ class Snow extends ChangeNotifier {
 
   double time = 0; // avance seulement quand la neige est visible
   double fallen = 0; // secondes de neige accumulée
-  int _layers = 0;
+  int _layers = 0, _fronts = 0;
   Timer? _timer;
   DateTime _busyUntil = DateTime(0);
 
@@ -59,7 +59,10 @@ class Snow extends ChangeNotifier {
 }
 
 class SnowLayer extends StatefulWidget {
-  const SnowLayer({super.key});
+  /// Accueil TV : la grande image et ses dégradés cachent le fond, la neige passe donc juste
+  /// au-dessus ; celle de la page se tait pendant ce temps.
+  final bool front;
+  const SnowLayer({super.key, this.front = false});
 
   @override
   State<SnowLayer> createState() => _SnowLayerState();
@@ -71,6 +74,7 @@ class _SnowLayerState extends State<SnowLayer> {
   void _set(bool on) {
     if (on == _on) return;
     _on = on;
+    if (widget.front) Snow.I._fronts += on ? 1 : -1;
     on ? Snow.I._attach() : Snow.I._detach();
   }
 
@@ -85,15 +89,15 @@ class _SnowLayerState extends State<SnowLayer> {
     // Page cachée derrière une autre (ou derrière le lecteur) : tout s'arrête
     _set(TickerMode.of(context));
     return IgnorePointer(
-      child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(C.bg, AppState.I.lite), size: Size.infinite)),
+      child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(C.bg, AppState.I.lite, widget.front), size: Size.infinite)),
     );
   }
 }
 
 class _SnowPainter extends CustomPainter {
   final Color bg;
-  final bool lite;
-  _SnowPainter(this.bg, this.lite) : super(repaint: Snow.I);
+  final bool lite, front;
+  _SnowPainter(this.bg, this.lite, this.front) : super(repaint: Snow.I);
 
   /// Flocons : place de départ, vitesse, balancement, phase (toujours les mêmes).
   static final _flakes = () {
@@ -103,7 +107,7 @@ class _SnowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
+    if (size.isEmpty || !front && Snow.I._fronts > 0) return;
     final t = Snow.I.time, w = size.width, h = size.height;
     Offset at((double, double, double, double) f, double speed, double sway) {
       final y = (f.$2 + t * speed * (0.75 + 0.5 * f.$3)) % 1.0;

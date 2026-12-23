@@ -111,15 +111,16 @@ class FilmWallPainter extends CustomPainter {
   static const brand = [Color(0xFF5BA0E0), Color(0xFF8B5CF6), Color(0xFFC056D0)];
   static const hit = 2.35;
 
-  // UTOPIA en affiches : 7 lignes, une colonne vide entre les lettres
+  // UTOPIA en affiches : traits de deux affiches de large, une colonne vide entre les lettres
   static const _word = [
-    '#...#.#####.#####.####..###.#####',
-    '#...#...#...#...#.#...#..#..#...#',
-    '#...#...#...#...#.#...#..#..#...#',
-    '#...#...#...#...#.####...#..#####',
-    '#...#...#...#...#.#......#..#...#',
-    '#...#...#...#...#.#......#..#...#',
-    '#####...#...#####.#.....###.#...#',
+    '##...##.######..#####..######..##..#####.',
+    '##...##...##...##...##.##...##.##.##...##',
+    '##...##...##...##...##.##...##.##.##...##',
+    '##...##...##...##...##.##...##.##.##...##',
+    '##...##...##...##...##.######..##.#######',
+    '##...##...##...##...##.##......##.##...##',
+    '#######...##...##...##.##......##.##...##',
+    '.#####....##....#####..##......##.##...##',
   ];
 
   static double _seg(double t, double a, double b, [Curve c = Curves.easeOutCubic]) => c.transform(((t - a) / (b - a)).clamp(0.0, 1.0));
@@ -131,7 +132,7 @@ class FilmWallPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = bg.withValues(alpha: k));
 
     final nw = _word.first.length, nh = _word.length;
-    final cw = size.width * (size.width > size.height ? 0.78 : 0.90) / nw, ch = cw * 1.5; // une case, mur vu en entier
+    final cw = size.width * (size.width > size.height ? 0.80 : 0.92) / nw, ch = cw * 1.5; // une case, mur vu en entier
     // Caméra : de tout près (une affiche ≈ un tiers de l'écran), puis le grand recul
     final near = math.max(size.shortestSide * 0.62 / ch, 4.0);
     final back = _seg(t, 1.45, hit + 0.05, Curves.easeInOutCubic);
@@ -140,7 +141,7 @@ class FilmWallPainter extends CustomPainter {
     final scale = math.exp(math.log(close) * (1 - back)) * (1 + kick) * (1 + 0.55 * out);
     // Elle file le long du mur, de plus en plus vite, et s'arrête au centre
     final run = Curves.easeInOutSine.transform((t / 2.2).clamp(0.0, 1.0));
-    final cam = Offset(-9.0 * (1 - run) * cw, 1.7 * (1 - run) * ch);
+    final cam = Offset(-11.0 * (1 - run) * cw, 1.7 * (1 - run) * ch);
 
     final dim = _seg(t, 1.75, hit, Curves.easeInOut); // le reste du mur s'éteint
     final light = x >= 0 ? math.exp(-x / 0.22) : 0.0;

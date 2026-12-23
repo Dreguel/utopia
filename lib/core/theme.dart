@@ -227,6 +227,10 @@ ThemeData buildTheme() {
       selectedColor: Colors.white,
       contentPadding: EdgeInsets.symmetric(horizontal: 20),
     ),
+    // Barre du bas : l'icône choisie était noire sur fond sombre
+    navigationBarTheme: NavigationBarThemeData(
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : C.muted)),
+    ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : C.muted),
       trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? C.accent : C.surface2),
