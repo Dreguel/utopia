@@ -9,6 +9,7 @@ TOPIA se dévoile à partir de 1,30 · l'éclat traverse le mot 1,77→2,24 · l
 Les fichiers de assets/ font foi (« Éclipse » a été choisie par André) : ne pas les régénérer.
 Après tout changement de son : python3 tool/intro_sync.py
 """
+import os
 import re
 import subprocess
 import sys
@@ -198,19 +199,13 @@ def cloche(at, midi, amp, decay=1.6, p=0.0):
     return pan(amp * out, p)
 
 
-def ho(at, secs, midi, amp):
-    """« Ho » : souffle du « h », puis une voix grave et ronde (formants du « o »)."""
-    x = np.clip(t - at - 0.07, 0, None)
-    u = np.clip(x / secs, 0, 1)
-    f0 = hz(midi) * (1.10 - 0.24 * u + 0.05 * np.exp(-x / 0.03)) * (1 + 0.012 * np.sin(2 * np.pi * 5.6 * t))
-    f0 *= 1 + 0.006 * filt(rng.standard_normal(N), hi=18) * 12
-    ph = 2 * np.pi * np.cumsum(f0) / SR
-    src = sum(np.sin(ph * k + 0.3 * k) / k ** 1.05 for k in range(1, 34))
-    shape = np.where(t < at + 0.07, 0, np.minimum(1, x / 0.045) * np.clip((secs - x) / (secs * 0.55), 0, 1) ** 1.2)
-    # le « o » s'arrondit vers « ou » en fin de syllabe
-    voix = sum(g * filt(src, f * 0.88, f * 1.13) for f, g in [(420, 1.5), (760, 1.0), (2350, 0.14), (3050, 0.09)]) + 0.35 * filt(src, hi=190)
-    souffle = filt(rng.standard_normal(N), 380, 1900) * np.where((t > at - 0.02) & (t < at + 0.13), np.sin(np.pi * np.clip((t - at + 0.02) / 0.15, 0, 1)) ** 2, 0)
-    return pan(amp * (voix * shape + 0.55 * souffle), 0)
+def voix(fichier, at):
+    """Voix enregistrée, placée à [at] : le signal et sa place (pour baisser les clochettes dessous)."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", fichier, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    v = np.frombuffer(raw, "<f4").astype(float)
+    out, place, i = np.zeros(N), np.zeros(N), int(at * SR)
+    out[i:i + len(v)], place[i:i + len(v)] = v / np.abs(v).max(), 1
+    return out, np.convolve(place, np.ones(4800) / 4800, "same")
 
 
 def noel():
@@ -226,8 +221,6 @@ def noel():
         at += d * u
     for i in range(12):  # grelots des rennes, un temps sur deux plus fort
         x += grelots(0.15 + i * u, (0.20 + 0.012 * i) * (1.0 if i % 2 == 0 else 0.55), p=-0.7 + 0.12 * i)
-    for i, m in enumerate((46, 45, 43)):
-        x += ho(0.62 + i * 0.47, 0.34 + 0.05 * (i == 2), m, 0.42 - 0.03 * i)
     # le coup : dernière note de l'air, et toutes les cloches
     x += boom(hit, 150, 44, 0.42, 0.6) + thump(hit, 0.25, 70, 900, 0.12) + grelots(hit, 0.9)
     for m, a, p in [(53, .17, 0), (57, .12, -.4), (60, .12, .4), (65, .11, -.2), (69, .10, .2)]:
@@ -241,7 +234,10 @@ def noel():
     x += cloche(hit + 4 * u, 60, .09, 1.4, .3) + cloche(hit + 6 * u, 65, .08, 1.4, -.3)
     for i in range(1, 7):
         x += grelots(hit + i * u, 0.30 * 0.82 ** i, p=0.5 * (-1) ** i)
-    return reverb(x, 3.0, 0.40, 6500)
+    # « Ho ho ho » pendant que le traîneau passe devant la lune (clip choisi par André)
+    v, place = voix(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pere_noel.flac"), 0.42)
+    x = reverb(x, 3.0, 0.40, 6500) * (1 - 0.5 * place)
+    return x + reverb(pan(v * 1.15 * np.abs(x[:, int(0.4 * SR):int(2.4 * SR)]).max() / 0.7071, 0), 2.0, 0.14, 4200)
 
 
 def cinema():
