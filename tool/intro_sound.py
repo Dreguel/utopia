@@ -183,22 +183,65 @@ def grelots(at, amp, n=1, p=0.0):
     return amp / 9 * out
 
 
+def longueur(secs):
+    """Change la durée des sons fabriqués ensuite."""
+    global DUR, N, t
+    DUR, N = secs, int(SR * secs)
+    t = np.arange(N) / SR
+
+
+def cloche(at, midi, amp, decay=1.6, p=0.0):
+    """Cloche d'église : partiels inharmoniques, frappe douce, longue traîne."""
+    f, out = hz(midi), np.zeros(N)
+    for k, a, d in [(0.5, .35, 1.3), (1, 1, 1), (1.19, .55, .8), (1.5, .35, .7), (2, .75, .6), (2.74, .28, .4), (3.76, .18, .28), (5.4, .08, .18)]:
+        out += a * np.sin(2 * np.pi * f * k * t) * env(at, 0.002, decay * d)
+    return pan(amp * out, p)
+
+
+def ho(at, secs, midi, amp):
+    """« Ho » : souffle du « h », puis une voix grave et ronde (formants du « o »)."""
+    x = np.clip(t - at - 0.07, 0, None)
+    u = np.clip(x / secs, 0, 1)
+    f0 = hz(midi) * (1.10 - 0.24 * u + 0.05 * np.exp(-x / 0.03)) * (1 + 0.012 * np.sin(2 * np.pi * 5.6 * t))
+    f0 *= 1 + 0.006 * filt(rng.standard_normal(N), hi=18) * 12
+    ph = 2 * np.pi * np.cumsum(f0) / SR
+    src = sum(np.sin(ph * k + 0.3 * k) / k ** 1.05 for k in range(1, 34))
+    shape = np.where(t < at + 0.07, 0, np.minimum(1, x / 0.045) * np.clip((secs - x) / (secs * 0.55), 0, 1) ** 1.2)
+    # le « o » s'arrondit vers « ou » en fin de syllabe
+    voix = sum(g * filt(src, f * 0.88, f * 1.13) for f, g in [(420, 1.5), (760, 1.0), (2350, 0.14), (3050, 0.09)]) + 0.35 * filt(src, hi=190)
+    souffle = filt(rng.standard_normal(N), 380, 1900) * np.where((t > at - 0.02) & (t < at + 0.13), np.sin(np.pi * np.clip((t - at + 0.02) / 0.15, 0, 1)) ** 2, 0)
+    return pan(amp * (voix * shape + 0.55 * souffle), 0)
+
+
 def noel():
-    """Noël : grelots qui arrivent, le coup, puis chœur chaud et petit carillon (mélodie originale)."""
-    x = aspire(HIT, 0.10, 700, 7000, 0.22) + pad(0.05, 41, 0.12, 0.9, 3, 500) * (t < HIT)
-    for i in range(8):  # le traîneau approche
-        x += grelots(0.12 + i * 0.148, (0.10 + 0.05 * i) * (1.0 if i % 2 == 0 else 0.6), p=-0.8 + 0.2 * i)
-    x += boom(HIT, 150, 44, 0.50, 0.65) + thump(HIT, 0.32, 70, 900, 0.12) + grelots(HIT, 0.9)
-    for m, a in [(29, .30), (36, .24), (41, .24), (48, .20)]:
-        x += pad(HIT, m, a, 0.03, 1.0, 1300, 7)
-    for m, a in [(57, .28), (60, .26), (65, .24), (69, .18), (72, .12)]:  # fa majeur
-        v = pad(HIT + 0.14, m, a, 0.36, 1.1, 5000, 7)
-        x += sum(g * np.stack([filt(c, f * 0.86, f * 1.16) for c in v]) for f, g in [(750, 1.4), (1150, 1.0), (2700, 0.6)])
-    for d, m, a in [(0.0, 77, .10), (0.16, 84, .11), (0.32, 81, .10), (0.48, 89, .13), (0.80, 93, .07)]:
-        x += bell(SHINE + 0.10 + d, m, a, 0.9, 0.9, 0.5 * np.sin(m))
-    for i in range(6):
-        x += grelots(HIT + 0.45 + i * 0.297, 0.26 * 0.8 ** i, p=0.5 * (-1) ** i)
-    return reverb(x, 3.2, 0.46, 6200)
+    """Noël : le traîneau passe devant la lune sur l'air de « Jingle Bells » (J. Pierpont, 1857, domaine
+    public) aux clochettes ; la dernière note tombe sur le coup, puis les cloches sonnent."""
+    longueur(6.6)
+    hit, u = 3.40, 3.25 / 12
+    x = aspire(hit, 0.09, 700, 7000, 0.22) + pad(0.05, 41, 0.10, 1.2, 4, 600) * (t < hit)
+    at = 0.15
+    for m, d in [(81, 1), (81, 1), (81, 2), (81, 1), (81, 1), (81, 2), (81, 1), (84, 1), (77, 1.5), (79, .5)]:
+        x += bell(at, m, 0.17, 0.55, 0.8, 0.25 * np.sin(m * 3 + at)) + bell(at, m + 12, 0.045, 0.35, 0.5, 0.4)
+        x += bell(at, m - 12, 0.055, 0.5, 0.6)
+        at += d * u
+    for i in range(12):  # grelots des rennes, un temps sur deux plus fort
+        x += grelots(0.15 + i * u, (0.20 + 0.012 * i) * (1.0 if i % 2 == 0 else 0.55), p=-0.7 + 0.12 * i)
+    for i, m in enumerate((46, 45, 43)):
+        x += ho(0.62 + i * 0.47, 0.34 + 0.05 * (i == 2), m, 0.42 - 0.03 * i)
+    # le coup : dernière note de l'air, et toutes les cloches
+    x += boom(hit, 150, 44, 0.42, 0.6) + thump(hit, 0.25, 70, 900, 0.12) + grelots(hit, 0.9)
+    for m, a, p in [(53, .17, 0), (57, .12, -.4), (60, .12, .4), (65, .11, -.2), (69, .10, .2)]:
+        x += cloche(hit, m, a, 1.8, p)
+    x += bell(hit, 81, 0.16, 1.1, 0.8) + bell(hit, 93, 0.06, 0.8, 0.5)
+    for m, a in [(41, .22), (48, .18), (57, .20), (60, .18), (65, .18), (69, .14)]:  # chœur en fa majeur
+        v = pad(hit + 0.14, m, a, 0.36, 1.1, 5000, 7)
+        x += sum(g * np.stack([filt(c, f * 0.86, f * 1.16) for c in v]) for f, g in [(750, 1.3), (1150, .9), (2700, 0.5)])
+    for i, (m, a) in enumerate([(77, .09), (81, .09), (84, .10), (89, .12)]):  # le carillon monte avec les lettres
+        x += bell(hit + (i + 2) * u / 1.0 * 0.75, m, a, 0.9, 0.8, 0.5 * (-1) ** i)
+    x += cloche(hit + 4 * u, 60, .09, 1.4, .3) + cloche(hit + 6 * u, 65, .08, 1.4, -.3)
+    for i in range(1, 7):
+        x += grelots(hit + i * u, 0.30 * 0.82 ** i, p=0.5 * (-1) ** i)
+    return reverb(x, 3.0, 0.40, 6500)
 
 
 def cinema():
@@ -235,6 +278,7 @@ if __name__ == "__main__":
     for name, make in (("titan", titan), ("eclipse", eclipse), ("pulsar", pulsar), ("noel", noel), ("cinema", cinema)):
         if len(sys.argv) > 2 and name not in sys.argv[2:]:
             continue
+        longueur(4.4)
         x = master(make())
         src = ["ffmpeg", "-hide_banner", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-"]
         pcm = lambda g: (x.T * g * 32767).astype("<i2").tobytes()

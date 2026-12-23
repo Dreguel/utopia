@@ -81,7 +81,7 @@ void main() {
         expect(Snow.I.fallen, apres, reason: 'plus de neige à l’écran : l’horloge doit être arrêtée');
       });
     }
-    for (final ms in [900, 1400, 2100, 2900]) {
+    for (final ms in [700, 1150, 1700, 2450, 3500, 4900]) {
       testWidgets('intro noël ${d.name} $ms', (t) async {
         size(t, d);
         UtopiaIntro.force = true;

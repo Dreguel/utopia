@@ -10,8 +10,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../checks/fake_data.dart';
 
 void main() {
+  const son = String.fromEnvironment('SON', defaultValue: 'eclipse');
   testWidgets('images', timeout: const Timeout(Duration(minutes: 25)), (t) async {
-    const son = String.fromEnvironment('SON', defaultValue: 'eclipse');
     SharedPreferences.setMockInitialValues({'opt.introSound': son, if (son == 'noel') 'opt.introStyle': 'noel'});
     await t.runAsync(() async {
       await loadFonts();
@@ -23,7 +23,7 @@ void main() {
     await t.pumpWidget(const MaterialApp(debugShowCheckedModeBanner: false, home: UtopiaIntro(child: ColoredBox(color: Color(0xFF08080E)))));
     await t.pump(const Duration(milliseconds: 180));
     await t.pump();
-    for (var i = 0; i <= 210; i++) {
+    for (var i = 0; i <= (son == 'noel' ? 336 : 210); i++) {
       await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('images/${'$i'.padLeft(3, '0')}.png'));
       await t.pump(const Duration(microseconds: 16667));
     }
