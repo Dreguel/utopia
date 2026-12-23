@@ -192,7 +192,7 @@ def pose(t):
     elif n==3:  # tout près d'une lettre : les films se rangent, clac, clac
         q=k/3.6; ox=LET[2][2]-W/2; pos=Vector((ox+lerp(3,17,ios(q)),lerp(-9.5,-13.5,q),lerp(31,37,q))); tgt=Vector((ox+lerp(10,18,q),0,lerp(35,38,q))); lens=27; roll=lerp(7,-5,q); foc=(tgt-pos).length*.97; fst=.18; air=.002
     else:       # le grand recul
-        q=1-(1-cl(k/6.4))**2.7; d=lerp(30,(258 if DEBOUT else 156),q)+k*.55; pos=Vector((lerp(-26,0,q),-d,lerp(38,27,q))); tgt=Vector((lerp(-14,0,q),0,lerp(34,(28 if DEBOUT else 27.5),q))); lens=lerp(24,33,q); roll=lerp(-6,0,q); foc=d; fst=1.2; air=lerp(.002,.0026,q); airc=.8
+        q=1-(1-cl(k/6.4))**2.7; d=lerp(30,156,q)+k*.55; pos=Vector((lerp(-26,0,q),-d,lerp(38,27,q))); tgt=Vector((lerp(-14,0,q),0,lerp(34,27.5,q))); lens=lerp(24,33,q); roll=lerp(-6,0,q); foc=d; fst=1.2; air=lerp(.002,.0026,q); airc=.8
         for i,(o,r) in enumerate(FLY):      # quelques films encore en l'air autour
             r=random.Random(500+i); 
             if i>120: continue

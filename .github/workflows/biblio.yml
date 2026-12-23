@@ -1,4 +1,4 @@
-# Intro « La cité » (Blender), rendue sur 20 machines. → branche biblio-hd
+# Intro « La cité » (Blender), rendue sur 20 machines. → branche biblio-debout
 name: Intro Bibliotheque
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
           pip install -q bpy==5.3.1 fonttools OpenEXR opencv-python-headless numpy
           F=$(python -c "print(','.join(str(i) for i in range(643) if i%20==${{ matrix.lot }}))")
           mkdir -p o p
-          python tool/biblio/biblio.py $F o 1600 900 24 | grep -E "Error|Saved" || true
+          python tool/biblio/biblio.py $F o 720 1560 24 debout | grep -E "Error|Saved" || true
           python tool/biblio/post.py o p
           ls p | wc -l
       - uses: actions/upload-artifact@v4
@@ -39,5 +39,5 @@ jobs:
           ls p | wc -l
           mkdir /tmp/o
           ffmpeg -v error -y -framerate 24 -i p/%04d.png -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart /tmp/o/biblio.mp4
-          cd /tmp/o && git init -q -b biblio-hd && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro La bibliotheque"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" biblio-hd
+          cd /tmp/o && git init -q -b biblio-debout && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro La bibliotheque"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" biblio-debout
