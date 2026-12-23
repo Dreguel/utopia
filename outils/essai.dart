@@ -6,6 +6,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/http.dart' as http;
+import 'package:onde/widgets/intro.dart';
+import 'package:onde/widgets/intro_films.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/errors.dart';
 import 'package:onde/core/launcher.dart';
@@ -133,6 +135,10 @@ Future<void> _obeit(String ordre) async {
       _lecteur?.player.seek(Duration(seconds: n(1)));
     case 'fermer':
       (ctx as StatefulElement).state is NavigatorState ? ((ctx).state as NavigatorState).popUntil((r) => r.isFirst) : null;
+    case 'intro': // avec les affiches du faux serveur
+      await FilmWall.prepare(force: true);
+      UtopiaIntro.force = true;
+      if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
     case 'reglage':
       await s.setOpt(p[1], int.tryParse(p[2]) ?? (p[2] == 'true' ? true : p[2] == 'false' ? false : p[2]));
   }

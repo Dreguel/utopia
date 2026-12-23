@@ -12,6 +12,7 @@ import 'package:onde/core/native.dart';
 import 'package:onde/main.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:onde/widgets/intro.dart';
+import 'package:onde/widgets/intro_biblio.dart';
 import 'package:onde/widgets/intro_films.dart';
 import 'package:onde/widgets/snow.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,13 +36,17 @@ class _Mem extends ImageProvider<_Mem> {
 }
 
 void main() {
-  late ui.Image sheet;
+  late ui.Image sheet, plate, posters;
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({'opt.introStyle': 'noel'});
     for (final p in [for (var i = 0; i < 8; i++) 'poster_$i.jpg', for (var i = 0; i < 6; i++) 'backdrop_$i.jpg', for (var i = 0; i < 8; i++) 'logo_$i.png']) {
       _img[p] = (await (await ui.instantiateImageCodec(File('shots/img/$p').readAsBytesSync())).getNextFrame()).image;
     }
     sheet = await FilmWall.compose([for (var i = 0; i < 8; i++) _img['poster_$i.jpg']!]);
+    Future<ui.Image> read(String p, int? w, int? h) async =>
+        (await (await ui.instantiateImageCodec(File(p).readAsBytesSync(), targetWidth: w, targetHeight: h)).getNextFrame()).image;
+    plate = await read('assets/intro_biblio_mur.jpg', null, null);
+    posters = await read('tool/biblio/planche.jpg', FilmWall.cols * FilmWall.w, FilmWall.rows * FilmWall.h);
     NetImage.resolver = (u) {
       final x = Uri.parse(u), n = x.pathSegments.isEmpty ? '0' : x.pathSegments.first;
       return _Mem('${x.host}_$n.${x.host == 'logo' ? 'png' : 'jpg'}');
@@ -92,6 +97,17 @@ void main() {
         }
         await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('out/${d.name}_intro_noel_$ms.png'));
         await t.pump(const Duration(seconds: 4));
+      });
+    }
+    for (final ms in [300, 1400, 2500, 3500]) {
+      testWidgets('intro biblio ${d.name} $ms', (t) async {
+        size(t, d);
+        final clock = AnimationController(vsync: t, upperBound: 40, value: BiblioShot.from + ms / 1000);
+        addTearDown(clock.dispose);
+        await t.pumpWidget(MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: CustomPaint(size: Size.infinite, painter: BiblioShotPainter(clock, BiblioShot(plate, FilmWall(posters))))));
+        await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('out/${d.name}_intro_biblio_$ms.png'));
       });
     }
     for (final ms in [400, 1500, 1950, 2380, 3100, 3950]) {

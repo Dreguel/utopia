@@ -728,13 +728,13 @@ class _SectionBody extends StatelessWidget {
           _Row(
             icon: Icons.auto_awesome_rounded,
             title: "Intro",
-            subtitle: 'Automatique = Noël les 24 et 25 décembre et avec le thème Noël. « Mes films » écrit UTOPIA avec tes affiches.',
+            subtitle: 'Automatique = Noël les 24 et 25 décembre et avec le thème Noël. « Bibliothèque » et « Mes films » utilisent tes affiches.',
             value: _label(AppState.introStyles, s.optStr(s.introKey, 'auto')),
             onTap: () => _pick(context, 'Intro', AppState.introStyles, s.optStr(s.introKey, 'auto'), (v) async {
               await s.setOpt(s.introKey, v);
-              if (v == 'films' && context.mounted) {
+              if ((v == 'films' || v == 'biblio') && context.mounted) {
                 final msg = ScaffoldMessenger.maybeOf(context);
-                msg?.showSnackBar(const SnackBar(content: Text('Je prépare le mur avec tes affiches…')));
+                msg?.showSnackBar(const SnackBar(content: Text('Je prépare tes affiches…')));
                 final ok = await FilmWall.prepare(force: true);
                 msg?.hideCurrentSnackBar();
                 msg?.showSnackBar(SnackBar(content: Text(ok ? "C'est prêt : tu la verras à la prochaine ouverture." : "Pas assez d'affiches pour l'instant : réessaie plus tard.")));

@@ -77,6 +77,16 @@ def aller_sur(*mots):
         if k == 'bas' and any(m in o for m in ('Audio', 'suivant', 'Vitesse', 'Favori', 'Chaînes')): k = 'droite'
         touche(k, pause=.9)
     raise Rate(f'bouton {mots[0]} introuvable à la télécommande : {" > ".join(chemin)}')
+def e_intro():
+    """Intro Bibliothèque : la vidéo, le plan dessiné avec les affiches (13 à 16,6 s), puis la vidéo."""
+    ordre('reglage:introStyle:biblio'); time.sleep(1); sh('logcat -c')
+    for k, d in enumerate((9, 12, 13, 14, 15, 17, 34)): # le simulateur met plusieurs secondes par photo : une par passage
+        avant = int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0); ordre('intro')
+        fin = time.time() + 40
+        while time.time() < fin and int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0) <= avant: time.sleep(.2)
+        t0 = time.time(); time.sleep(d - .5); a = time.time() - t0; photo('intro_tmp'); b = time.time() - t0
+        os.rename(f'{O.sortie}/intro_tmp.png', f'{O.sortie}/intro_{k}_{a:04.1f}_a_{b:04.1f}'.replace('.', '-') + '.png'); time.sleep(max(0, 32 - b))
+    verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); suivi = [ou()]; time.sleep(6); suivi.append(ou())

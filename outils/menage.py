@@ -10,7 +10,7 @@ Lecture du texte seulement : un nom trouvé ici est une piste à vérifier, pas 
 --strict : code d'erreur si une piste sûre reste."""
 import collections, glob, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-lire = lambda p: open(p, encoding='utf-8').read()
+lire = lambda p: open(p, encoding='utf-8', errors='ignore').read()
 def nu(s):
     """Code sans commentaires ; dans les textes, on ne garde que ${...} et $nom."""
     out, i, n = [], 0, len(s)
