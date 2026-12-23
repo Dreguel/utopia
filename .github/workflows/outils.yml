@@ -41,6 +41,9 @@ jobs:
         with: {channel: stable, cache: true}
       - name: APK d'essai
         run: |
+          # vidéos d'intro allégées : le simulateur n'a pas de puce vidéo
+          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg)
+          for f in assets/intro_biblio*.mp4; do ffmpeg -v error -y -i $f -vf "scale=trunc(iw/8)*2:-2,fps=12" -c:v libx264 -profile:v baseline -tune fastdecode -preset veryfast -crf 28 -c:a copy /tmp/v.mp4 && mv /tmp/v.mp4 $f; done
           flutter create --platforms=android --org com.dreguel --project-name onde . >/dev/null
           sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core >/dev/null
           python3 -m pip install -q --break-system-packages pillow numpy rangehttpserver
