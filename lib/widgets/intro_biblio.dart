@@ -74,7 +74,7 @@ class BiblioShotPainter extends CustomPainter {
       final u = left <= 0 ? 0.0 : left / _flight, e = math.pow(u, 1.7).toDouble();
       final flash = c[2] > 0 && left <= 0 ? math.exp(left / 0.10) : 0.0;
       final x = c[0] + math.cos(c[3]) * 520 * e, y = c[1] - (60 + 300 * math.sin(c[3])) * e;
-      final a = c[4] * 1.5 * e, s = s0 * (1 + 2.3 * e + 0.05 * flash);
+      final a = c[4] * 1.5 * e, s = s0 * (1 + 1.7 * e + 0.05 * flash);
       _put(xf, j, x, y, a, s);
       final d = 3.0 + 46 * e;
       _put(sh, j, x + d * 0.6, y + d, a, s * (1.03 + 0.10 * e));
@@ -85,9 +85,9 @@ class BiblioShotPainter extends CustomPainter {
       src[j * 4 + 2] = sx + FilmWall.w - 1;
       src[j * 4 + 3] = sy + FilmWall.h - 1;
       // Lumière chaude qui tombe d'en haut, éclat quand l'affiche se pose
-      final l = (0.92 - 0.26 * (c[1] / planH) + 0.25 * flash).clamp(0.0, 1.0);
-      final show = ((_flight - math.max(0, left)) / 0.12).clamp(0.0, 1.0);
-      col[j] = Color.fromRGBO((255 * l).round(), (240 * l).round(), (220 * l).round(), show).toARGB32();
+      final l = (1.0 - 0.20 * (c[1] / planH) + 0.20 * flash).clamp(0.0, 1.0);
+      final show = ((_flight - math.max(0, left)) / 0.05).clamp(0.0, 1.0);
+      col[j] = Color.fromRGBO((255 * l).round(), (246 * l).round(), (232 * l).round(), show).toARGB32();
       dark[j] = Color.fromRGBO(0, 0, 0, (0.55 - 0.30 * e) * show).toARGB32();
       j++;
     }
@@ -115,7 +115,7 @@ class BiblioShotPainter extends CustomPainter {
     canvas.drawRect(
         r,
         Paint()
-          ..shader = const RadialGradient(radius: 0.95, colors: [Color(0x00000000), Color(0x00000000), Color(0xA0000000)], stops: [0, 0.45, 1])
+          ..shader = const RadialGradient(radius: 0.95, colors: [Color(0x00000000), Color(0x00000000), Color(0x78000000)], stops: [0, 0.5, 1])
               .createShader(r));
   }
 
