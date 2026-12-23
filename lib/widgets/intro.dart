@@ -12,6 +12,7 @@ import '../core/native.dart';
 import 'common.dart' show VeilIn;
 import 'intro_films.dart';
 import 'intro_sync.dart';
+import 'sleigh.dart';
 
 /// Ouverture de l'appli, menée par le son (secondes) :
 /// 0,00 → 1,30  le noir ; la lumière est aspirée vers le centre et trace le « U » ;
@@ -23,7 +24,7 @@ import 'intro_sync.dart';
 /// calque transparent ni flou. Un appui passe l'intro.
 /// Sur TV, la puce graphique est trop lente : la même animation est jouée en vidéo
 /// (assets/intro_<son>.mp4, fabriquée par .github/workflows/intro.yml).
-/// Noël : la même, en rouge et or sous la neige. « Mes films » : voir intro_films.dart.
+/// Noël : d'abord la lune et le traîneau du père Noël ([UtopiaIntro.prelude] secondes), puis la même en rouge et or. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
   const UtopiaIntro({super.key, required this.child});
@@ -33,7 +34,7 @@ class UtopiaIntro extends StatefulWidget {
   /// Captures d'écran automatiques : forcer l'intro malgré l'environnement de test.
   static bool force = false;
 
-  static const length = 3.5, exit = 3.05;
+  static const length = 3.5, exit = 3.05, prelude = 2.10;
 
   @override
   State<UtopiaIntro> createState() => _UtopiaIntroState();
@@ -47,7 +48,8 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   bool _video = false; // TV : l'intro est une vidéo, l'appli se prépare derrière
   late final String _style = AppState.I.introStyle;
   FilmWall? _wall; // « Mes films » : le mur d'affiches préparé d'avance
-  double _length = UtopiaIntro.length, _exit = UtopiaIntro.exit;
+  late double _length = UtopiaIntro.length + (_style == 'noel' ? UtopiaIntro.prelude : 0);
+  late double _exit = _length - UtopiaIntro.length + UtopiaIntro.exit;
 
   @override
   void initState() {
@@ -56,7 +58,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     _show = (UtopiaIntro.force || !UtopiaIntro._played && !testing) && Look.cur.animations;
     UtopiaIntro._played = true;
     if (!_show) return;
-    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (UtopiaIntro.length * 1000).round()))
+    _c = AnimationController(vsync: this, duration: Duration(milliseconds: (_length * 1000).round()))
       ..addStatusListener((s) {
         if (s == AnimationStatus.completed && mounted) setState(() {});
       });
@@ -92,7 +94,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     final sound = chosen.isEmpty ? '' : own;
     if (Native.isTv && _wall == null) {
       setState(() => _video = true);
-      final ok = await Native.introVideo(own.isEmpty ? 'eclipse' : own, sound: sound.isNotEmpty, end: UtopiaIntro.length - 0.05);
+      final ok = await Native.introVideo(own.isEmpty ? 'eclipse' : own, sound: sound.isNotEmpty, end: _length - 0.05);
       if (!mounted) return;
       setState(() => _video = false);
       if (ok) {
@@ -219,10 +221,12 @@ class _IntroPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final t = clock.value * UtopiaIntro.length;
+    // [now] : temps du son. [t] : temps de l'animation, qui attend la fin du passage du traîneau à Noël
+    final pre = noel ? UtopiaIntro.prelude : 0.0;
+    final now = clock.value * (UtopiaIntro.length + pre), t = now - pre;
     final x = t - hit; // temps depuis le coup
     final after = x >= 0;
-    final low = _band(0, t), voice = _band(1, t), air = _band(2, t);
+    final low = _band(0, now), voice = _band(1, now), air = _band(2, now) * (noel ? _seg(t, -0.05, 0.35) : 1);
     final out = _seg(t, UtopiaIntro.exit, UtopiaIntro.length, Curves.easeInCubic), k = 1 - out;
 
     final short = size.shortestSide, wide = size.width > size.height;
@@ -267,7 +271,10 @@ class _IntroPainter extends CustomPainter {
       );
     }
 
-    if (noel) _snowfall(canvas, size, t, u, k);
+    if (noel) {
+      _moon(canvas, size, now, t);
+      _snowfall(canvas, size, now, u, k);
+    }
 
     // ---- L'éclipse : disque noir, couronne de lumière qui respire avec le chœur
     final eclipse = after ? _seg(t, hit, hit + 0.16) : 0.0;
@@ -414,12 +421,89 @@ class _IntroPainter extends CustomPainter {
     }
   }
 
-  static const _snowWhite = Color(0xFFFFFFFF);
+  static const _snowWhite = Color(0xFFFFFFFF), _shade = Color(0xFF150207);
+
+  /// Ouverture de Noël : le traîneau passe devant la lune, puis la lune se resserre en un point de
+  /// lumière qui va tracer le U.
+  void _moon(Canvas canvas, Size size, double now, double t) {
+    final close = _seg(t, -0.15, 0.50, Curves.easeInCubic);
+    if (close >= 1) return;
+    final show = _seg(now, 0, 0.45), a = show * (1 - 0.6 * close);
+    final c = size.center(Offset.zero), full = size.shortestSide * 0.40, r = full * (1 - close) * (0.94 + 0.06 * show);
+    // Halo, disque, quelques mers à peine marquées
+    canvas.drawCircle(
+        c,
+        r * 2.1,
+        Paint()
+          ..shader = ui.Gradient.radial(c, r * 2.1, [
+            const Color(0xFFFFC27A).withValues(alpha: 0.55 * a),
+            const Color(0xFFD4182E).withValues(alpha: 0.28 * a),
+            const Color(0xFFD4182E).withValues(alpha: 0),
+          ], [0.45, 0.62, 1]));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(c - Offset(r * 0.3, r * 0.35), r * 1.5,
+              [const Color(0xFFFFF9E8).withValues(alpha: a), const Color(0xFFFFE3A8).withValues(alpha: a), const Color(0xFFF2B866).withValues(alpha: a)], [0, 0.6, 1]));
+    for (final (x, y, s) in [(-0.42, -0.30, 0.22), (0.30, -0.48, 0.13), (0.44, 0.30, 0.20), (-0.15, 0.52, 0.16), (-0.60, 0.22, 0.10)]) {
+      canvas.drawCircle(c + Offset(x * r, y * r), s * r, Paint()..color = const Color(0xFFE0A050).withValues(alpha: 0.20 * a));
+    }
+
+    // Collines enneigées et sapins, qui s'enfoncent quand la lune se referme
+    final w = size.width, h = size.height, down = h * 0.24 * close + h * 0.03 * (1 - show);
+    double hill(double x, double p) => h * 0.90 + down + h * 0.035 * math.sin(x / w * 5.2 + p) + h * 0.015 * math.sin(x / w * 13 + p * 2);
+    void ground(double p, double dy, Color col) {
+      final path = Path()..moveTo(0, h + 2);
+      for (var i = 0; i <= 28; i++) {
+        path.lineTo(w * i / 28, hill(w * i / 28, p) + dy);
+      }
+      canvas.drawPath(path..lineTo(w, h + 2)..close(), Paint()..color = col.withValues(alpha: show));
+    }
+
+    ground(0.6, -h * 0.02, const Color(0xFF5A1420));
+    final firs = Path();
+    for (final (x, s) in [(0.05, 1.0), (0.11, 0.7), (0.19, 0.85), (0.80, 0.75), (0.88, 1.05), (0.95, 0.8)]) {
+      final fx = x * w, fh = h * 0.13 * s, fy = hill(fx, 0.6) - h * 0.015;
+      for (var i = 0; i < 3; i++) {
+        final top = fy - fh * (1 - i * 0.24), low = fy - fh * (0.46 - i * 0.23), half = fh * (0.17 + 0.075 * i);
+        firs
+          ..moveTo(fx, top)
+          ..lineTo(fx + half, low)
+          ..lineTo(fx - half, low)
+          ..close();
+      }
+    }
+    canvas.drawPath(firs, Paint()..color = _shade.withValues(alpha: show));
+    ground(2.4, h * 0.035, const Color(0xFF7A2230));
+
+    // Le traîneau, avec sa traînée d'étincelles
+    final p = (now - 0.10) / 2.15;
+    if (p <= 0 || p >= 1) return;
+    final s = 1.9 * full / Sleigh.width, span = w + Sleigh.width * s * 1.15;
+    Offset at(double q) => Offset((q - 0.5) * span + w / 2, c.dy + full * (0.30 - 0.62 * (q - 0.5) - 0.9 * (q - 0.5) * (q - 0.5)));
+    final here = at(p);
+    final spark = Paint();
+    for (var i = 1; i <= 26; i++) {
+      final q = p - 0.10 - i * 0.012, j = math.sin(i * 12.9) * 0.5 + 0.5;
+      final e = at(q) + Offset(0, (22 + 26 * j) * s + i * 0.8 * s);
+      spark.color = const Color(0xFFFFE3A0).withValues(alpha: (1 - i / 27) * (0.45 + 0.55 * math.sin(now * 22 + i * 2.1).abs()));
+      canvas.drawCircle(e, (1.6 + 2.6 * j) * s * (1 - i / 40), spark);
+    }
+    canvas.save();
+    canvas.translate(here.dx, here.dy);
+    canvas.rotate(-0.10 + 0.05 * (p - 0.5));
+    canvas.scale(s);
+    canvas.translate(-Sleigh.middle, 0);
+    Sleigh.paint(canvas, now, _shade);
+    canvas.restore();
+  }
 
   /// Flocons de l'intro de Noël : trois profondeurs, soufflés un instant par le coup.
   void _snowfall(Canvas canvas, Size size, double t, double u, double k) {
     final r = math.Random(5);
-    final gust = t > hit ? 0.10 * math.exp(-(t - hit) / 0.5) * (t - hit) * 6 : 0.0;
+    final since = t - hit - UtopiaIntro.prelude;
+    final gust = since > 0 ? 0.60 * math.exp(-since / 0.5) * since : 0.0;
     final p = Paint();
     for (var i = 0; i < 110; i++) {
       final d = i % 3, x0 = r.nextDouble(), y0 = r.nextDouble(), s = r.nextDouble();

@@ -22,10 +22,11 @@ for name in ("eclipse", "impact", "titan", "pulsar", "noel"):
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, "<f4").astype(float)
     out.append(f"  '{name}': [")
+    count = 260 if name == 'noel' else COUNT  # l'intro de Noël est plus longue
     for band, lo, hi in BANDS:
         y = sosfiltfilt(butter(3, [lo, hi], "band", fs=SR, output="sos"), x) ** 2
         w = int(SR * STEP)
-        e = np.array([np.sqrt(y[int(i * w):int((i + 1) * w)].mean()) if (i + 1) * w <= len(y) else 0 for i in range(COUNT)])
+        e = np.array([np.sqrt(y[int(i * w):int((i + 1) * w)].mean()) if (i + 1) * w <= len(y) else 0 for i in range(count)])
         e = (e / e.max()) ** 0.7
         out.append("    '" + "".join(ABC[int(round(v * 61))] for v in e) + f"', // {band}")
         print(name, band, " ".join(f"{v:.1f}" for v in e[:130:5]))
