@@ -214,14 +214,45 @@ class AppState extends ChangeNotifier {
   /// Nom du thème d'où vient l'apparence (affiché dans le centre de personnalisation).
   String lookName = 'UTOPIA ORIGINAL';
 
-  String get _lookKey => 'look2#${profile.id}';
-  String get _lookNameKey => 'look2.name#${profile.id}';
+  /// Les 24 et 25 décembre, le thème de Noël se met tout seul. Il a son propre rangement : ce qu'on
+  /// change ces jours-là n'abîme pas l'apparence habituelle, qui revient d'elle-même le 26.
+  int? _noel;
+  static DateTime Function()? clock; // pour les tests
+
+  static int? noelOf(DateTime d) => d.month == 12 && (d.day == 24 || d.day == 25) ? d.year : null;
+
+  static int? _noelNow() {
+    if (clock == null && Platform.environment.containsKey('FLUTTER_TEST')) return null;
+    return noelOf((clock ?? DateTime.now)());
+  }
+
+  String get _season => _noel == null ? '' : '.noel$_noel';
+  String get _lookKey => 'look2$_season#${profile.id}';
+  String get _lookNameKey => 'look2.name$_season#${profile.id}';
 
   void _loadLook() {
+    _noel = null;
     final raw = _prefs.getString(_lookKey);
     look = raw != null ? Look.decode(raw) : _legacyLook();
     lookName = _prefs.getString(_lookNameKey) ?? (raw == null && look.sameAs(const Look()) ? 'UTOPIA ORIGINAL' : 'Personnalisé');
+    _noel = _noelNow();
+    if (_noel != null) {
+      final mine = _prefs.getString(_lookKey), n = builtInThemes.firstWhere((t) => t.id == 'noel');
+      // Couleurs et neige de Noël, en gardant la taille, le menu et les réglages du profil
+      look = mine != null
+          ? Look.decode(mine)
+          : look.copyWith(colors: n.look.colors, bgType: n.look.bgType, bgDirection: n.look.bgDirection, bgIntensity: n.look.bgIntensity, snow: true);
+      lookName = _prefs.getString(_lookNameKey) ?? n.name;
+    }
     C.apply(look);
+  }
+
+  /// Minuit est passé pendant que l'appli était ouverte ou en veille.
+  void checkSeason() {
+    if (current == null || _noelNow() == _noel) return;
+    _loadLook();
+    notifyListeners();
+    rebuildEverything();
   }
 
   /// Reprend les choix faits avec l'ancienne page Apparence (couleur, fond, taille, contour, badges).
@@ -286,14 +317,14 @@ class AppState extends ChangeNotifier {
   ];
   String get introSound => optStr('introSound', 'eclipse');
 
-  /// Animation d'ouverture. « Automatique » : celle de Noël quand la neige est activée.
+  /// Animation d'ouverture. « Automatique » : celle de Noël les 24 et 25 décembre et avec la neige.
   static const introStyles = [
     MapEntry('auto', 'Automatique'),
     MapEntry('eclipse', 'Éclipse'),
     MapEntry('noel', 'Noël'),
     MapEntry('films', 'Mes films'),
   ];
-  String get introStyle => switch (optStr('introStyle', 'auto')) { 'auto' => look.snow ? 'noel' : 'eclipse', final v => v };
+  String get introStyle => switch (optStr('introStyle', 'auto')) { 'auto' => look.snow || _noel != null ? 'noel' : 'eclipse', final v => v };
   /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit, 3 = léger
   static const voiceModes = [
     MapEntry(3, 'Léger'),

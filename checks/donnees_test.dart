@@ -6,12 +6,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'donnees_tordues.dart';
+import 'fake_data.dart';
 
 void main() {
   setUpAll(() async {
@@ -23,6 +25,30 @@ void main() {
     expect(yearOf('2020-02-01'), '2020');
     expect(yearOf('12/03/1999'), '1999');
     expect(yearOf('👩‍👩‍👧‍👦🇵🇹'), '');
+  });
+  test('Noël se met tout seul les 24 et 25, puis l’apparence habituelle revient', () async {
+    final s = AppState.I;
+    addTearDown(() => AppState.clock = null);
+    setupCatalog();
+    AppState.clock = () => DateTime(2026, 12, 23, 23, 59);
+    await s.applyLook(const Look(uiSize: 2, cardRadius: 20).withColor('primary', const Color(0xFF3B82F6)));
+    final mien = s.look.encode();
+    expect(s.introStyle, 'eclipse');
+    AppState.clock = () => DateTime(2026, 12, 24, 0, 1);
+    s.checkSeason();
+    expect(s.look.snow, isTrue);
+    expect(s.lookName, 'UTOPIA NOËL');
+    expect(s.introStyle, 'noel');
+    expect((s.look.uiSize, s.look.cardRadius), (2, 20), reason: 'ses autres réglages restent');
+    await s.applyLook(s.look.copyWith(cardGap: 25)); // une retouche pendant Noël…
+    AppState.clock = () => DateTime(2026, 12, 25, 23, 59);
+    s.checkSeason();
+    expect(s.look.cardGap, 25);
+    AppState.clock = () => DateTime(2026, 12, 26, 0, 1);
+    s.checkSeason();
+    expect(s.look.encode(), mien, reason: '…ne change rien à l’apparence habituelle');
+    expect(s.introStyle, 'eclipse');
+    await s.applyLook(const Look());
   });
   test('emoji coupés en deux par le serveur', () {
     expect(asStr('Film \ud83d'), 'Film ');

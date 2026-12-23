@@ -728,7 +728,7 @@ class _SectionBody extends StatelessWidget {
           _Row(
             icon: Icons.auto_awesome_rounded,
             title: "Intro",
-            subtitle: 'Automatique = Noël avec le thème Noël. « Mes films » écrit UTOPIA avec tes affiches.',
+            subtitle: 'Automatique = Noël les 24 et 25 décembre et avec le thème Noël. « Mes films » écrit UTOPIA avec tes affiches.',
             value: _label(AppState.introStyles, s.optStr('introStyle', 'auto')),
             onTap: () => _pick(context, 'Intro', AppState.introStyles, s.optStr('introStyle', 'auto'), (v) async {
               await s.setOpt('introStyle', v);
