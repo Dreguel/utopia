@@ -1,8 +1,8 @@
-# Intro « La cité » (Blender), rendue sur 20 machines. → branche cite-video
-name: Intro La cite
+# Intro « La cité » (Blender), rendue sur 20 machines. → branche biblio-video
+name: Intro Bibliotheque
 on:
   push:
-    branches: [cite-rendu]
+    branches: [biblio-rendu]
 permissions:
   contents: write
 jobs:
@@ -22,8 +22,8 @@ jobs:
           pip install -q bpy==5.3.1 fonttools OpenEXR opencv-python-headless numpy
           F=$(python -c "print(','.join(str(i) for i in range(643) if i%20==${{ matrix.lot }}))")
           mkdir -p o p
-          python tool/cite/cite.py $F o 960 540 14 | grep -E "Error|Saved" || true
-          python tool/cite/post.py o p
+          python tool/biblio/biblio.py $F o 960 540 14 | grep -E "Error|Saved" || true
+          python tool/biblio/post.py o p
           ls p | wc -l
       - uses: actions/upload-artifact@v4
         if: always()
@@ -38,6 +38,6 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           ls p | wc -l
           mkdir /tmp/o
-          ffmpeg -v error -y -framerate 24 -i p/%04d.png -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart /tmp/o/cite.mp4
-          cd /tmp/o && git init -q -b cite-video && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro La cite"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" cite-video
+          ffmpeg -v error -y -framerate 24 -i p/%04d.png -c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart /tmp/o/biblio.mp4
+          cd /tmp/o && git init -q -b biblio-video && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro La cite"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" biblio-video
