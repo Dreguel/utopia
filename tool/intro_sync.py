@@ -17,7 +17,7 @@ BANDS = (("graves", 35, 170), ("voix", 500, 3200), ("souffle", 3500, 11000))
 out = ["// Généré par tool/intro_sync.py à partir des sons de assets/ : ne pas modifier à la main.",
        "// Énergie toutes les 25 ms, de 0 (silence) à z (maximum) : graves, voix, souffle.",
        "const introEnergy = <String, List<String>>{"]
-for name in ("eclipse", "impact", "titan", "pulsar"):
+for name in ("eclipse", "impact", "titan", "pulsar", "noel"):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"assets/intro_{name}.m4a", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     x = np.frombuffer(raw, "<f4").astype(float)

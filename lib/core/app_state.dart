@@ -285,6 +285,15 @@ class AppState extends ChangeNotifier {
     MapEntry('', 'Sans son'),
   ];
   String get introSound => optStr('introSound', 'eclipse');
+
+  /// Animation d'ouverture. « Automatique » : celle de Noël quand la neige est activée.
+  static const introStyles = [
+    MapEntry('auto', 'Automatique'),
+    MapEntry('eclipse', 'Éclipse'),
+    MapEntry('noel', 'Noël'),
+    MapEntry('films', 'Mes films'),
+  ];
+  String get introStyle => switch (optStr('introStyle', 'auto')) { 'auto' => look.snow ? 'noel' : 'eclipse', final v => v };
   /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit, 3 = léger
   static const voiceModes = [
     MapEntry(3, 'Léger'),

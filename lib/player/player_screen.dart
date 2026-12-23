@@ -18,6 +18,7 @@ import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/snow.dart';
 import '../widgets/panels.dart';
 import 'relay.dart';
 import 'voice.dart';
@@ -205,6 +206,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void initState() {
     super.initState();
+    Snow.melt(); // un film se lance : la neige du fond de Noël repart de zéro
     Fluidity.busy++;
     index = widget.index;
     player = Player(

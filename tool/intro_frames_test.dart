@@ -11,7 +11,8 @@ import '../checks/fake_data.dart';
 
 void main() {
   testWidgets('images', timeout: const Timeout(Duration(minutes: 25)), (t) async {
-    SharedPreferences.setMockInitialValues({'opt.introSound': const String.fromEnvironment('SON', defaultValue: 'eclipse')});
+    const son = String.fromEnvironment('SON', defaultValue: 'eclipse');
+    SharedPreferences.setMockInitialValues({'opt.introSound': son, if (son == 'noel') 'opt.introStyle': 'noel'});
     await t.runAsync(() async {
       await loadFonts();
       await AppState.I.init();
