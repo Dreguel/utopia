@@ -201,7 +201,7 @@ def pose(t):
     for (o,_),M in zip(FLY,fl): o.color=({1:.25,2:.55}.get(n,.12),0,0,1); o.matrix_world=M; o.hide_render=M is GONE
     HERO.hide_render=hero is GONE
     show=n>=3
-    for o in ALLEE: o.hide_render=n>=3
+    for o in ALLEE: o.hide_render=n>=2
     for o in DOME: o.hide_render=n<2
     for o in FRAME: o.hide_render=not show
     for o,P,ar,ph,sp,sd,eu in CEL:
