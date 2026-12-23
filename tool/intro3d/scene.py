@@ -4,6 +4,7 @@ from fontTools.ttLib import TTFont
 FONT='/home/claude/onde-repo/assets/fonts/Inter-Black.ttf'
 if not os.path.exists(FONT): FONT='assets/fonts/Inter-Black.ttf'
 HIT=1.30
+DEBOUT='debout' in sys.argv  # téléphone tenu droit
 def lerp(a,b,k): return a+(b-a)*k
 def cl(x): return max(0.,min(1.,x))
 def seg(t,a,b,f=lambda x:1-(1-x)**3): return f(cl((t-a)/(b-a)))
@@ -77,7 +78,7 @@ for c in 'TOPIA':
     e=link(bpy.data.objects.new('E'+c,None)); e.location=(x+w/2,0,0); o.parent=e; o.location=(-w/2,0,0); o.rotation_euler=(math.pi/2,0,0)
     letters.append((e,o)); x+=w+KERN[c]
 # ---------- planète : roche sombre, relief visible en lumière rasante
-PR=4.3; PC=Vector((0,6.4,.5))
+PR=5.0 if DEBOUT else 4.3; PC=Vector((0,6.4,.5))
 m,n,l=mat('planet'); tc=n.new('ShaderNodeTexCoord')
 def noise(sc,det,ro=.55,dist=0):
     q=n.new('ShaderNodeTexNoise'); q.inputs['Scale'].default_value=sc; q.inputs['Detail'].default_value=det; q.inputs['Roughness'].default_value=ro; q.inputs['Distortion'].default_value=dist; l.new(tc.outputs['Object'],q.inputs['Vector']); return q
@@ -168,13 +169,13 @@ lc=bpy.data.collections.new('logo')
 for o_ in [oF,oU,capA,capB]+[o for _,o in letters]: lc.objects.link(o_)
 for o_ in (key,sweep,fill,back): o_.light_linking.receiver_collection=lc
 # ---------- caméra
-cam=bpy.data.cameras.new('c'); co=link(bpy.data.objects.new('c',cam)); S.camera=co; cam.lens=50; cam.dof.use_dof=True
+cam=bpy.data.cameras.new('c'); co=link(bpy.data.objects.new('c',cam)); S.camera=co; cam.lens=50; cam.sensor_fit='HORIZONTAL'; cam.dof.use_dof=True
 def camera(t):
     x=t-HIT
     pull=seg(t,HIT-.04,2.55,quint) if t>HIT-.04 else 0
     drift=ios(cl(t/3.6))
     az=lerp(lerp(-46,-15,seg(t,0,HIT,ios)),lerp(-10,1.5,drift),pull); el=lerp(lerp(-9,-2,seg(t,0,HIT,ios)),lerp(5,1.5,drift),pull)
-    dist=lerp(lerp(2.9,3.9,seg(t,0,HIT,ios)),lerp(12.1,11.4,drift),pull)
+    dist=lerp(lerp(2.9,3.9,seg(t,0,HIT,ios)),(lerp(9.3,8.7,drift) if DEBOUT else lerp(12.1,11.4,drift)),pull)
     tg=Vector((UX,0,.5)).lerp(Vector((0,0,.5)),pull)
     if x>0: k=.028*math.exp(-x/.13); az+=k*70*math.sin(x*47); el+=k*55*math.sin(x*39+1)
     a,e=math.radians(az),math.radians(el)
