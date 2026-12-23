@@ -1,7 +1,7 @@
 // Fabriqué par tool/biblio/plate.py : ne pas modifier à la main.
 // Le plan « les affiches se rangent » de l'intro Bibliothèque, vu par la même caméra que la vidéo.
-const planPx = 44, planX0 = -19.3997, planZ1 = 54.8787, planY = -1.035;
-const planW = 1474, planH = 1126, planCw = 58.96, planCh = 86.24;
+const double planPx = 44, planX0 = -19.3997, planZ1 = 54.8787, planY = -1.035;
+const double planW = 1474, planH = 1126, planCw = 58.96, planCh = 86.24;
 
 /// Caméra, dix fois par seconde : temps, position, droite, haut, avant.
 const planCamera = <List<double>>[
