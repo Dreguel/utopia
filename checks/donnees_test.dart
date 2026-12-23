@@ -34,6 +34,8 @@ void main() {
     await s.applyLook(const Look(uiSize: 2, cardRadius: 20).withColor('primary', const Color(0xFF3B82F6)));
     final mien = s.look.encode();
     expect(s.introStyle, 'eclipse');
+    await s.setOpt('introStyle', '3d');
+    expect(s.introStyle, '3d');
     AppState.clock = () => DateTime(2026, 12, 24, 0, 1);
     s.checkSeason();
     expect(s.look.snow, isTrue);
@@ -47,6 +49,8 @@ void main() {
     AppState.clock = () => DateTime(2026, 12, 26, 0, 1);
     s.checkSeason();
     expect(s.look.encode(), mien, reason: '…ne change rien à l’apparence habituelle');
+    expect(s.introStyle, '3d', reason: 'son choix d’intro revient aussi');
+    await s.setOpt('introStyle', 'auto');
     expect(s.introStyle, 'eclipse');
     await s.applyLook(const Look());
   });
