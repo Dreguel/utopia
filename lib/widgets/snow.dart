@@ -167,8 +167,8 @@ class _SnowPainter extends CustomPainter {
     if (deep < 0.8) return;
     final (back, _) = _dune(size, deep * 1.12, 1.7);
     canvas.drawPath(back, Paint()..color = Color.lerp(bg, Colors.white, 0.20)!);
-    final (front, crest) = _dune(size, deep, 0);
-    canvas.drawPath(front, Paint()..color = Color.lerp(bg, Colors.white, 0.32)!);
+    final (near, crest) = _dune(size, deep, 0);
+    canvas.drawPath(near, Paint()..color = Color.lerp(bg, Colors.white, 0.32)!);
     canvas.drawPath(
         crest,
         Paint()
