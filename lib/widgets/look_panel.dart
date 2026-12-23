@@ -127,6 +127,12 @@ List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
           ),
       ],
     ),
+    const _Title('Neige'),
+    _Chips(
+      labels: const ['Sans', 'Flocons qui tombent'],
+      value: l.snow ? 1 : 0,
+      onTap: (i) => set(l.copyWith(snow: i == 1)),
+    ),
     const _Title("Taille de l'interface"),
     _Chips(
       labels: const ['Petite', 'Normale', 'Grande'],

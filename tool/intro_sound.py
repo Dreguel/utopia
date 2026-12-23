@@ -171,6 +171,57 @@ def pulsar():
     return reverb(x, 2.8, 0.38, 4200)
 
 
+def grelots(at, amp, n=1, p=0.0):
+    """Un coup de grelots de traîneau : une poignée de petites billes de métal, jamais tout à fait ensemble."""
+    out = np.zeros((2, N))
+    for _ in range(9):
+        d = at + abs(rng.normal(0, 0.012))
+        f = rng.uniform(3900, 7600)
+        x = np.clip(t - d, 0, None)
+        s = np.sin(2 * np.pi * f * x) + 0.6 * np.sin(2 * np.pi * f * 1.51 * x)
+        out += pan(s * env(d, 0.001, rng.uniform(0.05, 0.13)), np.clip(p + rng.uniform(-0.5, 0.5), -1, 1))
+    return amp / 9 * out
+
+
+def noel():
+    """Noël : grelots qui arrivent, le coup, puis chœur chaud et petit carillon (mélodie originale)."""
+    x = aspire(HIT, 0.10, 700, 7000, 0.22) + pad(0.05, 41, 0.12, 0.9, 3, 500) * (t < HIT)
+    for i in range(8):  # le traîneau approche
+        x += grelots(0.12 + i * 0.148, (0.10 + 0.05 * i) * (1.0 if i % 2 == 0 else 0.6), p=-0.8 + 0.2 * i)
+    x += boom(HIT, 150, 44, 0.50, 0.65) + thump(HIT, 0.32, 70, 900, 0.12) + grelots(HIT, 0.9)
+    for m, a in [(29, .30), (36, .24), (41, .24), (48, .20)]:
+        x += pad(HIT, m, a, 0.03, 1.0, 1300, 7)
+    for m, a in [(57, .28), (60, .26), (65, .24), (69, .18), (72, .12)]:  # fa majeur
+        v = pad(HIT + 0.14, m, a, 0.36, 1.1, 5000, 7)
+        x += sum(g * np.stack([filt(c, f * 0.86, f * 1.16) for c in v]) for f, g in [(750, 1.4), (1150, 1.0), (2700, 0.6)])
+    for d, m, a in [(0.0, 77, .10), (0.16, 84, .11), (0.32, 81, .10), (0.48, 89, .13), (0.80, 93, .07)]:
+        x += bell(SHINE + 0.10 + d, m, a, 0.9, 0.9, 0.5 * np.sin(m))
+    for i in range(6):
+        x += grelots(HIT + 0.45 + i * 0.297, 0.26 * 0.8 ** i, p=0.5 * (-1) ** i)
+    return reverb(x, 3.2, 0.46, 6200)
+
+
+def cinema():
+    """Mes films : pellicule qui accélère, grand recul, puis l'accord quand le mot s'allume (2,35 s)."""
+    hit = 2.35
+    x = aspire(hit, 0.15, 260, 5200, 0.34) + glide(1.35, hit, 31, 43, 0.12)
+    at, step = 0.06, 0.155
+    while at < 1.75:  # une affiche qui passe = un déclic
+        g = 0.55 + 0.45 * at / 1.75
+        x += pan(filt(rng.standard_normal(N), 1200, 6500) * env(at, 0.001, 0.018) * 0.34 * g, 0.6 * np.sin(at * 23))
+        x += boom(at, 120, 70, 0.10 * g, 0.05)
+        at += step
+        step *= 0.93
+    x += pad(0.05, 31, 0.16, 0.8, 3.0, 600) * (t < hit)
+    x += boom(hit, 175, 41, 0.60, 0.75) + thump(hit, 0.5)
+    for m, a in [(31, .34), (38, .26), (43, .26), (50, .20), (55, .14), (59, .10)]:
+        x += brass(hit, m, a, 0.85)
+    for m, a in [(62, .10), (67, .10), (71, .08)]:
+        x += pad(hit, m, a, 0.10, 0.9, 3000, 7)
+    x += bell(hit + 0.30, 86, 0.05, 1.0, 1.0, -0.3) + bell(hit + 0.48, 91, 0.04, 1.0, 1.0, 0.3)
+    return reverb(x, 2.8, 0.40, 4200)
+
+
 def master(x):
     x = np.stack([filt(c, lo=35) for c in x])
     x = np.tanh(x / np.abs(x).max() * 1.25)
@@ -181,7 +232,9 @@ def master(x):
 
 if __name__ == "__main__":
     out = sys.argv[1]
-    for name, make in (("titan", titan), ("eclipse", eclipse), ("pulsar", pulsar)):
+    for name, make in (("titan", titan), ("eclipse", eclipse), ("pulsar", pulsar), ("noel", noel), ("cinema", cinema)):
+        if len(sys.argv) > 2 and name not in sys.argv[2:]:
+            continue
         x = master(make())
         src = ["ffmpeg", "-hide_banner", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-"]
         pcm = lambda g: (x.T * g * 32767).astype("<i2").tobytes()

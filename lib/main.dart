@@ -57,6 +57,9 @@ Future<void> main() async {
       systemNavigationBarColor: C.bg,
     ));
     Fluidity.start();
+    // Thème de Noël : arrive et repart tout seul, même si l'appli reste ouverte à minuit
+    Timer.periodic(const Duration(minutes: 5), (_) => AppState.I.checkSeason());
+    AppLifecycleListener(onResume: AppState.I.checkSeason);
     runApp(const UtopiaApp());
   }, (error, stack) => ErrorLog.add(error, stack, where: 'zone'));
 }

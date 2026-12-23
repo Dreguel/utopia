@@ -287,7 +287,7 @@ class _ShellState extends State<Shell> {
               child: body,
             ),
             bottomNavigationBar: NavigationBar(
-              backgroundColor: const Color(0xF20E0E16),
+              backgroundColor: Look.cur.snow ? C.navBg : const Color(0xF20E0E16),
               indicatorColor: C.accent.withValues(alpha: 0.28),
               selectedIndex: tab,
               height: 64,

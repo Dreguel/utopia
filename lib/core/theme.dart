@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'look.dart';
+import '../widgets/snow.dart';
 
 /// Couleurs en vigueur, tirées de l'apparence du profil (`Look`). Lues partout dans l'appli :
 /// changer d'apparence = `C.apply(look)` puis tout reconstruire.
@@ -163,8 +164,13 @@ class FastPageTransitions extends PageTransitionsBuilder {
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
     final g = C.gradient;
-    final page = g == null ? child : DecoratedBox(decoration: BoxDecoration(gradient: g), child: child);
     final l = Look.cur;
+    final page = g == null
+        ? child
+        : DecoratedBox(
+            decoration: BoxDecoration(gradient: g),
+            child: l.snow ? Stack(fit: StackFit.expand, children: [const SnowLayer(), child]) : child,
+          );
     if (!l.animations) {
       return FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: _in, reverseCurve: _out),
@@ -220,6 +226,10 @@ ThemeData buildTheme() {
       iconColor: Colors.white,
       selectedColor: Colors.white,
       contentPadding: EdgeInsets.symmetric(horizontal: 20),
+    ),
+    // Barre du bas : l'icône choisie était noire sur fond sombre
+    navigationBarTheme: NavigationBarThemeData(
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? Colors.white : C.muted)),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : C.muted),

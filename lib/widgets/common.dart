@@ -1075,7 +1075,7 @@ class BrandLogo extends StatelessWidget {
         if (withText) ...[
           SizedBox(width: size * 0.3),
           ShaderMask(
-            shaderCallback: (r) => LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
+            shaderCallback: (r) => LinearGradient(colors: Look.cur.snow ? const [Color(0xFFFFC861), Color(0xFFFFF8EA), Color(0xFFFFD27A)] : [C.accent2, C.accent, C.pink]).createShader(r),
             child: Text(
               'UTOPIA',
               style: TextStyle(

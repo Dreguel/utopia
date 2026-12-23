@@ -10,6 +10,7 @@ import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/native.dart';
 import 'common.dart' show VeilIn;
+import 'intro_films.dart';
 import 'intro_sync.dart';
 
 /// Ouverture de l'appli, menée par le son (secondes) :
@@ -22,6 +23,7 @@ import 'intro_sync.dart';
 /// calque transparent ni flou. Un appui passe l'intro.
 /// Sur TV, la puce graphique est trop lente : la même animation est jouée en vidéo
 /// (assets/intro_<son>.mp4, fabriquée par .github/workflows/intro.yml).
+/// Noël : la même, en rouge et or sous la neige. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
   const UtopiaIntro({super.key, required this.child});
@@ -43,6 +45,9 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   Timer? _resync;
   bool _reveal = false; // vidéo finie : l'appli apparaît sous un voile qui se dissipe
   bool _video = false; // TV : l'intro est une vidéo, l'appli se prépare derrière
+  late final String _style = AppState.I.introStyle;
+  FilmWall? _wall; // « Mes films » : le mur d'affiches préparé d'avance
+  double _length = UtopiaIntro.length, _exit = UtopiaIntro.exit;
 
   @override
   void initState() {
@@ -59,16 +64,35 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     WidgetsBinding.instance.addPostFrameCallback((_) => Future.delayed(const Duration(milliseconds: 180), _start));
     // Les touches de la télécommande passent l'intro, sans toucher au focus de l'accueil
     HardwareKeyboard.instance.addHandler(_onKey);
+    // Le mur d'affiches se renouvelle tout seul chaque semaine, une fois l'appli tranquille
+    if (_style == 'films') Timer(const Duration(seconds: 25), FilmWall.prepare);
   }
 
   /// L'image part quand le son sort vraiment (une TV peut mettre un moment à le lancer), puis se
   /// recale une fois dessus pendant le noir du début.
   Future<void> _start() async {
-    final c = _c, sound = AppState.I.introSound;
+    final c = _c;
     if (!mounted || c == null || c.isAnimating || c.value > 0) return;
-    if (Native.isTv) {
+    if (_style == 'films') {
+      final wall = await FilmWall.load();
+      if (!mounted) return wall?.dispose();
+      if (c.isAnimating || c.value > 0) return wall?.dispose();
+      if (wall != null) {
+        setState(() {
+          _wall = wall;
+          _length = FilmWall.length;
+          _exit = FilmWall.exit;
+        });
+        c.duration = Duration(milliseconds: (_length * 1000).round());
+      }
+    }
+    final chosen = AppState.I.introSound;
+    // Noël et « Mes films » ont leur propre son, sauf si l'intro est réglée sans son
+    final own = _wall != null ? 'cinema' : (_style == 'noel' ? 'noel' : chosen);
+    final sound = chosen.isEmpty ? '' : own;
+    if (Native.isTv && _wall == null) {
       setState(() => _video = true);
-      final ok = await Native.introVideo(sound.isEmpty ? 'eclipse' : sound, sound: sound.isNotEmpty, end: UtopiaIntro.length - 0.05);
+      final ok = await Native.introVideo(own.isEmpty ? 'eclipse' : own, sound: sound.isNotEmpty, end: UtopiaIntro.length - 0.05);
       if (!mounted) return;
       setState(() => _video = false);
       if (ok) {
@@ -83,12 +107,12 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     }
     final at = await Native.introSound(sound).timeout(const Duration(milliseconds: 900), onTimeout: () => null);
     if (!mounted || c.isAnimating || c.value > 0) return; // passée entre-temps
-    c.forward(from: (at ?? 0) / UtopiaIntro.length);
+    c.forward(from: (at ?? 0) / _length);
     if (at == null) return;
     _resync = Timer(const Duration(milliseconds: 450), () async {
       final now = await Native.introPosition();
       if (!mounted || now == null || now <= 0 || now > 1.1) return;
-      if ((now - c.value * UtopiaIntro.length).abs() > 0.04) c.forward(from: now / UtopiaIntro.length);
+      if ((now - c.value * _length).abs() > 0.04) c.forward(from: now / _length);
     });
   }
 
@@ -103,6 +127,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     _resync?.cancel();
+    _wall?.dispose();
     _c?.dispose();
     super.dispose();
   }
@@ -114,7 +139,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
       Native.stopIntro();
       return;
     }
-    const out = UtopiaIntro.exit / UtopiaIntro.length;
+    final out = _exit / _length;
     if (c.value < out) {
       _resync?.cancel();
       c.value = out; // directement au zoom de sortie
@@ -140,9 +165,14 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
               behavior: HitTestBehavior.opaque,
               onTap: _skip,
               child: _video
-                  ? const ColoredBox(color: _IntroPainter.bg)
+                  ? ColoredBox(color: _style == 'noel' ? _IntroPainter.redNight : _IntroPainter.night)
                   : RepaintBoundary(
-                child: CustomPaint(painter: _IntroPainter(c, introEnergy[AppState.I.introSound] ?? introEnergy['eclipse']!), size: Size.infinite),
+                child: CustomPaint(
+                    painter: _wall != null
+                        ? FilmWallPainter(c, _wall!)
+                        : _IntroPainter(c, introEnergy[_style == 'noel' ? 'noel' : AppState.I.introSound] ?? introEnergy['eclipse']!, noel: _style == 'noel'),
+                    size: Size.infinite,
+                  ),
               ),
             ),
           ),
@@ -154,11 +184,17 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
 class _IntroPainter extends CustomPainter {
   final Animation<double> clock;
   final List<String> energy;
-  _IntroPainter(this.clock, this.energy) : super(repaint: clock);
+  final bool noel;
+  _IntroPainter(this.clock, this.energy, {this.noel = false}) : super(repaint: clock);
 
-  static const bg = Color(0xFF08080E);
-  static const brand = [Color(0xFF5BA0E0), Color(0xFF8B5CF6), Color(0xFFC056D0)];
-  static const violet = Color(0xFF8B5CF6), glow = Color(0xFFB79CFF), warm = Color(0xFFF3E9FF);
+  static const night = Color(0xFF08080E), redNight = Color(0xFF2A050B);
+  late final bg = noel ? redNight : night;
+  late final brand = noel
+      ? const [Color(0xFFFFE3A0), Color(0xFFFFF8EA), Color(0xFFFFC861)]
+      : const [Color(0xFF5BA0E0), Color(0xFF8B5CF6), Color(0xFFC056D0)];
+  late final violet = noel ? const Color(0xFFD4182E) : const Color(0xFF8B5CF6);
+  late final glow = noel ? const Color(0xFFFFC27A) : const Color(0xFFB79CFF);
+  late final warm = noel ? const Color(0xFFFFF4DC) : const Color(0xFFF3E9FF);
   static const hit = 1.30, bell = 1.89, word = 'TOPIA';
 
   /// Particules : direction, distance, vitesse, taille (toujours les mêmes).
@@ -230,6 +266,8 @@ class _IntroPainter extends CustomPainter {
           ..shader = ui.Gradient.radial(center, r, [violet.withValues(alpha: amb * k), violet.withValues(alpha: 0)]),
       );
     }
+
+    if (noel) _snowfall(canvas, size, t, u, k);
 
     // ---- L'éclipse : disque noir, couronne de lumière qui respire avec le chœur
     final eclipse = after ? _seg(t, hit, hit + 0.16) : 0.0;
@@ -312,6 +350,10 @@ class _IntroPainter extends CustomPainter {
 
     // ---- Le U
     final charge = after ? 1.0 : math.pow(_seg(t, 0.05, hit, Curves.linear), 1.35).toDouble();
+    final settled = noel ? _seg(t, 1.95, 3.05, Curves.easeOutSine) : 0.0; // la neige se pose sur le mot
+    if (settled > 0) {
+      _u(canvas, uc - Offset(0, 0.030 * bf * settled), b, draw: 1, thick: 1.04, light: 0, planet: 0, alpha: k, snow: true);
+    }
     _u(canvas, uc, b,
         draw: charge,
         thick: after ? 1 : 0.16 + 0.30 * air,
@@ -334,6 +376,12 @@ class _IntroPainter extends CustomPainter {
         final a = p * k;
         // Lumière du chœur : la lettre arrive blanche puis prend sa couleur
         final heat = ((1 - p) * 0.9 + 0.22 * voice).clamp(0.0, 1.0);
+        if (settled > 0) {
+          canvas.save();
+          canvas.translate(0, -0.046 * font * settled);
+          _paintText(canvas, word[i], font, LinearGradient(colors: [_snowWhite.withValues(alpha: a), _snowWhite.withValues(alpha: a)]).createShader(area));
+          canvas.restore();
+        }
         _paintText(canvas, word[i], font,
             LinearGradient(colors: [for (final c in brand) Color.lerp(c, warm, heat)!.withValues(alpha: a)]).createShader(area));
         if (sweep > -0.2 && sweep < 1.2) {
@@ -363,6 +411,22 @@ class _IntroPainter extends CustomPainter {
             ..shader = ui.Gradient.radial(uc, size.longestSide * 0.75, [warm.withValues(alpha: f), violet.withValues(alpha: f * 0.35)]),
         );
       }
+    }
+  }
+
+  static const _snowWhite = Color(0xFFFFFFFF);
+
+  /// Flocons de l'intro de Noël : trois profondeurs, soufflés un instant par le coup.
+  void _snowfall(Canvas canvas, Size size, double t, double u, double k) {
+    final r = math.Random(5);
+    final gust = t > hit ? 0.10 * math.exp(-(t - hit) / 0.5) * (t - hit) * 6 : 0.0;
+    final p = Paint();
+    for (var i = 0; i < 110; i++) {
+      final d = i % 3, x0 = r.nextDouble(), y0 = r.nextDouble(), s = r.nextDouble();
+      final y = (y0 + t * (0.07 + 0.06 * d) * (0.8 + 0.4 * s)) % 1.0;
+      final x = x0 + 0.012 * math.sin(t * 1.4 + s * 6.28) + gust * (x0 - 0.5);
+      p.color = Colors.white.withValues(alpha: (0.22 + 0.2 * d) * k * _seg(t, 0, 0.5));
+      canvas.drawCircle(Offset(x * size.width, y * size.height), (1.1 + 1.0 * d + 0.7 * s) * u, p);
     }
   }
 
@@ -406,7 +470,7 @@ class _IntroPainter extends CustomPainter {
 
   /// Le U de l'icône : deux jambages arrondis reliés par un demi-cercle, la planète et son anneau.
   void _u(Canvas canvas, Offset at, double b,
-      {required double draw, required double thick, required double light, required double planet, required double alpha}) {
+      {required double draw, required double thick, required double light, required double planet, required double alpha, bool snow = false}) {
     if (draw <= 0 || alpha <= 0) return;
     canvas.save();
     canvas.translate(at.dx - b / 2, at.dy - b / 2);
@@ -423,11 +487,16 @@ class _IntroPainter extends CustomPainter {
         part,
         Paint()
           ..shader = LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [
-            for (final c in brand) Color.lerp(c, warm, white)!.withValues(alpha: (a * alpha).clamp(0.0, 1.0)),
+            for (final c in brand) (snow ? _snowWhite : Color.lerp(c, warm, white)!).withValues(alpha: (a * alpha).clamp(0.0, 1.0)),
           ]).createShader(Rect.fromLTWH(0, 0, b, b))
           ..style = PaintingStyle.stroke
           ..strokeWidth = width
           ..strokeCap = StrokeCap.round);
+    if (snow) {
+      line(stroke * thick, 1, 0);
+      canvas.restore();
+      return;
+    }
     // Halo en tracés superposés (pas de flou à calculer)
     for (var i = 8; i >= 1; i--) {
       line(stroke * thick + stroke * i * (0.13 + 0.16 * light), 0.022 + 0.030 * light, 0.3);
@@ -442,7 +511,7 @@ class _IntroPainter extends CustomPainter {
       }
     }
     if (planet > 0) {
-      final col = Color.lerp(const Color(0xFF7E6CF2), warm, 0.5 * light)!.withValues(alpha: alpha);
+      final col = Color.lerp(noel ? const Color(0xFFE8394C) : const Color(0xFF7E6CF2), warm, 0.5 * light)!.withValues(alpha: alpha);
       canvas.translate(0.5 * b, 0.32 * b);
       canvas.scale(planet.clamp(0.0, 1.3));
       canvas.drawCircle(Offset.zero, 0.06 * b, Paint()..color = col);
@@ -480,5 +549,5 @@ class _IntroPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_IntroPainter o) => o.clock != clock || o.energy != energy;
+  bool shouldRepaint(_IntroPainter o) => o.clock != clock || o.energy != energy || o.noel != noel;
 }

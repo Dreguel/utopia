@@ -19,6 +19,7 @@ import 'mcu_screen.dart';
 import '../core/mcu.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/snow.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -583,6 +584,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return Stack(
             children: [
               if (banner) Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
+              Positioned.fill(child: banner && Look.cur.snow ? const SnowLayer(front: true) : const SizedBox.shrink()),
               Column(
                 children: [
                   if (banner)

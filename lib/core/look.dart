@@ -16,6 +16,7 @@ class Look {
   final int bgType; // 0 uni, 1 dégradé 2 couleurs, 2 dégradé 3 couleurs
   final int bgDirection; // 0..7 : ↓ ↘ → ↗ ↑ ↖ ← ↙
   final double bgIntensity; // 0..1 : force du dégradé par rapport au fond uni
+  final bool snow; // neige qui tombe et s'accumule (fond de Noël)
 
   // ---------------- Interface ----------------
   final double radius; // multiplicateur des arrondis (1 = origine)
@@ -67,6 +68,7 @@ class Look {
     this.bgType = 0,
     this.bgDirection = 0,
     this.bgIntensity = 1,
+    this.snow = false,
     this.radius = 1,
     this.borderWidth = 2,
     this.shadows = 1,
@@ -144,6 +146,7 @@ class Look {
     int? bgType,
     int? bgDirection,
     double? bgIntensity,
+    bool? snow,
     double? radius,
     double? borderWidth,
     double? shadows,
@@ -183,6 +186,7 @@ class Look {
         bgType: bgType ?? this.bgType,
         bgDirection: bgDirection ?? this.bgDirection,
         bgIntensity: bgIntensity ?? this.bgIntensity,
+        snow: snow ?? this.snow,
         radius: radius ?? this.radius,
         borderWidth: borderWidth ?? this.borderWidth,
         shadows: shadows ?? this.shadows,
@@ -224,6 +228,7 @@ class Look {
         'bgType': bgType,
         'bgDirection': bgDirection,
         'bgIntensity': bgIntensity,
+        'snow': snow,
         'radius': radius,
         'borderWidth': borderWidth,
         'shadows': shadows,
@@ -308,6 +313,7 @@ class Look {
       bgType: i('bgType', d.bgType, 0, 2),
       bgDirection: i('bgDirection', d.bgDirection, 0, 7),
       bgIntensity: n('bgIntensity', d.bgIntensity, 0.2, 1),
+      snow: b('snow', d.snow),
       radius: n('radius', d.radius, 0, 2),
       borderWidth: n('borderWidth', d.borderWidth, 1, 5),
       shadows: n('shadows', d.shadows, 0, 2),
@@ -376,8 +382,9 @@ class Look {
 
   /// Dégradé d'arrière-plan (null = fond uni d'origine).
   Gradient? get backgroundGradient {
-    if (bgType == 0) return null;
     final base = c('bg');
+    // Neige sur un fond uni : le fond passe quand même derrière la page, la neige se glisse entre les deux
+    if (bgType == 0) return snow ? LinearGradient(colors: [base, base]) : null;
     Color mix(Color x) => Color.lerp(base, x, bgIntensity)!;
     final cols = [mix(c('bgGrad1')), mix(c('bgGrad2')), if (bgType == 2) mix(c('bgGrad3'))];
     const dirs = [
@@ -424,6 +431,16 @@ Look _palette(Map<String, int> c, {Look base = const Look()}) => base.copyWith(c
 /// Thèmes prêts à l'emploi. UTOPIA ORIGINAL est toujours le premier et ne change jamais.
 final builtInThemes = <LookTheme>[
   const LookTheme('original', 'UTOPIA ORIGINAL', Look()),
+  LookTheme(
+      'noel',
+      'UTOPIA NOËL',
+      _palette({
+        'bg': 0xFF4A0911, 'surface': 0xFF5A0F19, 'surface2': 0xFF6F1824, 'nav': 0xFF3C060D, 'navOpen': 0xFF3C060D,
+        'panel': 0xFF4F0B14, 'sheet': 0xF74A0911, 'card': 0xFF641521, 'card2': 0xFF520E18, 'tile': 0xFF7E2230,
+        'tile2': 0xFF5E1420, 'primary': 0xFF1E9E5A, 'secondary': 0xFFFFD27A, 'tertiary': 0xFFFF8A80,
+        'navSelected': 0xFFFFD27A, 'progress': 0xFFFFD27A, 'badgeNew': 0xFF1E9E5A, 'muted': 0xFFE6BFC2, 'toast': 0xF25A0F19,
+        'bgGrad1': 0xFF7C1020, 'bgGrad2': 0xFF40070E,
+      }, base: const Look(bgType: 1, bgDirection: 0, bgIntensity: 1, snow: true))),
   LookTheme(
       'premium',
       'UTOPIA PREMIUM',

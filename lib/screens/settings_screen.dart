@@ -18,6 +18,7 @@ import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
+import '../widgets/intro_films.dart';
 import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
@@ -725,9 +726,25 @@ class _SectionBody extends StatelessWidget {
             ),
           const _Group('Animations'),
           _Row(
+            icon: Icons.auto_awesome_rounded,
+            title: "Intro",
+            subtitle: 'Automatique = Noël les 24 et 25 décembre et avec le thème Noël. « Mes films » écrit UTOPIA avec tes affiches.',
+            value: _label(AppState.introStyles, s.optStr('introStyle', 'auto')),
+            onTap: () => _pick(context, 'Intro', AppState.introStyles, s.optStr('introStyle', 'auto'), (v) async {
+              await s.setOpt('introStyle', v);
+              if (v == 'films' && context.mounted) {
+                final msg = ScaffoldMessenger.maybeOf(context);
+                msg?.showSnackBar(const SnackBar(content: Text('Je prépare le mur avec tes affiches…')));
+                final ok = await FilmWall.prepare(force: true);
+                msg?.hideCurrentSnackBar();
+                msg?.showSnackBar(SnackBar(content: Text(ok ? "C'est prêt : tu la verras à la prochaine ouverture." : "Pas assez d'affiches pour l'instant : réessaie plus tard.")));
+              }
+            }),
+          ),
+          _Row(
             icon: Icons.music_note_rounded,
             title: "Son de l'intro",
-            subtitle: "À l'ouverture d'UTOPIA. Choisis pour écouter.",
+            subtitle: "Pour l'intro Éclipse (« Sans son » les coupe toutes). Choisis pour écouter.",
             value: _label(AppState.introSounds, s.introSound),
             onTap: () => _pick(context, "Son de l'intro", AppState.introSounds, s.introSound, (v) async {
               await s.setOpt('introSound', v);
