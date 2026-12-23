@@ -40,8 +40,17 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       result(intro?.play() == true ? Int((intro?.currentTime ?? 0) * 1000) : -1)
     case "introPosition":
       result(intro?.isPlaying == true ? Int((intro?.currentTime ?? 0) * 1000) : -1)
+    case "introVideo":
+      let args = call.arguments as? [String: Any]
+      playIntroVideo(
+        args?["name"] as? String ?? "", sound: args?["sound"] as? Bool ?? true,
+        end: Double(args?["end"] as? Int ?? 0) / 1000, result: result)
     case "stopIntro":
       intro?.setVolume(0, fadeDuration: 0.3)
+      if introView != nil {
+        introPlayer?.pause()
+        closeIntroVideo(true)
+      }
       result(true)
     case "getIcon":
       result(UIApplication.shared.alternateIconName != nil)
@@ -84,6 +93,55 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // ---- Intro en vidéo, par-dessus l'appli (les touchers passent au travers : Flutter gère « passer »)
+  private var introView: IntroVideoView?
+  private var introPlayer: AVPlayer?
+  private var introAnswer: FlutterResult?
+  private var introObserver: Any?
+
+  private func playIntroVideo(_ name: String, sound: Bool, end: Double, result: @escaping FlutterResult) {
+    closeIntroVideo(false)
+    guard end > 0, let host = topController()?.view.window,
+          let path = Bundle.main.path(forResource: assetKey("assets/intro_\(name).mp4"), ofType: nil) else {
+      result(false)
+      return
+    }
+    try? AVAudioSession.sharedInstance().setCategory(.ambient)
+    let player = AVPlayer(url: URL(fileURLWithPath: path))
+    player.isMuted = !sound
+    player.allowsExternalPlayback = false
+    let view = IntroVideoView(frame: host.bounds)
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    view.backgroundColor = UIColor(red: 8 / 255, green: 8 / 255, blue: 14 / 255, alpha: 1)
+    view.isUserInteractionEnabled = false
+    view.playerLayer.player = player
+    view.playerLayer.videoGravity = .resizeAspectFill
+    host.addSubview(view)
+    introView = view
+    introPlayer = player
+    introAnswer = result
+    introObserver = player.addBoundaryTimeObserver(
+      forTimes: [NSValue(time: CMTime(seconds: end, preferredTimescale: 600))], queue: .main
+    ) { [weak self] in self?.closeIntroVideo(true) }
+    player.play()
+    // Rien au bout de 3 s : l'intro dessinée prend le relais
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak player] in
+      guard let self = self, let p = player, self.introPlayer === p, self.introView != nil, p.currentTime().seconds < 0.05 else { return }
+      self.closeIntroVideo(false)
+    }
+  }
+
+  /// Retire l'image ; l'écho du son se termine derrière.
+  private func closeIntroVideo(_ ok: Bool) {
+    if let o = introObserver { introPlayer?.removeTimeObserver(o) }
+    introObserver = nil
+    introView?.removeFromSuperview()
+    introView = nil
+    if !ok { introPlayer = nil }
+    introAnswer?(ok)
+    introAnswer = nil
   }
 
   private func backupDir() throws -> URL {
@@ -154,6 +212,11 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       player.play()
     }
   }
+}
+
+class IntroVideoView: UIView {
+  override class var layerClass: AnyClass { AVPlayerLayer.self }
+  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
 
 class OndePlayerController: AVPlayerViewController {

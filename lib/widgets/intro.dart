@@ -24,6 +24,7 @@ import 'sleigh.dart';
 /// calque transparent ni flou. Un appui passe l'intro.
 /// Sur TV, la puce graphique est trop lente : la même animation est jouée en vidéo
 /// (assets/intro_<son>.mp4, fabriquée par .github/workflows/intro.yml).
+/// Éclipse 3D : la même histoire filmée en vraie 3D, en vidéo sur tous les appareils.
 /// Noël : d'abord la lune et le traîneau du père Noël ([UtopiaIntro.prelude] secondes), puis la même en rouge et or. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
@@ -45,7 +46,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
   AnimationController? _c;
   Timer? _resync;
   bool _reveal = false; // vidéo finie : l'appli apparaît sous un voile qui se dissipe
-  bool _video = false; // TV : l'intro est une vidéo, l'appli se prépare derrière
+  bool _video = false; // TV et Éclipse 3D : l'intro est une vidéo, l'appli se prépare derrière
   late final String _style = AppState.I.introStyle;
   FilmWall? _wall; // « Mes films » : le mur d'affiches préparé d'avance
   late double _length = UtopiaIntro.length + (_style == 'noel' ? UtopiaIntro.prelude : 0);
@@ -92,9 +93,12 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     // Noël et « Mes films » ont leur propre son, sauf si l'intro est réglée sans son
     final own = _wall != null ? 'cinema' : (_style == 'noel' ? 'noel' : chosen);
     final sound = chosen.isEmpty ? '' : own;
-    if (Native.isTv && _wall == null) {
+    final cinema = _style == '3d'; // rendue d'avance dans Blender (tool/intro3d), en large et en hauteur
+    if (cinema || Native.isTv && _wall == null) {
       setState(() => _video = true);
-      final ok = await Native.introVideo(own.isEmpty ? 'eclipse' : own, sound: sound.isNotEmpty, end: _length - 0.05);
+      final screen = View.of(context).physicalSize;
+      final name = cinema ? (screen.height > screen.width ? '3d_debout' : '3d') : (own.isEmpty ? 'eclipse' : own);
+      final ok = await Native.introVideo(name, sound: sound.isNotEmpty, end: cinema ? 3.88 : _length - 0.05);
       if (!mounted) return;
       setState(() => _video = false);
       if (ok) {

@@ -53,12 +53,12 @@ class Native {
   /// Répond quand le son sort vraiment, avec sa position en secondes (null = pas de son).
   static Future<double?> introSound(String name) => _seconds('introSound', {'name': name});
 
-  /// TV : joue l'intro en vidéo par-dessus l'appli. Répond quand l'image est finie ([end], en
-  /// secondes) ou passée ; faux si la TV n'a pas pu la lire.
+  /// Joue l'intro en vidéo par-dessus l'appli (TV ; partout pour Éclipse 3D). Répond quand l'image est finie ([end], en
+  /// secondes) ou passée ; faux si l'appareil n'a pas pu la lire.
   static Future<bool> introVideo(String name, {required bool sound, required double end}) async {
-    if (!_isAndroid) return false;
+    if (!canSwitchIcon) return false;
     try {
-      return await _android.invokeMethod<bool>('introVideo', {'name': name, 'sound': sound, 'end': (end * 1000).round()}) ?? false;
+      return await _ch.invokeMethod<bool>('introVideo', {'name': name, 'sound': sound, 'end': (end * 1000).round()}) ?? false;
     } catch (_) {
       return false;
     }

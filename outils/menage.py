@@ -80,7 +80,7 @@ imp = {os.path.normpath(os.path.join(os.path.dirname(p), x)) for p, t in {**lib}
 titre('Fichiers jamais importés', [p for p in lib if p not in imp and p != 'lib/main.dart'])
 tout = '\n'.join(list(lib.values()) + [lire(p) for p in glob.glob('tool/*') + glob.glob('packages/**/*.swift', recursive=True) if os.path.isfile(p)] + [lire('pubspec.yaml')])
 def cherche(f):
-    b = os.path.basename(f); return b in tout.replace(lire('pubspec.yaml'), '') or 'fonts/' in f or re.sub(r'_(\w+)\.(m4a|mp4)$', '_', b) in tout and re.search(r'intro_(eclipse|impact|titan|pulsar|noel|cinema)', b)
+    b = os.path.basename(f); return b in tout.replace(lire('pubspec.yaml'), '') or 'fonts/' in f or re.sub(r'_(\w+)\.(m4a|mp4)$', '_', b) in tout and re.search(r'intro_(3d|3d_debout|eclipse|impact|titan|pulsar|noel|cinema)', b)
 titre('Images et sons jamais chargés', [f'{f}  {os.path.getsize(f) // 1024} Ko' for f in sorted(glob.glob('assets/**/*', recursive=True)) if os.path.isfile(f) and not cherche(f) and not f.endswith('.txt')])
 y = lire('pubspec.yaml'); deps = re.findall(r'^  ([a-z_0-9]+):', y[y.index('\ndependencies:'):y.index('\ndev_dependencies:')], re.M)
 titre('Dépendances jamais importées', [d for d in deps if d not in ('flutter', 'sdk') and f'package:{d}/' not in tout and not re.search(r'libs|_ios|_android|onde_native', d)])

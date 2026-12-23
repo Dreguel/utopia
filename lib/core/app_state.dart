@@ -321,10 +321,14 @@ class AppState extends ChangeNotifier {
   static const introStyles = [
     MapEntry('auto', 'Automatique'),
     MapEntry('eclipse', 'Éclipse'),
+    MapEntry('3d', 'Éclipse 3D'),
     MapEntry('noel', 'Noël'),
     MapEntry('films', 'Mes films'),
   ];
-  String get introStyle => switch (optStr('introStyle', 'auto')) { 'auto' => look.snow || _noel != null ? 'noel' : 'eclipse', final v => v };
+  /// Les 24 et 25, le choix est rangé à part : l'intro de Noël passe même si une autre est choisie
+  /// le reste de l'année, et on peut quand même en changer ces jours-là.
+  String get introKey => 'introStyle$_season';
+  String get introStyle => switch (optStr(introKey, 'auto')) { 'auto' => look.snow || _noel != null ? 'noel' : 'eclipse', final v => v };
   /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit, 3 = léger
   static const voiceModes = [
     MapEntry(3, 'Léger'),
