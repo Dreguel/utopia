@@ -176,8 +176,13 @@ class _ShellState extends State<Shell> {
               body: Stack(
                 children: [
                   Padding(
-                    padding: EdgeInsets.only(left: _SideNav.contentInset),
-                    child: Focus(focusNode: _content, child: body),
+                    padding: EdgeInsets.only(left: _SideNav.contentInset + MediaQuery.paddingOf(context).left),
+                    // (l'encoche de gauche est déjà comptée par le menu)
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeLeft: true,
+                      child: Focus(focusNode: _content, child: body),
+                    ),
                   ),
                   // Menu ouvert : voile dégradé sur le contenu (comme Netflix)
                   Positioned.fill(
@@ -554,7 +559,8 @@ class _SideNavState extends State<_SideNav> {
       child: AnimatedContainer(
         duration: Look.cur.dur(260),
         curve: Curves.easeOutCubic,
-        width: _shown ? _SideNav.expanded : _SideNav.collapsed,
+        // + l'encoche du téléphone couché, sinon elle mangeait la place des icônes
+        width: (_shown ? _SideNav.expanded : _SideNav.collapsed) + MediaQuery.paddingOf(context).left,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: _shown && Look.cur.navStyle != 3
@@ -566,6 +572,12 @@ class _SideNavState extends State<_SideNav> {
           child: SafeArea(
               right: false,
               child: FocusTraversalGroup(
+                // Téléphone couché : le menu défile (le bas était coupé, Réglages compris)
+                child: LayoutBuilder(
+                  builder: (_, box) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: box.maxHeight),
+                child: IntrinsicHeight(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -646,6 +658,10 @@ class _SideNavState extends State<_SideNav> {
                     const SizedBox(height: 16),
                   ],
                 ),
+                ),
+                ),
+                  ),
+                ),
               ),
           ),
         ),
@@ -655,42 +671,25 @@ class _SideNavState extends State<_SideNav> {
 }
 
 /// Élément du menu : surlignage doux au focus (pas de zoom dans une liste verticale).
-class _NavButton extends StatefulWidget {
+class _NavButton extends StatelessWidget {
   final Widget child;
   final VoidCallback onTap;
   final FocusNode? focusNode;
   const _NavButton({super.key, required this.child, required this.onTap, this.focusNode});
 
   @override
-  State<_NavButton> createState() => _NavButtonState();
-}
-
-class _NavButtonState extends State<_NavButton> {
-  bool focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      focusNode: widget.focusNode,
-      onFocusChange: (f) => setState(() => focused = f),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap();
-          return null;
-        }),
-      },
-      child: GestureDetector(
-        onTap: widget.onTap,
-        behavior: HitTestBehavior.opaque,
-        child: AnimatedContainer(
+    return Pressable(
+      focusNode: focusNode,
+      onTap: onTap,
+      builder: (focused) => AnimatedContainer(
           duration: Look.cur.dur(160),
           decoration: BoxDecoration(
             color: focused ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
             borderRadius: BorderRadius.horizontal(right: Radius.circular(12 * Look.cur.radius)),
           ),
-          child: widget.child,
+          child: child,
         ),
-      ),
     );
   }
 }

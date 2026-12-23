@@ -671,7 +671,7 @@ class _Spot {
       landscape: art.isNotEmpty,
       meta: [
         if (rating > 0) '★ ${rating.toStringAsFixed(1)}',
-        if (date.length >= 4) date.substring(0, 4),
+        if (yearOf(date).isNotEmpty) yearOf(date),
         if ((info?.genre ?? '').isNotEmpty) info!.genre,
         if (AppState.I.isWatched('movie:${m.id}')) '✓ Vu',
       ].join('   ·   '),
@@ -917,7 +917,78 @@ class _SpotInfo extends StatelessWidget {
 }
 
 /// Chaînes récentes : retirer une chaîne ou tout effacer.
-Future<void> _manageRecents(BuildContext context) {
+Future<void> _manageRecents(BuildContext context) => _manageSheet(
+      context,
+      title: 'Chaînes récentes',
+      hint: 'Choisis une chaîne pour la retirer de la liste.',
+      empty: const EmptyState(Icons.history_rounded, 'Aucune chaîne récente.'),
+      onClear: AppState.I.clearRecentChannels,
+      rows: (_) {
+        final s = AppState.I;
+        return [
+          for (final c in s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>())
+            (first) => ListTile(
+                  autofocus: first,
+                  leading: Container(
+                    width: 72,
+                    height: 42,
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(6)),
+                    child: NetImage(c.logo, label: c.name, fit: BoxFit.contain, cacheWidth: 160),
+                  ),
+                  title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: Icon(Icons.close_rounded, color: C.muted),
+                  onTap: () => s.removeRecentChannel(c.id),
+                ),
+        ];
+      },
+    );
+
+/// Liste « Continuer à regarder » avec retrait (accessible avec n'importe quelle télécommande).
+Future<void> _manageContinue(BuildContext context) => _manageSheet(
+      context,
+      title: 'Continuer à regarder',
+      hint: 'Choisis un titre pour le retirer ou le marquer comme vu.',
+      empty: const EmptyState(Icons.check_circle_outline_rounded, 'Plus rien en cours.'),
+      rows: (ctx) => [
+        for (final e in AppState.I.continueWatching)
+          (first) {
+            final pos = asInt(e.value['pos']);
+            final dur = math.max(1, asInt(e.value['dur']));
+            return ListTile(
+              autofocus: first,
+              leading: SizedBox(
+                width: 72,
+                height: 42,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: NetImage(asStr(e.value['image']), label: asStr(e.value['title']), cacheWidth: 160),
+                ),
+              ),
+              title: Text(asStr(e.value['title']), maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                asStr(e.value['sub']).isNotEmpty ? asStr(e.value['sub']) : '${(pos * 100 / dur).round()} % vu',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: C.muted),
+              ),
+              trailing: const Icon(Icons.more_horiz_rounded),
+              onTap: () => Menus.continueEntry(ctx, e.key, e.value),
+            );
+          },
+      ],
+    );
+
+/// Panneau du bas commun aux deux listes ci-dessus. Vide, il garde un bouton : sinon plus rien
+/// à sélectionner à la télécommande.
+Future<void> _manageSheet(
+  BuildContext context, {
+  required String title,
+  required String hint,
+  required Widget empty,
+  required List<Widget Function(bool first)> Function(BuildContext) rows,
+  VoidCallback? onClear,
+}) {
   return showModalBottomSheet(
     context: context,
     backgroundColor: C.surface,
@@ -929,8 +1000,7 @@ Future<void> _manageRecents(BuildContext context) {
       child: ListenableBuilder(
         listenable: AppState.I,
         builder: (ctx, _) {
-          final s = AppState.I;
-          final list = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
+          final list = rows(ctx);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -938,12 +1008,10 @@ Future<void> _manageRecents(BuildContext context) {
                 padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
                 child: Row(
                   children: [
-                    const Expanded(
-                      child: Text('Chaînes récentes', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                    ),
-                    if (list.isNotEmpty)
+                    Expanded(child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                    if (onClear != null && list.isNotEmpty)
                       TextButton.icon(
-                        onPressed: s.clearRecentChannels,
+                        onPressed: onClear,
                         icon: const Icon(Icons.delete_sweep_outlined),
                         label: const Text('Tout effacer'),
                       ),
@@ -951,102 +1019,23 @@ Future<void> _manageRecents(BuildContext context) {
                 ),
               ),
               Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text('Choisis une chaîne pour la retirer de la liste.',
-                    style: TextStyle(color: C.muted, fontSize: 13)),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(hint, style: TextStyle(color: C.muted, fontSize: 13)),
               ),
               Expanded(
                 child: list.isEmpty
-                    ? const EmptyState(Icons.history_rounded, 'Aucune chaîne récente.')
-                    : ListView.builder(
-                        itemCount: list.length,
-                        itemBuilder: (_, i) {
-                          final c = list[i];
-                          return ListTile(
-                            autofocus: i == 0,
-                            leading: Container(
-                              width: 72,
-                              height: 42,
-                              padding: const EdgeInsets.all(5),
-                              decoration: BoxDecoration(
-                                color: C.surface2,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: NetImage(c.logo, label: c.name, fit: BoxFit.contain, cacheWidth: 160),
-                            ),
-                            title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            trailing: Icon(Icons.close_rounded, color: C.muted),
-                            onTap: () => s.removeRecentChannel(c.id),
-                          );
-                        },
-                      ),
+                    ? empty
+                    : ListView.builder(itemCount: list.length, itemBuilder: (_, i) => list[i](i == 0)),
               ),
-            ],
-          );
-        },
-      ),
-    ),
-  );
-}
-
-/// Liste « Continuer à regarder » avec retrait (accessible avec n'importe quelle télécommande).
-Future<void> _manageContinue(BuildContext context) {
-  return showModalBottomSheet(
-    context: context,
-    backgroundColor: C.surface,
-    isScrollControlled: true,
-    showDragHandle: true,
-    constraints: const BoxConstraints(maxWidth: 640),
-    builder: (ctx) => SizedBox(
-      height: MediaQuery.sizeOf(ctx).height * 0.75,
-      child: ListenableBuilder(
-        listenable: AppState.I,
-        builder: (ctx, _) {
-          final list = AppState.I.continueWatching;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-                child: Text('Continuer à regarder', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text('Choisis un titre pour le retirer ou le marquer comme vu.',
-                    style: TextStyle(color: C.muted, fontSize: 13)),
-              ),
-              Expanded(
-                child: list.isEmpty
-                    ? const EmptyState(Icons.check_circle_outline_rounded, 'Plus rien en cours.')
-                    : ListView.builder(
-                        itemCount: list.length,
-                        itemBuilder: (_, i) {
-                          final e = list[i];
-                          final pos = asInt(e.value['pos']);
-                          final dur = math.max(1, asInt(e.value['dur']));
-                          return ListTile(
-                            autofocus: i == 0,
-                            leading: SizedBox(
-                              width: 72,
-                              height: 42,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: NetImage(asStr(e.value['image']), label: asStr(e.value['title']), cacheWidth: 160),
-                              ),
-                            ),
-                            title: Text(asStr(e.value['title']), maxLines: 1, overflow: TextOverflow.ellipsis),
-                            subtitle: Text(
-                              asStr(e.value['sub']).isNotEmpty ? asStr(e.value['sub']) : '${(pos * 100 / dur).round()} % vu',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: C.muted),
-                            ),
-                            trailing: const Icon(Icons.more_horiz_rounded),
-                            onTap: () => Menus.continueEntry(ctx, e.key, e.value),
-                          );
-                        },
-                      ),
-              ),
+              if (list.isEmpty)
+                SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: PillButton(label: 'Fermer', autofocus: true, onTap: () => Navigator.pop(ctx)),
+                    ),
+                  ),
+                ),
             ],
           );
         },

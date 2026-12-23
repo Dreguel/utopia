@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../core/secrets.dart';
 import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/errors.dart';
@@ -255,7 +256,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _lastBuffer = b;
     }));
     _subs.add(player.stream.error.listen((e) {
-      debugPrint('[UTOPIA] erreur lecteur: $e');
+      debugPrint('[UTOPIA] erreur lecteur: ${sansSecrets(e)}');
       // Échec d'ouverture = on relance tout de suite ; sinon seulement si rien n'avance
       // (sauf si le film avance : c'est alors un fichier annexe, comme des sous-titres introuvables)
       final openFailed = (e.toLowerCase().contains('failed to open') || e.toLowerCase().contains('http error')) &&
@@ -804,11 +805,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final gen = _gen;
     _retrying = true;
     retries++;
-    debugPrint('[UTOPIA] reconnexion #$retries : $reason');
+    debugPrint('[UTOPIA] reconnexion #$retries : ${sansSecrets(reason)}');
     if (!isLive) ErrorLog.add('Lecture « ${item.title} » : reconnexion n°$retries ($reason)', null, where: 'lecteur');
     if (retries > 6) {
       setState(() {
-        fatalError = reason;
+        fatalError = sansSecrets(reason);
         reconnecting = false;
       });
       _retrying = false;
@@ -1034,7 +1035,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
   // ---------- Contrôles ----------
   void _scheduleHide() {
     _hideTimer?.cancel();
-    _hideTimer = Timer(const Duration(seconds: 4), () {
+    // TV : plus long, le temps d'aller jusqu'au bouton voulu à la télécommande
+    _hideTimer = Timer(Duration(seconds: Native.isTv ? 6 : 4), () {
       if (!mounted || !player.state.playing || showChannels) return;
       _hideControls();
     });
@@ -2222,7 +2224,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           top: 0,
           bottom: 0,
           width: math.min(400, MediaQuery.sizeOf(context).width * 0.8),
-          child: Container(
+          child: Material(
             color: const Color(0xF20A0A0E),
             child: SafeArea(
               right: false,
@@ -2312,7 +2314,7 @@ class _SheetTitle extends StatelessWidget {
       );
 }
 
-class _CtrlButton extends StatefulWidget {
+class _CtrlButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final double size;
@@ -2330,44 +2332,28 @@ class _CtrlButton extends StatefulWidget {
   });
 
   @override
-  State<_CtrlButton> createState() => _CtrlButtonState();
-}
-
-class _CtrlButtonState extends State<_CtrlButton> {
-  bool focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      focusNode: widget.focusNode,
-      onFocusChange: (f) => setState(() => focused = f),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap();
-          return null;
-        }),
-      },
-      child: Semantics(
+    return Pressable(
+      focusNode: focusNode,
+      onTap: onTap,
+      builder: (focused) => Semantics(
         button: true,
-        label: widget.tooltip,
-        child: GestureDetector(
-          onTap: widget.onTap,
+        label: tooltip,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: EdgeInsets.all(widget.big ? 14 : 10),
+            padding: EdgeInsets.all(big ? 14 : 10),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: focused ? Colors.white : (widget.big ? Colors.white.withValues(alpha: 0.16) : Colors.transparent),
+              color: focused ? Colors.white : (big ? Colors.white.withValues(alpha: 0.16) : Colors.transparent),
             ),
-            child: Icon(widget.icon, size: widget.size, color: focused ? Colors.black : Colors.white),
+            child: Icon(icon, size: size, color: focused ? Colors.black : Colors.white),
           ),
-        ),
       ),
     );
   }
 }
 
-class _CtrlChip extends StatefulWidget {
+class _CtrlChip extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
@@ -2376,39 +2362,24 @@ class _CtrlChip extends StatefulWidget {
   const _CtrlChip({required this.icon, required this.label, required this.onTap, this.focusNode, this.highlight = false});
 
   @override
-  State<_CtrlChip> createState() => _CtrlChipState();
-}
-
-class _CtrlChipState extends State<_CtrlChip> {
-  bool focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    return FocusableActionDetector(
-      focusNode: widget.focusNode,
-      onFocusChange: (f) => setState(() => focused = f),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap();
-          return null;
-        }),
-      },
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
+    return Pressable(
+      focusNode: focusNode,
+      onTap: onTap,
+      builder: (focused) => AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: focused ? Colors.white : (widget.highlight ? C.accent.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.08)),
+            color: focused ? Colors.white : (highlight ? C.accent.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.08)),
             borderRadius: BorderRadius.circular(20),
-            border: widget.highlight && !focused ? Border.all(color: C.accent, width: 1.5) : null,
+            border: highlight && !focused ? Border.all(color: C.accent, width: 1.5) : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(widget.icon, size: 18, color: focused ? Colors.black : Colors.white),
+              Icon(icon, size: 18, color: focused ? Colors.black : Colors.white),
               const SizedBox(width: 6),
-              Text(widget.label,
+              Text(label,
                   style: TextStyle(
                     color: focused ? Colors.black : Colors.white,
                     fontWeight: FontWeight.w600,
@@ -2417,7 +2388,6 @@ class _CtrlChipState extends State<_CtrlChip> {
             ],
           ),
         ),
-      ),
     );
   }
 }
@@ -2723,6 +2693,8 @@ class _CastPickerState extends State<_CastPicker> {
               ),
             if (searching)
               ListTile(
+                autofocus: true,
+                onTap: () {}, // garde la sélection visible pendant la recherche
                 leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
                 title: Text('Recherche sur le Wi-Fi…'),
                 subtitle: Text('Chromecast, Google TV et TV compatibles DLNA', style: TextStyle(color: C.muted, fontSize: 12)),

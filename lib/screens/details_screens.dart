@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/secrets.dart';
 import '../core/app_state.dart';
 import '../core/launcher.dart';
 import '../core/look.dart';
@@ -255,11 +256,6 @@ Widget _metaLine(List<String> parts) => Wrap(
       ],
     );
 
-String _year(String date) {
-  final m = RegExp(r'(19|20)\d{2}').firstMatch(date);
-  return m?.group(0) ?? '';
-}
-
 /// Bouton principal : pleine largeur sur téléphone.
 Widget _mainButton(BuildContext context, String label, VoidCallback onTap) {
   final wide = isWide(context);
@@ -460,7 +456,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                             letterSpacing: -0.5)),
                     const SizedBox(height: 8),
                     _metaLine([
-                      _year(i?.releaseDate ?? ''),
+                      yearOf(i?.releaseDate ?? ''),
                       i?.duration ?? '',
                       if (rating > 0) '★ ${rating.toStringAsFixed(1)}',
                       if (watched) '✓ Vu',
@@ -666,10 +662,12 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         info = i;
         final next = _nextToWatch(i);
         season = next?.season ?? (i.seasons.keys.isEmpty ? null : (i.seasons.keys.toList()..sort()).first);
+        // Série sans épisode : pas de bouton « Lecture », la sélection va sur « Ma liste »
+        if (Launcher.flatEpisodes(i).isEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _favNode.requestFocus() : null);
       });
       _startTrailer(i);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = sansSecrets(e.toString()));
     }
   }
 
@@ -738,7 +736,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 letterSpacing: -0.5)),
                         const SizedBox(height: 8),
                         _metaLine([
-                          _year(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),
+                          yearOf(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),
                           if (seasons.isNotEmpty) '${seasons.length} saison${seasons.length > 1 ? 's' : ''}',
                           if (s.rating > 0) '★ ${s.rating.toStringAsFixed(1)}',
                         ]),
@@ -822,7 +820,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       child: Column(
                         children: [
                           EmptyState(Icons.error_outline, error!),
-                          PillButton(label: 'Réessayer', onTap: _load),
+                          PillButton(label: 'Réessayer', autofocus: true, onTap: _load),
                         ],
                       ),
                     ),

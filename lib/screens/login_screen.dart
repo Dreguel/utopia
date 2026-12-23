@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/secrets.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -46,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await AppState.I.login(a);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = sansSecrets(e.toString()));
     }
     if (mounted) setState(() => _busy = false);
   }

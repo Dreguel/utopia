@@ -206,11 +206,14 @@ class _TvKeyboardState extends State<TvKeyboard> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-              child: Column(
+              // se réduit si la place manque (petit écran, taille d'interface agrandie)
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: keyW * 10 + 36,
+                    width: keyW * 10,
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(10)),
                     child: Text(
@@ -264,6 +267,7 @@ class _TvKeyboardState extends State<TvKeyboard> {
                     ],
                   ),
                 ],
+              ),
               ),
             ),
           ),

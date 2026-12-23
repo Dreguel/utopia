@@ -112,7 +112,7 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
           final mv = MyVideos.I;
           final list = mv.list;
           Widget message(IconData icon, String title, String text, {Widget? action}) => Center(
-                child: Padding(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(32),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),

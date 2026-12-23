@@ -319,7 +319,7 @@ class _History extends StatelessWidget {
                     children: [
                       Icon(Icons.history_rounded, size: 16, color: C.muted),
                       const SizedBox(width: 6),
-                      Text(q),
+                      Flexible(child: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis)),
                     ],
                   ),
                 ),

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart' show Color, Colors;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'secrets.dart';
 import 'errors.dart';
 import 'native.dart';
 import 'look.dart';
@@ -699,7 +700,7 @@ class AppState extends ChangeNotifier {
       }
       if (!hasCatalog && api == a) loadError = "Le serveur n'a renvoyé aucun contenu.";
     } catch (e) {
-      if (!hasCatalog && api == a) loadError = e.toString();
+      if (!hasCatalog && api == a) loadError = sansSecrets(e.toString());
     }
     loading = false;
     refreshing = false;

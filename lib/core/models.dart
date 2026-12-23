@@ -37,20 +37,43 @@ List<T> topBy<T>(Iterable<T> items, int n, num Function(T) key) {
 
 String asStr(dynamic v) {
   if (v == null) return '';
-  return v.toString();
+  return texteSain(v.toString());
+}
+
+final _yearRe = RegExp(r'(19|20)\d{2}');
+
+/// Année d'une date du serveur, quelle que soit son écriture (« 2020-02-01 », « 12/03/2020 »…).
+String yearOf(String date) => _yearRe.firstMatch(date)?.group(0) ?? '';
+
+/// Retire les moitiés d'emoji (noms coupés par le serveur) : elles empêchent d'afficher le texte.
+String texteSain(String s) {
+  var seul = false;
+  for (var i = 0; i < s.length; i++) {
+    final c = s.codeUnitAt(i);
+    if (c & 0xF800 != 0xD800) continue;
+    if (c < 0xDC00 && i + 1 < s.length && s.codeUnitAt(i + 1) & 0xFC00 == 0xDC00) {
+      i++;
+    } else {
+      seul = true;
+      break;
+    }
+  }
+  return seul ? String.fromCharCodes(s.runes.where((r) => r & 0xFFFFF800 != 0xD800)) : s;
 }
 
 int asInt(dynamic v) {
   if (v == null) return 0;
   if (v is int) return v;
-  if (v is double) return v.round();
-  return int.tryParse(v.toString().trim()) ?? double.tryParse(v.toString().trim())?.round() ?? 0;
+  if (v is double) return v.isFinite ? v.round() : 0;
+  final d = double.tryParse(v.toString().trim());
+  return int.tryParse(v.toString().trim()) ?? (d != null && d.isFinite ? d.round() : 0); // « NaN », « Infinity »…
 }
 
 double asDouble(dynamic v) {
   if (v == null) return 0;
   if (v is num) return v.toDouble();
-  return double.tryParse(v.toString().trim().replaceAll(',', '.')) ?? 0;
+  final d = double.tryParse(v.toString().trim().replaceAll(',', '.'));
+  return d != null && d.isFinite ? d : 0;
 }
 
 String firstNonEmpty(List<dynamic> values) {

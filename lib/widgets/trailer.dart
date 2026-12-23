@@ -31,7 +31,7 @@ Future<String?> movieTrailer(Movie m, MovieInfo? info) async {
     try {
       final date = info?.releaseDate ?? '';
       final id =
-          (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, date.length >= 4 ? date.substring(0, 4) : '');
+          (info?.tmdb ?? 0) > 0 ? info!.tmdb : await Tmdb.findMovie(m.name, yearOf(date));
       final t = id == null ? null : await Tmdb.trailer('movie', id);
       if (t != null) return t;
     } catch (_) {}
@@ -51,6 +51,26 @@ Future<String?> seriesTrailer(int tmdb, String serverTrailer) async {
 
 /// Faut-il lancer les bandes-annonces automatiquement ?
 bool get trailersWanted => AppState.I.trailers && !AppState.I.lite && (Platform.isAndroid || Platform.isIOS);
+
+/// Page web du lecteur YouTube : démarre sans qu'on touche l'écran, et prévient via `onMessage`.
+WebViewController _webPlayer(String html, void Function(String) onMessage) {
+  PlatformWebViewControllerCreationParams params = const PlatformWebViewControllerCreationParams();
+  if (WebViewPlatform.instance is WebKitWebViewPlatform) {
+    params = WebKitWebViewControllerCreationParams(
+      allowsInlineMediaPlayback: true,
+      mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
+    );
+  }
+  final c = WebViewController.fromPlatformCreationParams(params)
+    ..setJavaScriptMode(JavaScriptMode.unrestricted)
+    ..setBackgroundColor(Colors.black)
+    ..addJavaScriptChannel('Bridge', onMessageReceived: (m) => onMessage(m.message));
+  if (c.platform is AndroidWebViewController) {
+    (c.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
+  }
+  c.loadHtmlString(html, baseUrl: 'https://dreguel.github.io/');
+  return c;
+}
 
 /// Lecteur YouTube muet, sans commandes, posé à la place de l'image.
 /// Il n'apparaît qu'une fois la vidéo réellement lancée, et disparaît dès qu'on quitte la page
@@ -97,30 +117,15 @@ function stopVideo(){if(player&&player.stopVideo)player.stopVideo();}
 </script></body></html>''';
 
   void _create() {
-    PlatformWebViewControllerCreationParams params = const PlatformWebViewControllerCreationParams();
-    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
-      params = WebKitWebViewControllerCreationParams(
-        allowsInlineMediaPlayback: true,
-        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-      );
-    }
-    final c = WebViewController.fromPlatformCreationParams(params)
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
-      ..addJavaScriptChannel('Bridge', onMessageReceived: (m) {
+    _c = _webPlayer(_html(widget.videoId), (m) {
         if (!mounted) return;
-        if (m.message == 'playing') {
+        if (m == 'playing') {
           setState(() => playing = true);
           if (widget.sound) _c?.runJavaScript('setMuted(false)');
         } else {
           setState(() => stopped = true); // fin ou erreur : on revient à l'image
         }
       });
-    if (c.platform is AndroidWebViewController) {
-      (c.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
-    }
-    c.loadHtmlString(_html(widget.videoId), baseUrl: 'https://dreguel.github.io/');
-    _c = c;
   }
 
   @override
@@ -265,19 +270,9 @@ function stopVideo(){if(player&&player.stopVideo)player.stopVideo();}
   @override
   void initState() {
     super.initState();
-    PlatformWebViewControllerCreationParams params = const PlatformWebViewControllerCreationParams();
-    if (WebViewPlatform.instance is WebKitWebViewPlatform) {
-      params = WebKitWebViewControllerCreationParams(
-        allowsInlineMediaPlayback: true,
-        mediaTypesRequiringUserAction: const <PlaybackMediaTypes>{},
-      );
-    }
-    final c = WebViewController.fromPlatformCreationParams(params)
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.black)
-      ..addJavaScriptChannel('Bridge', onMessageReceived: (m) {
+    _c = _webPlayer(_html(widget.videoId), (m) {
         if (!mounted) return;
-        switch (m.message) {
+        switch (m) {
           case 'playing':
             setState(() {
               playing = true;
@@ -295,11 +290,6 @@ function stopVideo(){if(player&&player.stopVideo)player.stopVideo();}
             setState(() => failed = true);
         }
       });
-    if (c.platform is AndroidWebViewController) {
-      (c.platform as AndroidWebViewController).setMediaPlaybackRequiresUserGesture(false);
-    }
-    c.loadHtmlString(_html(widget.videoId), baseUrl: 'https://dreguel.github.io/');
-    _c = c;
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
