@@ -1,0 +1,43 @@
+# Rendu de l'intro 3D (Blender), réparti sur 20 machines. → branche intro3d-video
+name: Intro 3D
+on:
+  push:
+    branches: [intro3d-rendu]
+permissions:
+  contents: write
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
+          pip install -q bpy==5.3.1 fonttools OpenEXR opencv-python-headless numpy
+          F=$(python -c "print(','.join(str(i) for i in range(118) if i%20==${{ matrix.lot }}))")
+          mkdir -p o p
+          python tool/intro3d/scene.py $F o 1920 1080 40 | grep -E "Error|Saved" || true
+          python tool/intro3d/post.py o p
+          ls p
+      - uses: actions/upload-artifact@v4
+        with: {name: 'p-${{ matrix.lot }}', path: p, retention-days: 2}
+  video:
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: p, merge-multiple: true}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ls p | wc -l
+          mkdir /tmp/o
+          ffmpeg -v error -y -framerate 30 -i p/%04d.png -i assets/intro_eclipse.m4a -vf "tpad=stop_mode=clone:stop_duration=1" -c:v libx264 -preset slow -crf 17 -pix_fmt yuv420p -c:a copy -t 4.4 -movflags +faststart /tmp/o/intro_3d.mp4
+          cd /tmp/o && git init -q -b intro3d-video && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro 3D"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" intro3d-video
