@@ -79,7 +79,7 @@ def aller_sur(*mots):
     raise Rate(f'bouton {mots[0]} introuvable à la télécommande : {" > ".join(chemin)}')
 def e_intro():
     """Intro Bibliothèque : la vidéo, le plan dessiné avec les affiches (13 à 16,6 s), puis la vidéo."""
-    lancer(); ordre('reglage:introStyle:biblio'); time.sleep(1); ordre('intro'); t0 = time.time()
+    ordre('reglage:introStyle:biblio'); time.sleep(1); ordre('intro'); t0 = time.time()
     for i in range(46):
         photo(f'intro_{i:02d}_{time.time() - t0:05.1f}'.replace('.', '-')); time.sleep(.45)
     verifie(vivant(), "l'appli tourne encore après l'intro")
