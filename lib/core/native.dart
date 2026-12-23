@@ -55,16 +55,17 @@ class Native {
 
   /// Joue l'intro en vidéo par-dessus l'appli (TV ; partout pour Éclipse 3D). Répond quand l'image est finie ([end], en
   /// secondes) ou passée ; faux si l'appareil n'a pas pu la lire.
-  static Future<bool> introVideo(String name, {required bool sound, required double end}) async {
+  /// Pendant [gap], l'image de la vidéo s'efface (le son continue) et laisse voir l'appli.
+  static Future<bool> introVideo(String name, {required bool sound, required double end, (double, double)? gap}) async {
     if (!canSwitchIcon) return false;
     try {
-      return await _ch.invokeMethod<bool>('introVideo', {'name': name, 'sound': sound, 'end': (end * 1000).round()}) ?? false;
+      return await _ch.invokeMethod<bool>('introVideo', {'name': name, 'sound': sound, 'end': (end * 1000).round(), if (gap != null) 'gapFrom': (gap.$1 * 1000).round(), if (gap != null) 'gapTo': (gap.$2 * 1000).round()}) ?? false;
     } catch (_) {
       return false;
     }
   }
 
-  /// Où en est le son.
+  /// Où en est le son (ou la vidéo) de l'intro.
   static Future<double?> introPosition() => _seconds('introPosition');
 
   static Future<double?> _seconds(String method, [Map<String, Object>? args]) async {

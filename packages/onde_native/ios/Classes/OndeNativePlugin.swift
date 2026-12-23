@@ -39,12 +39,18 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       intro = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
       result(intro?.play() == true ? Int((intro?.currentTime ?? 0) * 1000) : -1)
     case "introPosition":
+      if introView != nil, let p = introPlayer {
+        let t = p.currentTime().seconds
+        result(t.isFinite ? Int(max(0, t) * 1000) : -1)
+        return
+      }
       result(intro?.isPlaying == true ? Int((intro?.currentTime ?? 0) * 1000) : -1)
     case "introVideo":
       let args = call.arguments as? [String: Any]
       playIntroVideo(
         args?["name"] as? String ?? "", sound: args?["sound"] as? Bool ?? true,
-        end: Double(args?["end"] as? Int ?? 0) / 1000, result: result)
+        end: Double(args?["end"] as? Int ?? 0) / 1000,
+        gap: [args?["gapFrom"] as? Int, args?["gapTo"] as? Int].compactMap { $0 }.map { Double($0) / 1000 }, result: result)
     case "stopIntro":
       intro?.setVolume(0, fadeDuration: 0.3)
       if introView != nil {
@@ -100,8 +106,9 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
   private var introPlayer: AVPlayer?
   private var introAnswer: FlutterResult?
   private var introObserver: Any?
+  private var introGap: Any?
 
-  private func playIntroVideo(_ name: String, sound: Bool, end: Double, result: @escaping FlutterResult) {
+  private func playIntroVideo(_ name: String, sound: Bool, end: Double, gap: [Double], result: @escaping FlutterResult) {
     closeIntroVideo(false)
     guard end > 0, let host = topController()?.view.window,
           let path = Bundle.main.path(forResource: assetKey("assets/intro_\(name).mp4"), ofType: nil) else {
@@ -125,6 +132,12 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
     introObserver = player.addBoundaryTimeObserver(
       forTimes: [NSValue(time: CMTime(seconds: end, preferredTimescale: 600))], queue: .main
     ) { [weak self] in self?.closeIntroVideo(true) }
+    if gap.count == 2 {
+      // L'image s'efface de gap[0] à gap[1], le son continue : l'appli dessine ce plan elle-même
+      introGap = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main) { [weak self] t in
+        self?.introView?.isHidden = t.seconds >= gap[0] && t.seconds < gap[1]
+      }
+    }
     player.play()
     // Rien au bout de 3 s : l'intro dessinée prend le relais
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak player] in
@@ -137,6 +150,8 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
   private func closeIntroVideo(_ ok: Bool) {
     if let o = introObserver { introPlayer?.removeTimeObserver(o) }
     introObserver = nil
+    if let g = introGap { introPlayer?.removeTimeObserver(g) }
+    introGap = nil
     introView?.removeFromSuperview()
     introView = nil
     if !ok { introPlayer = nil }

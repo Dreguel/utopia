@@ -10,6 +10,7 @@ import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/native.dart';
 import 'common.dart' show VeilIn;
+import 'intro_biblio.dart';
 import 'intro_films.dart';
 import 'intro_sync.dart';
 import 'sleigh.dart';
@@ -25,6 +26,7 @@ import 'sleigh.dart';
 /// Sur TV, la puce graphique est trop lente : la même animation est jouée en vidéo
 /// (assets/intro_<son>.mp4, fabriquée par .github/workflows/intro.yml).
 /// Éclipse 3D : la même histoire filmée en vraie 3D, en vidéo sur tous les appareils.
+/// Bibliothèque : film 3D de 27 s, avec un plan dessiné en direct (intro_biblio.dart).
 /// Noël : d'abord la lune et le traîneau du père Noël ([UtopiaIntro.prelude] secondes), puis la même en rouge et or. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
@@ -41,13 +43,15 @@ class UtopiaIntro extends StatefulWidget {
   State<UtopiaIntro> createState() => _UtopiaIntroState();
 }
 
-class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStateMixin {
+class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin {
   late final bool _show;
   AnimationController? _c;
   Timer? _resync;
   bool _reveal = false; // vidéo finie : l'appli apparaît sous un voile qui se dissipe
   bool _video = false; // TV et Éclipse 3D : l'intro est une vidéo, l'appli se prépare derrière
   late final String _style = AppState.I.introStyle;
+  BiblioShot? _shot; // « Bibliothèque » : le plan dessiné avec les vraies affiches
+  AnimationController? _live; // suit la vidéo, pour ce plan
   FilmWall? _wall; // « Mes films » : le mur d'affiches préparé d'avance
   late double _length = UtopiaIntro.length + (_style == 'noel' ? UtopiaIntro.prelude : 0);
   late double _exit = _length - UtopiaIntro.length + UtopiaIntro.exit;
@@ -68,7 +72,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     // Les touches de la télécommande passent l'intro, sans toucher au focus de l'accueil
     HardwareKeyboard.instance.addHandler(_onKey);
     // Le mur d'affiches se renouvelle tout seul chaque semaine, une fois l'appli tranquille
-    if (_style == 'films') Timer(const Duration(seconds: 25), FilmWall.prepare);
+    if (_style == 'films' || _style == 'biblio') Timer(const Duration(seconds: 45), FilmWall.prepare);
   }
 
   /// L'image part quand le son sort vraiment (une TV peut mettre un moment à le lancer), puis se
@@ -93,12 +97,21 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     // Noël et « Mes films » ont leur propre son, sauf si l'intro est réglée sans son
     final own = _wall != null ? 'cinema' : (_style == 'noel' ? 'noel' : chosen);
     final sound = chosen.isEmpty ? '' : own;
-    final cinema = _style == '3d'; // rendue d'avance dans Blender (tool/intro3d), en large et en hauteur
+    if (_style == 'biblio') {
+      final shot = await BiblioShot.load();
+      if (!mounted) return shot?.dispose();
+      if (c.isAnimating || c.value > 0) return shot?.dispose();
+      _shot = shot;
+      if (shot != null) _followVideo();
+    }
+    final cinema = _style == '3d' || _style == 'biblio'; // rendue d'avance dans Blender (tool/intro3d, tool/biblio), en large et en hauteur
     if (cinema || Native.isTv && _wall == null) {
       setState(() => _video = true);
       final screen = View.of(context).physicalSize;
-      final name = cinema ? (screen.height > screen.width ? '3d_debout' : '3d') : (own.isEmpty ? 'eclipse' : own);
-      final ok = await Native.introVideo(name, sound: sound.isNotEmpty, end: cinema ? 3.88 : _length - 0.05);
+      final name = cinema ? '$_style${screen.height > screen.width ? '_debout' : ''}' : (own.isEmpty ? 'eclipse' : own);
+      final ok = await Native.introVideo(name, sound: sound.isNotEmpty, end: _style == 'biblio' ? BiblioShot.end : (cinema ? 3.88 : _length - 0.05),
+          gap: _shot == null ? null : (BiblioShot.from, BiblioShot.to));
+      _live?.stop();
       if (!mounted) return;
       setState(() => _video = false);
       if (ok) {
@@ -122,6 +135,16 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     });
   }
 
+  /// Le plan en direct se cale sur la position de la vidéo, vérifiée plusieurs fois par seconde.
+  void _followVideo() {
+    final live = _live = AnimationController(vsync: this, upperBound: 40, duration: const Duration(seconds: 40));
+    _resync = Timer.periodic(const Duration(milliseconds: 250), (timer) async {
+      final now = await Native.introPosition();
+      if (!mounted || !_video) return timer.cancel();
+      if (now != null && now > 0 && (!live.isAnimating || (now - live.value).abs() > 0.03)) live.forward(from: now);
+    });
+  }
+
   bool _onKey(KeyEvent e) {
     final c = _c;
     if (c == null || c.isCompleted) return false;
@@ -134,6 +157,8 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
     HardwareKeyboard.instance.removeHandler(_onKey);
     _resync?.cancel();
     _wall?.dispose();
+    _live?.dispose();
+    _shot?.dispose();
     _c?.dispose();
     super.dispose();
   }
@@ -170,7 +195,9 @@ class _UtopiaIntroState extends State<UtopiaIntro> with SingleTickerProviderStat
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _skip,
-              child: _video
+              child: _video && _shot != null
+                  ? RepaintBoundary(child: CustomPaint(painter: BiblioShotPainter(_live!, _shot!), size: Size.infinite))
+                  : _video
                   ? ColoredBox(color: _style == 'noel' ? _IntroPainter.redNight : _IntroPainter.night)
                   : RepaintBoundary(
                 child: CustomPaint(

@@ -47,6 +47,9 @@ flutter:
     - assets/intro_eclipse.m4a
     - assets/intro_eclipse.mp4
     - assets/intro_3d.mp4
+    - assets/intro_biblio.mp4
+    - assets/intro_biblio_debout.mp4
+    - assets/intro_biblio_mur.jpg
     - assets/intro_3d_debout.mp4
     - assets/intro_pulsar.m4a
     - assets/intro_pulsar.mp4

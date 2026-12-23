@@ -475,7 +475,15 @@ class MainActivity : FlutterActivity() {
         (box?.parent as? android.view.ViewGroup)?.removeView(box)
     }
 
-    private fun playIntroVideo(name: String, sound: Boolean, endMs: Int, result: MethodChannel.Result) {
+    /** Montre ou efface l'image sans arrêter la lecture. */
+    private fun showIntroBox(box: android.widget.FrameLayout, on: Boolean) {
+        val size = if (on) -1 else 1
+        if (box.layoutParams?.width == size) return
+        box.setBackgroundColor(if (on) 0xFF08080E.toInt() else 0)
+        box.layoutParams = box.layoutParams.apply { width = size; height = size }
+    }
+
+    private fun playIntroVideo(name: String, sound: Boolean, endMs: Int, gap: IntRange?, result: MethodChannel.Result) {
         closeIntroVideo(false)
         introAnswer = result
         val main = android.os.Handler(mainLooper)
@@ -521,6 +529,7 @@ class MainActivity : FlutterActivity() {
                 if (introBox !== box || introAnswer == null) return
                 val at = try { introVideo?.currentPosition ?: 0 } catch (e: Exception) { 0 }
                 if (at >= endMs) return hideIntroVideo()
+                if (gap != null) showIntroBox(box, at !in gap)
                 // Rien au bout de 3 s : on n'attend pas
                 if (at == 0 && android.os.SystemClock.uptimeMillis() - born > 3000) return closeIntroVideo(false)
                 main.postDelayed(this, 16)
@@ -613,9 +622,10 @@ class MainActivity : FlutterActivity() {
                         result.success(-1)
                     }
                 }
-                "introPosition" -> result.success(try { intro?.currentPosition ?: -1 } catch (e: Exception) { -1 })
+                "introPosition" -> result.success(try { (introVideo ?: intro)?.currentPosition ?: -1 } catch (e: Exception) { -1 })
                 "introVideo" -> playIntroVideo(
-                    call.argument<String>("name")!!, call.argument<Boolean>("sound") == true, call.argument<Int>("end")!!, result)
+                    call.argument<String>("name")!!, call.argument<Boolean>("sound") == true, call.argument<Int>("end")!!,
+                    call.argument<Int>("gapFrom")?.let { it until (call.argument<Int>("gapTo") ?: it) }, result)
                 "stopIntro" -> {
                     fadeIntro(1f)
                     if (introVideo != null) {
