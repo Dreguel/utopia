@@ -46,7 +46,7 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Générer les captures
-        run: flutter test shots/shots_test.dart --update-goldens || true
+        run: flutter test shots/ --update-goldens || true
       - name: Publier les captures sur la branche « captures »
         run: |
           mkdir -p /tmp/cap && cp shots/out/*.png /tmp/cap/ 2>/dev/null || true
