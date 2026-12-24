@@ -147,6 +147,11 @@ void rebuildEverything() {
   WidgetsBinding.instance.rootElement?.visitChildren(visit);
 }
 
+/// Fond de Noël : une ombre sous les textes de la page, pour lire du blanc posé sur la neige.
+TextTheme _onSnow(TextTheme t) => !Look.cur.snow
+    ? t
+    : t.copyWith(bodyMedium: t.bodyMedium?.copyWith(shadows: const [Shadow(color: Color(0xF0240409), blurRadius: 3), Shadow(color: Color(0xC0240409), offset: Offset(0, 1), blurRadius: 9)]));
+
 /// Transition d'écran : zoom habituel, mais sur TV et appareil modeste un voile
 /// uni se dissipe pendant que la page monte (aucun calque transparent plein écran). Peint aussi le dégradé d'arrière-plan derrière chaque page
 /// quand le profil en a choisi un.
@@ -263,7 +268,7 @@ ThemeData buildTheme() {
     ),
     focusColor: Colors.white24,
     splashFactory: InkRipple.splashFactory,
-    textTheme: base.textTheme.apply(bodyColor: C.text, displayColor: C.text, fontFamily: font),
+    textTheme: _onSnow(base.textTheme.apply(bodyColor: C.text, displayColor: C.text, fontFamily: font)),
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,

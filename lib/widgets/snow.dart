@@ -116,7 +116,7 @@ class _SnowPainter extends CustomPainter {
   /// Flocons : place, hauteur, distance (0 loin, 1 tout près), hasard. Beaucoup de loin, peu de près.
   static final _flakes = () {
     final r = math.Random(24);
-    return List.generate(150, (i) => (r.nextDouble(), r.nextDouble(), math.pow(r.nextDouble(), 2.6).toDouble(), r.nextDouble()));
+    return List.generate(150, (i) => (r.nextDouble(), r.nextDouble(), math.pow(r.nextDouble(), 3.4).toDouble(), r.nextDouble()));
   }();
 
   @override
@@ -154,7 +154,7 @@ class _SnowPainter extends CustomPainter {
       src[i * 4 + 1] = (k ~/ 4) * _cell;
       src[i * 4 + 2] = src[i * 4] + _cell;
       src[i * 4 + 3] = src[i * 4 + 1] + _cell;
-      final light = z > 0.62 ? 0.50 : 0.62 + 0.38 * math.min(1, z * 3.2);
+      final light = z > 0.62 ? 0.30 + 0.25 * r : 0.62 + 0.38 * math.min(1, z * 3.2);
       col[i] = Color.fromRGBO(255, 255, 255, light).toARGB32();
     }
     canvas.drawRawAtlas(art[0], xf, src, col, BlendMode.modulate, null, Paint()..filterQuality = FilterQuality.medium);
