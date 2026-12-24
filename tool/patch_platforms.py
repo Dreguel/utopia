@@ -524,12 +524,17 @@ class MainActivity : FlutterActivity() {
         })
         addContentView(box, android.view.ViewGroup.LayoutParams(-1, -1))
         val born = android.os.SystemClock.uptimeMillis()
+        var step = 0
         main.post(object : Runnable {
             override fun run() {
                 if (introBox !== box || introAnswer == null) return
                 val at = try { introVideo?.currentPosition ?: 0 } catch (e: Exception) { 0 }
                 if (at >= endMs) return hideIntroVideo()
-                if (gap != null) showIntroBox(box, at !in gap)
+                // Position irrégulière selon les appareils : on cache une fois, on remontre une fois
+                if (gap != null) {
+                    if (step == 0 && at >= gap.first) { step = 1; showIntroBox(box, false) }
+                    if (step == 1 && at > gap.last) { step = 2; showIntroBox(box, true) }
+                }
                 // Rien au bout de 3 s : on n'attend pas
                 if (at == 0 && android.os.SystemClock.uptimeMillis() - born > 3000) return closeIntroVideo(false)
                 main.postDelayed(this, 16)

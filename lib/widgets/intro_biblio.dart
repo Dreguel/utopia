@@ -2,9 +2,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../core/native.dart';
 import 'intro_biblio_plan.dart';
 import 'intro_films.dart';
 
@@ -38,9 +41,57 @@ class BiblioShot {
   }
 }
 
+/// Horloge qui suit la vidéo sans jamais sauter ni reculer. La position donnée par l'appareil est
+/// irrégulière : on avance d'un pas égal, un peu plus vite ou un peu moins vite pour la rejoindre.
+class VideoClock extends ValueNotifier<double> {
+  late final Ticker _ticker;
+  Duration _last = Duration.zero;
+  double _late = 0; // retard restant à rattraper, en secondes
+  bool _started = false;
+  VideoClock(TickerProvider vsync) : super(0) {
+    _ticker = vsync.createTicker(tick);
+  }
+
+  bool get started => _started;
+
+  @visibleForTesting
+  void tick(Duration now) {
+    final dt = (now - _last).inMicroseconds / 1e6;
+    _last = now;
+    if (dt <= 0) return;
+    final fix = (_late * 1.6).clamp(-0.18, 0.18) * dt; // 18 % au plus : invisible à l'œil
+    _late -= fix;
+    value += dt + fix;
+  }
+
+  /// Position mesurée de la vidéo.
+  void follow(double now) {
+    final gap = now - value;
+    if (!_started) {
+      _started = true;
+      value = now;
+      _last = Duration.zero;
+      _ticker.start();
+    } else if (gap.abs() > 0.8) {
+      value = now;
+      _late = 0;
+    } else {
+      _late += (gap - _late) * 0.35; // une mesure isolée compte peu
+    }
+  }
+
+  void stop() => _ticker.stop();
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+}
+
 class BiblioShotPainter extends CustomPainter {
   /// Position dans la vidéo, en secondes.
-  final Animation<double> clock;
+  final ValueListenable<double> clock;
   final BiblioShot shot;
   BiblioShotPainter(this.clock, this.shot) : super(repaint: clock);
 
@@ -49,7 +100,10 @@ class BiblioShotPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF050302));
-    final t = clock.value - BiblioShot.from;
+    var t = clock.value - BiblioShot.from;
+    // Répétition derrière la vidéo, sans être vu : la puce graphique charge les images maintenant,
+    // pas au moment où le plan apparaît
+    if (clock.value > 1.2 && clock.value < 1.9) t = (clock.value - 1.2) * 5;
     if (t < -0.4 || t > BiblioShot.to - BiblioShot.from + 0.4) return;
     final k = t.clamp(0.0, 3.6);
     canvas.save();
@@ -98,6 +152,7 @@ class BiblioShotPainter extends CustomPainter {
       canvas.drawRawAtlas(shot.wall.sheet, Float32List.sublistView(xf, 0, j * 4), rects, Int32List.sublistView(col, 0, j), BlendMode.modulate, null, p);
     }
     canvas.restore();
+    if (Native.isTv) return; // les deux voiles plein écran coûtent trop cher sur une TV
     // Un reflet qui glisse sur les affiches, et les bords plus sombres comme dans la vidéo
     final r = Offset.zero & size, g = -0.3 + 1.6 * k / 3.6;
     canvas.drawRect(
