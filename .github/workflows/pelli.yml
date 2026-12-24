@@ -1,0 +1,75 @@
+name: Intro Pellicule
+on:
+  push:
+    branches: [pelli-rendu]
+permissions:
+  contents: write
+jobs:
+  tv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        lot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
+          pip install -q bpy==5.3.1 opencv-python-headless numpy
+          cd pelli && python pelli.py -- film 1920 1080 48 ${{ matrix.lot }} 16 $PWD/o  2>&1 | grep -E "Error|ok " || true
+          python post.py o p && ls p | wc -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'tv-${{ matrix.lot }}', path: pelli/p, retention-days: 3}
+  film_tv:
+    needs: tv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'tv-*', path: p, merge-multiple: true}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          test $(ls p | wc -l) = 480
+          mkdir /tmp/o
+          ffmpeg -v error -y -framerate 24 -i p/%04d.png -c:v libx264 -preset slow -crf 17 -maxrate 30M -bufsize 40M -pix_fmt yuv420p -movflags +faststart /tmp/o/pelli.mp4
+          cd /tmp/o && git init -q -b pelli-tv && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro Pellicule"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pelli-tv
+  debout:
+    needs: tv
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        lot: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6
+          pip install -q bpy==5.3.1 opencv-python-headless numpy
+          cd pelli && python pelli.py -- film 900 1950 48 ${{ matrix.lot }} 16 $PWD/o debout 2>&1 | grep -E "Error|ok " || true
+          python post.py o p && ls p | wc -l
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'debout-${{ matrix.lot }}', path: pelli/p, retention-days: 3}
+  film_debout:
+    needs: debout
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'debout-*', path: p, merge-multiple: true}
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          test $(ls p | wc -l) = 480
+          mkdir /tmp/o
+          ffmpeg -v error -y -framerate 24 -i p/%04d.png -c:v libx264 -preset slow -crf 17 -maxrate 30M -bufsize 40M -pix_fmt yuv420p -movflags +faststart /tmp/o/pelli.mp4
+          cd /tmp/o && git init -q -b pelli-debout && git config user.name Dreguel && git config user.email dreguel01@gmail.com && git add -A && git commit -qm "Intro Pellicule"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pelli-debout
