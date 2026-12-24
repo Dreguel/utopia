@@ -66,7 +66,10 @@ def e_telecommande():
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); time.sleep(5)
     p = etat()['lecteur']['position']; touche('avance'); attendre("l'avance rapide", lambda e: e['lecteur']['position'] > p + 22, 9)
     touche('pause'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); touche('pause'); attendre('la relance', lambda e: e['lecteur']['joue'], 8)
-    touche('bas', 'bas', 'bas'); time.sleep(1); f = etat().get('focus') or {}; photo('options'); touche('retour', 'retour', 'retour', pause=1); attendre('la sortie du lecteur', lambda e: 'lecteur' not in e, 10); return f"sélection sur « {' '.join(f.get('textes', []))} »"
+    touche('bas', 'bas', 'bas'); time.sleep(1); f = etat().get('focus') or {}; photo('options')
+    for _ in range(4): # un retour de trop quitterait l'appli
+        if 'lecteur' in etat(): touche('retour', pause=1.6)
+    attendre('la sortie du lecteur', lambda e: 'lecteur' not in e, 10); return f"sélection sur « {' '.join(f.get('textes', []))} »"
 def ou(e=None): f = (e or etat()).get('focus') or {}; return f"{f.get('nom', '')}[{' '.join(x for x in f.get('textes', []) if x)[:30]}]"
 def aller_sur(*mots):
     """Télécommande : descend jusqu'aux options du lecteur puis va à droite jusqu'au bouton voulu."""
@@ -89,6 +92,7 @@ def e_intro():
     verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
+    if not TV: return 'sans objet sur téléphone'
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); suivi = [ou()]; time.sleep(6); suivi.append(ou())
     touche('haut', pause=.6)
     for tour in range(5):
