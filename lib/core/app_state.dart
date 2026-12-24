@@ -322,6 +322,7 @@ class AppState extends ChangeNotifier {
     MapEntry('auto', 'Automatique'),
     MapEntry('eclipse', 'Éclipse'),
     MapEntry('3d', 'Éclipse 3D'),
+    MapEntry('pelli', 'Pellicule'),
     MapEntry('biblio', 'Bibliothèque'),
     MapEntry('noel', 'Noël'),
     MapEntry('films', 'Mes films'),

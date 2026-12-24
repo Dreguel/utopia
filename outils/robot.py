@@ -90,6 +90,11 @@ def e_intro():
         t0 = time.time(); time.sleep(d - .5); a = time.time() - t0; photo('intro_tmp'); b = time.time() - t0
         os.rename(f'{O.sortie}/intro_tmp.png', f'{O.sortie}/intro_{k}_{a:04.1f}_a_{b:04.1f}'.replace('.', '-') + '.png'); time.sleep(max(0, 32 - b))
     verifie(vivant(), "l'appli tourne encore après l'intro")
+def e_pellicule():
+    """Intro Pellicule : la vidéo entière, puis l'appli"""
+    ordre('intro:pelli')
+    for i, d in enumerate((7, 6, 5, 25)): time.sleep(d); photo(f'pelli_{i}')
+    verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
     if not TV: return 'sans objet sur téléphone'
@@ -173,7 +178,7 @@ def e_singe():
     return f'{O.touches} touches, {len(vus)} textes différents vus'
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
-ESSAIS.sort(key=lambda e: e[0] == 'intro') # le plus lourd pour le simulateur : en dernier
+ESSAIS.sort(key=lambda e: e[0] in ('intro', 'pellicule')) # le plus lourd pour le simulateur : en dernier
 def main():
     details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:

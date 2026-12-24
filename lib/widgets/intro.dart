@@ -27,6 +27,7 @@ import 'sleigh.dart';
 /// (assets/intro_<son>.mp4, fabriquée par .github/workflows/intro.yml).
 /// Éclipse 3D : la même histoire filmée en vraie 3D, en vidéo sur tous les appareils.
 /// Bibliothèque : film 3D de 27 s, avec un plan dessiné en direct (intro_biblio.dart).
+/// Pellicule : film 3D de 20 s, du projecteur aux lettres d'acier.
 /// Noël : d'abord la lune et le traîneau du père Noël ([UtopiaIntro.prelude] secondes), puis la même en rouge et or. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
@@ -104,12 +105,12 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
       _shot = shot;
       if (shot != null) _followVideo();
     }
-    final cinema = _style == '3d' || _style == 'biblio'; // rendue d'avance dans Blender (tool/intro3d, tool/biblio), en large et en hauteur
-    if (cinema || Native.isTv && _wall == null) {
+    final cinema = const {'3d': 3.88, 'biblio': BiblioShot.end, 'pelli': 19.9}[_style]; // fin des films rendus d'avance dans Blender (tool/), en large et en hauteur
+    if (cinema != null || Native.isTv && _wall == null) {
       setState(() => _video = true);
       final screen = View.of(context).physicalSize;
-      final name = cinema ? '$_style${screen.height > screen.width ? '_debout' : ''}' : (own.isEmpty ? 'eclipse' : own);
-      final ok = await Native.introVideo(name, sound: sound.isNotEmpty, end: _style == 'biblio' ? BiblioShot.end : (cinema ? 3.88 : _length - 0.05),
+      final name = cinema != null ? '$_style${screen.height > screen.width ? '_debout' : ''}' : (own.isEmpty ? 'eclipse' : own);
+      final ok = await Native.introVideo(name, sound: sound.isNotEmpty, end: cinema ?? _length - 0.05,
           gap: _shot == null ? null : (BiblioShot.from, BiblioShot.to));
       _live?.stop();
       if (!mounted) return;
