@@ -7,10 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
-import '../core/theme.dart';
 
 /// Neige du fond de Noël : des flocons tombent derrière la page et s'accumulent en bas tant qu'on
-/// se promène dans l'appli. Lancer une lecture fait tout fondre ([melt]).
+/// se promène dans l'appli. Elle tombe sans jamais s'arrêter. Lancer une lecture fait tout fondre ([melt]).
+/// Congères et flocons sont de vraies images (tool/neige) : tout tient en trois dessins par image.
 /// Une seule horloge pour toutes les pages : la neige continue d'un écran à l'autre.
 class Snow extends ChangeNotifier {
   Snow._();
@@ -20,39 +20,52 @@ class Snow extends ChangeNotifier {
   double fallen = 0; // secondes de neige accumulée
   int _layers = 0, _fronts = 0;
   Timer? _timer;
-  DateTime _busyUntil = DateTime(0);
 
   /// Un film se lance : on repart d'un sol nu.
   static void melt() => I.fallen = 0;
 
   /// Part de la hauteur de l'écran couverte : vite visible, puis de plus en plus lente.
-  double get depth => 0.36 * (1 - math.exp(-fallen / 900));
+  double get depth => 0.20 * (1 - math.exp(-fallen / 600));
+
+  List<ui.Image>? _art; // flocons, congère du fond, congère de devant
+  bool _loading = false;
+
+  Future<void> load() async {
+    if (_art != null || _loading) return;
+    _loading = true;
+    try {
+      _art = [
+        for (final n in ['flocons.png', 'sol1.webp', 'sol2.webp'])
+          await rootBundle.load('assets/neige_$n').then((b) async {
+            final codec = await ui.instantiateImageCodec(b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
+            final img = (await codec.getNextFrame()).image;
+            codec.dispose();
+            return img;
+          }),
+      ];
+      notifyListeners();
+    } catch (_) {
+      _loading = false; // on réessaiera à la page suivante
+    }
+  }
 
   void _attach() {
+    load();
     if (_layers++ > 0) return;
-    HardwareKeyboard.instance.addHandler(_onKey);
-    final step = Duration(milliseconds: AppState.I.lite ? 66 : (AppState.I.fades ? 33 : 50));
+    final step = Duration(milliseconds: AppState.I.lite ? 50 : 33);
     _timer = Timer.periodic(step, (_) => _tick(step.inMilliseconds / 1000));
   }
 
   void _detach() {
     if (--_layers > 0) return;
-    HardwareKeyboard.instance.removeHandler(_onKey);
     _timer?.cancel();
     _timer = null;
-  }
-
-  /// Appareil modeste : la neige se fige pendant qu'on navigue, la sélection reste fluide.
-  bool _onKey(KeyEvent e) {
-    if (!AppState.I.fades) _busyUntil = DateTime.now().add(const Duration(milliseconds: 260));
-    return false;
   }
 
   void _tick(double dt) {
     final st = WidgetsBinding.instance.lifecycleState;
     if (st != null && st != AppLifecycleState.resumed) return;
     fallen += dt;
-    if (DateTime.now().isBefore(_busyUntil)) return;
     time += dt;
     notifyListeners();
   }
@@ -89,115 +102,76 @@ class _SnowLayerState extends State<SnowLayer> {
     // Page cachée derrière une autre (ou derrière le lecteur) : tout s'arrête
     _set(TickerMode.of(context));
     return IgnorePointer(
-      child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(C.bg, AppState.I.lite, widget.front), size: Size.infinite)),
+      child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(AppState.I.lite, widget.front), size: Size.infinite)),
     );
   }
 }
 
 class _SnowPainter extends CustomPainter {
-  final Color bg;
   final bool lite, front;
-  _SnowPainter(this.bg, this.lite, this.front) : super(repaint: Snow.I);
+  _SnowPainter(this.lite, this.front) : super(repaint: Snow.I);
 
-  /// Flocons : place de départ, vitesse, balancement, phase (toujours les mêmes).
+  static const _cell = 96.0;
+
+  /// Flocons : place, hauteur, distance (0 loin, 1 tout près), hasard. Beaucoup de loin, peu de près.
   static final _flakes = () {
     final r = math.Random(24);
-    return List.generate(96, (i) => (r.nextDouble(), r.nextDouble(), r.nextDouble(), r.nextDouble()));
+    return List.generate(150, (i) => (r.nextDouble(), r.nextDouble(), math.pow(r.nextDouble(), 3.4).toDouble(), r.nextDouble()));
   }();
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty || !front && Snow.I._fronts > 0) return;
-    final t = Snow.I.time, w = size.width, h = size.height;
-    Offset at((double, double, double, double) f, double speed, double sway) {
-      final y = (f.$2 + t * speed * (0.75 + 0.5 * f.$3)) % 1.0;
-      final x = (f.$1 + sway * math.sin(t * (0.35 + 0.5 * f.$4) + f.$4 * 6.28)) % 1.0;
-      return Offset(x * w, y * (h + 24) - 12);
+    final art = Snow.I._art;
+    if (art == null || size.isEmpty || !front && Snow.I._fronts > 0) return;
+    final t = Snow.I.time, w = size.width, h = size.height, deep = Snow.I.depth * h;
+    final white = Paint()..filterQuality = FilterQuality.medium;
+
+    // Le tapis : deux vraies congères, celle du fond un peu plus haute et dans l'ombre
+    if (deep > 1) {
+      _drift(canvas, size, art[2], deep * 1.22, white..colorFilter = const ColorFilter.mode(Color(0xFFB9C6E2), BlendMode.modulate));
     }
 
-    // Trois profondeurs de points : trois dessins seulement, même sur une TV
-    final n = lite ? 14 : 26;
-    for (final (k, width, speed, a) in [(0, 2.2, 0.028, 0.34), (1, 3.4, 0.042, 0.5), (2, 5.0, 0.060, 0.62)]) {
-      final pts = Float32List(n * 2);
-      for (var i = 0; i < n; i++) {
-        final p = at(_flakes[k * 26 + i], speed, 0.014 + 0.008 * k);
-        pts[i * 2] = p.dx;
-        pts[i * 2 + 1] = p.dy;
-      }
-      canvas.drawRawPoints(
-          ui.PointMode.points,
-          pts,
-          Paint()
-            ..color = Colors.white.withValues(alpha: a)
-            ..strokeWidth = width
-            ..strokeCap = StrokeCap.round);
+    // Les flocons, en un seul dessin. Le vent souffle par vagues, plus fort sur les flocons proches.
+    final n = lite ? 60 : _flakes.length, u = size.shortestSide / 540;
+    final xf = Float32List(n * 4), src = Float32List(n * 4), col = Int32List(n);
+    final wind = 26 * math.sin(t * 0.11) + 11 * math.sin(t * 0.29 + 1.7);
+    for (var i = 0; i < n; i++) {
+      final (x0, y0, z, r) = _flakes[i];
+      final d = (4.5 + 25 * z) * u.clamp(0.85, 1.6); // diamètre
+      final fall = (26 + 78 * z) * (0.85 + 0.3 * r); // points par seconde
+      final span = h + 60, wide = w + 80;
+      final y = (y0 * span + t * fall) % span - 30;
+      final x = (x0 * wide + t * 7 * (0.4 + z) + wind * (0.5 + 1.6 * z) + (5 + 9 * z) * math.sin(t * (0.5 + 0.7 * r) + r * 40)) % wide - 40;
+      final a = r * 6.28 + t * (r - 0.5) * 0.9, s = d / (_cell * 0.62);
+      final c = math.cos(a) * s, q = math.sin(a) * s;
+      xf[i * 4] = c;
+      xf[i * 4 + 1] = q;
+      xf[i * 4 + 2] = x - c * _cell / 2 + q * _cell / 2;
+      xf[i * 4 + 3] = y - q * _cell / 2 - c * _cell / 2;
+      // Nets au milieu, flous tout près comme dans un objectif
+      final k = z > 0.62 ? 6 + i % 2 : (z > 0.34 ? 4 + i % 2 : i % 4);
+      src[i * 4] = (k % 4) * _cell;
+      src[i * 4 + 1] = (k ~/ 4) * _cell;
+      src[i * 4 + 2] = src[i * 4] + _cell;
+      src[i * 4 + 3] = src[i * 4 + 1] + _cell;
+      final light = z > 0.62 ? 0.30 + 0.25 * r : 0.62 + 0.38 * math.min(1, z * 3.2);
+      col[i] = Color.fromRGBO(255, 255, 255, light).toARGB32();
     }
+    canvas.drawRawAtlas(art[0], xf, src, col, BlendMode.modulate, null, Paint()..filterQuality = FilterQuality.medium);
 
-    // Quelques vrais flocons à six branches, qui tournent doucement
-    final m = lite ? 6 : 12;
-    final lines = Float32List(m * 6 * 3 * 4);
-    var j = 0;
-    void line(Offset a, Offset b) {
-      lines[j++] = a.dx;
-      lines[j++] = a.dy;
-      lines[j++] = b.dx;
-      lines[j++] = b.dy;
-    }
-
-    for (var i = 0; i < m; i++) {
-      final f = _flakes[80 + i], c = at(f, 0.034, 0.02), r = 6.0 + 7 * f.$3;
-      final spin = t * (f.$4 - 0.5) * 0.7 + f.$1 * 6;
-      for (var b = 0; b < 6; b++) {
-        final d = spin + b * math.pi / 3, mid = c + Offset.fromDirection(d, r * 0.58);
-        line(c, c + Offset.fromDirection(d, r));
-        line(mid, mid + Offset.fromDirection(d + 0.85, r * 0.36));
-        line(mid, mid + Offset.fromDirection(d - 0.85, r * 0.36));
-      }
-    }
-    canvas.drawRawPoints(
-        ui.PointMode.lines,
-        lines,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.55)
-          ..strokeWidth = 1.3
-          ..strokeCap = StrokeCap.round);
-
-    // Le tapis de neige : deux dunes, teintées par le fond pour que les textes restent lisibles
-    final deep = Snow.I.depth * h;
-    if (deep < 0.8) return;
-    final (back, _) = _dune(size, deep * 1.12, 1.7);
-    canvas.drawPath(back, Paint()..color = Color.lerp(bg, Colors.white, 0.20)!);
-    final (near, crest) = _dune(size, deep, 0);
-    canvas.drawPath(near, Paint()..color = Color.lerp(bg, Colors.white, 0.32)!);
-    canvas.drawPath(
-        crest,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.8)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.min(3.0, 1 + deep * 0.05)
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round);
+    if (deep > 1) _drift(canvas, size, art[1], deep, Paint()..filterQuality = FilterQuality.medium);
   }
 
-  static (Path, Path) _dune(Size size, double deep, double phase) {
-    final crest = Path();
-    final bump = math.min(deep * 0.45, 26.0); // le relief se creuse, puis se stabilise
-    const n = 32;
-    for (var i = 0; i <= n; i++) {
-      final x = i / n;
-      final wave = 0.5 * math.sin(x * 5.1 + phase * 2) + 0.32 * math.sin(x * 11.7 + 1.3 + phase) + 0.18 * math.sin(x * 23 + phase * 3);
-      final y = size.height - deep - bump * wave;
-      i == 0 ? crest.moveTo(0, y) : crest.lineTo(x * size.width, y);
-    }
-    return (
-      Path.from(crest)
-        ..lineTo(size.width, size.height + 2)
-        ..lineTo(0, size.height + 2)
-        ..close(),
-      crest,
-    );
+  /// Une congère dont la crête monte à [deep] du bas. L'image garde ses proportions, les côtés sont coupés.
+  static void _drift(Canvas canvas, Size size, ui.Image img, double deep, Paint p) {
+    const crest = 0.09; // haut de l'image, au-dessus des bosses
+    final need = size.height * 0.27; // assez haut pour la couche la plus épaisse
+    final scale = math.max(size.width / img.width, need / (img.height * (1 - crest)));
+    final iw = img.width * scale, ih = img.height * scale;
+    canvas.drawImageRect(img, Offset.zero & Size(img.width.toDouble(), img.height.toDouble()),
+        Rect.fromLTWH((size.width - iw) / 2, size.height - deep - ih * crest, iw, ih), p);
   }
 
   @override
-  bool shouldRepaint(_SnowPainter o) => o.bg != bg || o.lite != lite;
+  bool shouldRepaint(_SnowPainter o) => o.lite != lite;
 }

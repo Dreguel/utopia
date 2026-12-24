@@ -51,7 +51,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
   bool _video = false; // TV et Éclipse 3D : l'intro est une vidéo, l'appli se prépare derrière
   late final String _style = AppState.I.introStyle;
   BiblioShot? _shot; // « Bibliothèque » : le plan dessiné avec les vraies affiches
-  AnimationController? _live; // suit la vidéo, pour ce plan
+  VideoClock? _live; // suit la vidéo, pour ce plan
   FilmWall? _wall; // « Mes films » : le mur d'affiches préparé d'avance
   late double _length = UtopiaIntro.length + (_style == 'noel' ? UtopiaIntro.prelude : 0);
   late double _exit = _length - UtopiaIntro.length + UtopiaIntro.exit;
@@ -137,11 +137,13 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
 
   /// Le plan en direct se cale sur la position de la vidéo, vérifiée plusieurs fois par seconde.
   void _followVideo() {
-    final live = _live = AnimationController(vsync: this, upperBound: 40, duration: const Duration(seconds: 40));
+    final live = _live = VideoClock(this);
     _resync = Timer.periodic(const Duration(milliseconds: 250), (timer) async {
+      final asked = Stopwatch()..start();
       final now = await Native.introPosition();
       if (!mounted || !_video) return timer.cancel();
-      if (now != null && now > 0 && (!live.isAnimating || (now - live.value).abs() > 0.03)) live.forward(from: now);
+      // La moitié de l'aller-retour s'est écoulée depuis la mesure
+      if (now != null && now > 0) live.follow(now + asked.elapsedMicroseconds / 2e6);
     });
   }
 

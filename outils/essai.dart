@@ -137,6 +137,7 @@ Future<void> _obeit(String ordre) async {
       (ctx as StatefulElement).state is NavigatorState ? ((ctx).state as NavigatorState).popUntil((r) => r.isFirst) : null;
     case 'intro': // avec les affiches du faux serveur
       await FilmWall.prepare(force: true);
+      await s.setOpt(s.introKey, 'biblio'); // la clé change pendant Noël
       UtopiaIntro.force = true;
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
     case 'reglage':

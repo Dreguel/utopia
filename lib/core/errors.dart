@@ -24,11 +24,10 @@ class ErrorLog {
     if (msg == _lastMsg && DateTime.now().difference(_last) < const Duration(seconds: 5)) return;
     _last = DateTime.now();
     _lastMsg = msg;
-    final frames = (stack?.toString() ?? '')
-        .split('\n')
-        .where((l) => l.contains('package:onde/'))
-        .take(5)
-        .join('\n');
+    final lines = (stack?.toString() ?? '').split('\n').where((l) => l.startsWith('#'));
+    final own = lines.where((l) => l.contains('package:onde/'));
+    // Aucune ligne de l'appli : on garde le haut de la pile, pour savoir d'où ça vient
+    final frames = (own.isEmpty ? lines : own).take(5).join('\n');
     final stamp = DateTime.now().toIso8601String().substring(0, 19).replaceFirst('T', ' ');
     entries.insert(0, '[$stamp]${where.isEmpty ? '' : ' ($where)'} ${msg.length > 600 ? msg.substring(0, 600) : msg}'
         '${frames.isEmpty ? '' : '\n$frames'}');

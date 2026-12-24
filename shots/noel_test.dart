@@ -70,6 +70,7 @@ void main() {
         addTearDown(() => Native.isTv = false);
         size(t, d);
         await AppState.I.applyLook(builtInThemes.firstWhere((x) => x.id == 'noel').look);
+        await t.runAsync(Snow.I.load);
         Snow.I.fallen = min * 60;
         Snow.I.time = 40;
         await t.pumpWidget(const UtopiaApp());

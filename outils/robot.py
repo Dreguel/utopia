@@ -66,7 +66,10 @@ def e_telecommande():
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); time.sleep(5)
     p = etat()['lecteur']['position']; touche('avance'); attendre("l'avance rapide", lambda e: e['lecteur']['position'] > p + 22, 9)
     touche('pause'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); touche('pause'); attendre('la relance', lambda e: e['lecteur']['joue'], 8)
-    touche('bas', 'bas', 'bas'); time.sleep(1); f = etat().get('focus') or {}; photo('options'); touche('retour', 'retour', 'retour', pause=1); attendre('la sortie du lecteur', lambda e: 'lecteur' not in e, 10); return f"sélection sur « {' '.join(f.get('textes', []))} »"
+    touche('bas', 'bas', 'bas'); time.sleep(1); f = etat().get('focus') or {}; photo('options')
+    for _ in range(4): # un retour de trop quitterait l'appli
+        if 'lecteur' in etat(): touche('retour', pause=1.6)
+    attendre('la sortie du lecteur', lambda e: 'lecteur' not in e, 10); return f"sélection sur « {' '.join(f.get('textes', []))} »"
 def ou(e=None): f = (e or etat()).get('focus') or {}; return f"{f.get('nom', '')}[{' '.join(x for x in f.get('textes', []) if x)[:30]}]"
 def aller_sur(*mots):
     """Télécommande : descend jusqu'aux options du lecteur puis va à droite jusqu'au bouton voulu."""
@@ -79,16 +82,17 @@ def aller_sur(*mots):
     raise Rate(f'bouton {mots[0]} introuvable à la télécommande : {" > ".join(chemin)}')
 def e_intro():
     """Intro Bibliothèque : la vidéo, le plan dessiné avec les affiches (13 à 16,6 s), puis la vidéo."""
-    ordre('reglage:introStyle:biblio'); time.sleep(1); sh('logcat -c')
+    sh('logcat -c')
     for k, d in enumerate((9, 12, 13, 14, 15, 17, 34)): # le simulateur met plusieurs secondes par photo : une par passage
         avant = int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0); ordre('intro')
         fin = time.time() + 40
-        while time.time() < fin and int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0) <= avant: time.sleep(.2)
+        while time.time() < fin and int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0) <= avant: time.sleep(.8)
         t0 = time.time(); time.sleep(d - .5); a = time.time() - t0; photo('intro_tmp'); b = time.time() - t0
         os.rename(f'{O.sortie}/intro_tmp.png', f'{O.sortie}/intro_{k}_{a:04.1f}_a_{b:04.1f}'.replace('.', '-') + '.png'); time.sleep(max(0, 32 - b))
     verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
+    if not TV: return 'sans objet sur téléphone'
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); suivi = [ou()]; time.sleep(6); suivi.append(ou())
     touche('haut', pause=.6)
     for tour in range(5):
@@ -169,6 +173,7 @@ def e_singe():
     return f'{O.touches} touches, {len(vus)} textes différents vus'
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
+ESSAIS.sort(key=lambda e: e[0] == 'intro') # le plus lourd pour le simulateur : en dernier
 def main():
     details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:
