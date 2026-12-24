@@ -83,7 +83,7 @@ def e_intro():
     for k, d in enumerate((9, 12, 13, 14, 15, 17, 34)): # le simulateur met plusieurs secondes par photo : une par passage
         avant = int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0); ordre('intro')
         fin = time.time() + 40
-        while time.time() < fin and int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0) <= avant: time.sleep(.2)
+        while time.time() < fin and int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0) <= avant: time.sleep(.8)
         t0 = time.time(); time.sleep(d - .5); a = time.time() - t0; photo('intro_tmp'); b = time.time() - t0
         os.rename(f'{O.sortie}/intro_tmp.png', f'{O.sortie}/intro_{k}_{a:04.1f}_a_{b:04.1f}'.replace('.', '-') + '.png'); time.sleep(max(0, 32 - b))
     verifie(vivant(), "l'appli tourne encore après l'intro")
@@ -169,6 +169,7 @@ def e_singe():
     return f'{O.touches} touches, {len(vus)} textes différents vus'
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
+ESSAIS.sort(key=lambda e: e[0] == 'intro') # le plus lourd pour le simulateur : en dernier
 def main():
     details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:
