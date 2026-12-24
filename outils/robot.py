@@ -79,7 +79,7 @@ def aller_sur(*mots):
     raise Rate(f'bouton {mots[0]} introuvable à la télécommande : {" > ".join(chemin)}')
 def e_intro():
     """Intro Bibliothèque : la vidéo, le plan dessiné avec les affiches (13 à 16,6 s), puis la vidéo."""
-    ordre('reglage:introStyle:biblio'); ordre('reglage:introStyle_noel:biblio'); time.sleep(1); sh('logcat -c')
+    sh('logcat -c')
     for k, d in enumerate((9, 12, 13, 14, 15, 17, 34)): # le simulateur met plusieurs secondes par photo : une par passage
         avant = int(sh("logcat -d | grep -c 'MediaPlayerNative: info/warning (3, 0)'") or 0); ordre('intro')
         fin = time.time() + 40
