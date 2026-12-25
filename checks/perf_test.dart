@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/widgets/snow.dart';
 import 'package:onde/core/fluidity.dart';
 import 'package:onde/core/native.dart';
 import 'package:onde/core/theme.dart';
@@ -141,6 +142,22 @@ void main() {
     await s.setOpt('perf', 2); // « Qualité maximale » choisie : on respecte
     expect(s.lite, isFalse);
     await s.setOpt('perf', 0);
+  });
+
+  test('neige : jamais plus du tiers du temps de l\'appareil, et jamais arrêtée', () {
+    addTearDown(() {
+      Fluidity.reset(all: true);
+      Fluidity.cost = 8000;
+    });
+    for (final (raster, ms) in [(5000, 33), (20000, 60), (90000, 160)]) {
+      Fluidity.reset(all: true);
+      for (var i = 0; i < Fluidity.warmup + 200; i++) {
+        Fluidity.busy = 0;
+        Fluidity.add(0, raster);
+      }
+      expect(Snow.step(Fluidity.cost).inMilliseconds, closeTo(ms, 2));
+    }
+    AppState.I.setOpt('perfSlow', false);
   });
 
   test('son de l\'intro : chaque choix a son fichier, déclaré dans l\'appli', () {

@@ -95,6 +95,22 @@ def e_pellicule():
     ordre('intro:pelli')
     for i, d in enumerate((7, 6, 5, 25)): time.sleep(d); photo(f'pelli_{i}')
     verifie(vivant(), "l'appli tourne encore après l'intro")
+def e_neige():
+    """Ce que coûte la neige, à l'accueil puis en naviguant : sans (0), avec (1)"""
+    lancer(); time.sleep(20); touche('bas', pause=1); out = []
+    for n in (0, 1, 0, 1):
+        ordre(f'neige:{n}'); time.sleep(10); ordre(f'mesure:repos{n}'); time.sleep(13)
+        ordre(f'mesure:navigue{n}')
+        for _ in range(7): touche('droite', 'droite', 'gauche', pause=.3)
+        time.sleep(6); photo(f'neige_{n}')
+    return ' / '.join(l[7:] for l in sh("logcat -d | grep -o 'MESURE .*'").strip().split('\n')[-8:])
+def e_profils():
+    """Choix du profil : une grande image derrière, dès le démarrage à froid"""
+    ordre('profil:Lea'); time.sleep(2)
+    for k in range(2): # la première fois, l'appli retient les images ; ensuite elles sont là tout de suite
+        lancer(); time.sleep(6); touche('haut', pause=2.5); photo(f'profils_{k}_debut'); time.sleep(6); photo(f'profils_{k}')
+        attendre('« Qui regarde ? »', lambda e: any('Qui regarde' in t['t'] for t in e['textes']), 25)
+    touche('ok', pause=3)
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
     if not TV: return 'sans objet sur téléphone'
@@ -178,7 +194,7 @@ def e_singe():
     return f'{O.touches} touches, {len(vus)} textes différents vus'
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
-ESSAIS.sort(key=lambda e: e[0] in ('intro', 'pellicule')) # le plus lourd pour le simulateur : en dernier
+ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule')) # le plus lourd pour le simulateur : en dernier
 def main():
     details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:

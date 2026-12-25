@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
+import '../core/fluidity.dart';
 
 /// Neige du fond de Noël : des flocons tombent derrière la page et s'accumulent en bas tant qu'on
 /// se promène dans l'appli. Elle tombe sans jamais s'arrêter. Lancer une lecture fait tout fondre ([melt]).
@@ -21,11 +22,27 @@ class Snow extends ChangeNotifier {
   int _layers = 0, _fronts = 0;
   Timer? _timer;
 
+  /// Chaque pas de la neige fait redessiner tout l'écran. Elle ne prend donc jamais plus du tiers du
+  /// temps de l'appareil : 30 pas par seconde s'il est rapide, moins s'il peine. Elle ne s'arrête jamais.
+  static Duration step(double cost, {bool lite = false}) =>
+      Duration(microseconds: (cost * 3).clamp(lite ? 66000.0 : 33000.0, 160000.0).round());
+
+  /// Appareil lent : moins de flocons, dessin plus simple.
+  bool get _light => AppState.I.lite || Fluidity.cost > 14000;
+
+  void _next() {
+    final d = step(Fluidity.cost, lite: AppState.I.lite);
+    _timer = Timer(d, () {
+      _tick(d.inMicroseconds / 1e6);
+      if (_layers > 0) _next();
+    });
+  }
+
   /// Un film se lance : on repart d'un sol nu.
   static void melt() => I.fallen = 0;
 
   /// Part de la hauteur de l'écran couverte : vite visible, puis de plus en plus lente.
-  double get depth => 0.20 * (1 - math.exp(-fallen / 600));
+  double get depth => 0.13 * (1 - math.exp(-fallen / 420));
 
   List<ui.Image>? _art; // flocons, congère du fond, congère de devant
   bool _loading = false;
@@ -52,8 +69,7 @@ class Snow extends ChangeNotifier {
   void _attach() {
     load();
     if (_layers++ > 0) return;
-    final step = Duration(milliseconds: AppState.I.lite ? 50 : 33);
-    _timer = Timer.periodic(step, (_) => _tick(step.inMilliseconds / 1000));
+    _next();
   }
 
   void _detach() {
@@ -102,14 +118,14 @@ class _SnowLayerState extends State<SnowLayer> {
     // Page cachée derrière une autre (ou derrière le lecteur) : tout s'arrête
     _set(TickerMode.of(context));
     return IgnorePointer(
-      child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(AppState.I.lite, widget.front), size: Size.infinite)),
+      child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(widget.front), size: Size.infinite)),
     );
   }
 }
 
 class _SnowPainter extends CustomPainter {
-  final bool lite, front;
-  _SnowPainter(this.lite, this.front) : super(repaint: Snow.I);
+  final bool front;
+  _SnowPainter(this.front) : super(repaint: Snow.I);
 
   static const _cell = 96.0;
 
@@ -124,15 +140,13 @@ class _SnowPainter extends CustomPainter {
     final art = Snow.I._art;
     if (art == null || size.isEmpty || !front && Snow.I._fronts > 0) return;
     final t = Snow.I.time, w = size.width, h = size.height, deep = Snow.I.depth * h;
-    final white = Paint()..filterQuality = FilterQuality.medium;
+    final fine = AppState.I.fades ? FilterQuality.medium : FilterQuality.low;
 
     // Le tapis : deux vraies congères, celle du fond un peu plus haute et dans l'ombre
-    if (deep > 1) {
-      _drift(canvas, size, art[2], deep * 1.22, white..colorFilter = const ColorFilter.mode(Color(0xFFB9C6E2), BlendMode.modulate));
-    }
+    if (deep > 1) _drift(canvas, size, art[2], deep * 1.22, Paint()..filterQuality = fine);
 
     // Les flocons, en un seul dessin. Le vent souffle par vagues, plus fort sur les flocons proches.
-    final n = lite ? 60 : _flakes.length, u = size.shortestSide / 540;
+    final light = Snow.I._light, n = light ? 60 : (AppState.I.fades ? 150 : 90), u = size.shortestSide / 540;
     final xf = Float32List(n * 4), src = Float32List(n * 4), col = Int32List(n);
     final wind = 26 * math.sin(t * 0.11) + 11 * math.sin(t * 0.29 + 1.7);
     for (var i = 0; i < n; i++) {
@@ -154,18 +168,18 @@ class _SnowPainter extends CustomPainter {
       src[i * 4 + 1] = (k ~/ 4) * _cell;
       src[i * 4 + 2] = src[i * 4] + _cell;
       src[i * 4 + 3] = src[i * 4 + 1] + _cell;
-      final light = z > 0.62 ? 0.30 + 0.25 * r : 0.62 + 0.38 * math.min(1, z * 3.2);
-      col[i] = Color.fromRGBO(255, 255, 255, light).toARGB32();
+      final alpha = z > 0.62 ? 0.30 + 0.25 * r : 0.62 + 0.38 * math.min(1, z * 3.2);
+      col[i] = Color.fromRGBO(255, 255, 255, alpha).toARGB32();
     }
-    canvas.drawRawAtlas(art[0], xf, src, col, BlendMode.modulate, null, Paint()..filterQuality = FilterQuality.medium);
+    canvas.drawRawAtlas(art[0], xf, src, col, BlendMode.modulate, null, Paint()..filterQuality = fine);
 
-    if (deep > 1) _drift(canvas, size, art[1], deep, Paint()..filterQuality = FilterQuality.medium);
+    if (deep > 1) _drift(canvas, size, art[1], deep, Paint()..filterQuality = fine);
   }
 
   /// Une congère dont la crête monte à [deep] du bas. L'image garde ses proportions, les côtés sont coupés.
   static void _drift(Canvas canvas, Size size, ui.Image img, double deep, Paint p) {
     const crest = 0.09; // haut de l'image, au-dessus des bosses
-    final need = size.height * 0.27; // assez haut pour la couche la plus épaisse
+    final need = size.height * 0.18; // assez haut pour la couche la plus épaisse
     final scale = math.max(size.width / img.width, need / (img.height * (1 - crest)));
     final iw = img.width * scale, ih = img.height * scale;
     canvas.drawImageRect(img, Offset.zero & Size(img.width.toDouble(), img.height.toDouble()),
@@ -173,5 +187,5 @@ class _SnowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SnowPainter o) => o.lite != lite;
+  bool shouldRepaint(_SnowPainter o) => o.front != front;
 }

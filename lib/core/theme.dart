@@ -148,9 +148,12 @@ void rebuildEverything() {
 }
 
 /// Fond de Noël : une ombre sous les textes de la page, pour lire du blanc posé sur la neige.
+/// Sans flou : un flou par texte, recalculé à chaque flocon, ralentissait toute l'appli.
 TextTheme _onSnow(TextTheme t) => !Look.cur.snow
     ? t
-    : t.copyWith(bodyMedium: t.bodyMedium?.copyWith(shadows: const [Shadow(color: Color(0xF0240409), blurRadius: 3), Shadow(color: Color(0xC0240409), offset: Offset(0, 1), blurRadius: 9)]));
+    : t.copyWith(bodyMedium: t.bodyMedium?.copyWith(shadows: [
+        for (final o in const [Offset(0.8, 0.8), Offset(-0.8, 0.8), Offset(0.8, -0.8), Offset(-0.8, -0.8)]) Shadow(color: const Color(0xE61C0207), offset: o),
+      ]));
 
 /// Transition d'écran : zoom habituel, mais sur TV et appareil modeste un voile
 /// uni se dissipe pendant que la page monte (aucun calque transparent plein écran). Peint aussi le dégradé d'arrière-plan derrière chaque page

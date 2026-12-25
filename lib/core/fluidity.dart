@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/scheduler.dart';
 
 import 'app_state.dart';
@@ -17,6 +19,9 @@ class Fluidity {
   static final _draw = <int>[], _build = <int>[];
   static bool _logged = false;
 
+  /// Temps moyen pour calculer et dessiner une image (µs) : la neige règle son rythme dessus.
+  static double cost = 8000;
+
   static void start() => SchedulerBinding.instance.addTimingsCallback((t) {
         for (final f in t) {
           add(f.buildDuration.inMicroseconds, f.rasterDuration.inMicroseconds);
@@ -26,6 +31,7 @@ class Fluidity {
   static void add(int build, int raster) {
     // (les premières images préparent les effets graphiques : toujours lentes)
     if (busy > 0 || ++_seen <= warmup) return;
+    cost += (math.min(build + raster, 200000) - cost) * 0.06;
     _build.add(build);
     _draw.add(raster);
     if (build > _late || raster > _late) _slow++;
