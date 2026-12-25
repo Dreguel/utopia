@@ -133,8 +133,14 @@ def e_natif():
     while time.time() < fin and not NATIF(): time.sleep(1)
     verifie(NATIF(), "le lecteur natif ne s'ouvre pas"); time.sleep(10); photo('natif'); touche('ok', pause=1.5); photo('natif_commandes'); touche('ok', pause=1)
     touche('retour', pause=3); verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20)
-    p = etat()['progression']; ordre('film:1'); time.sleep(8); verifie(NATIF(), "la deuxième fois, il ne s'ouvre pas directement"); photo('natif_direct'); touche('retour', pause=3)
+    p = etat()['progression']; ordre('film:1'); time.sleep(8); verifie(NATIF(), "la deuxième fois, il ne s'ouvre pas directement"); photo('natif_direct'); touche('ok', pause=1); touche('haut', pause=.6); touche('haut', pause=.6); photo('natif_bouton'); touche('ok', pause=3); verifie(not NATIF(), 'le bouton ne ramène pas au lecteur UTOPIA'); attendre('le lecteur UTOPIA', lambda e: joue(e, 2), 45); fermer()
     ordre('oubli'); return f"progression {[v.get('pos') for k, v in p.items()][:3]}"
+def e_lecteur_habituel():
+    """Films normaux : jamais le lecteur natif, même après une fermeture forcée en pleine lecture"""
+    for f in (1, 2):
+        ordre(f'film:{f}'); attendre('la lecture', lambda e: joue(e, 2), 45)
+        for _ in range(8): time.sleep(5); verifie(not NATIF(), "le lecteur natif s'est ouvert tout seul")
+        photo(f'habituel_{f}'); sh(f'am force-stop {P}'); lancer(); time.sleep(8); ordre(f'film:{f}'); attendre('la lecture après fermeture forcée', lambda e: joue(e, 2), 60); verifie(not NATIF(), 'lecteur natif après fermeture forcée'); fermer()
 def e_4k():
     """Film 4K HEVC 10 bits"""
     ordre('film:3'); fin = time.time() + 60; r = ''

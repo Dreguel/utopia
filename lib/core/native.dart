@@ -51,7 +51,7 @@ class Native {
 
   /// Lecteur natif d'Android (tool/LecteurActivity.kt). Répond à sa fermeture ; null s'il n'existe pas ici.
   static bool get hasPlayer => _isAndroid;
-  static Future<({Duration pos, Duration dur, bool ended, bool seen, String? error})?> play(String url,
+  static Future<({Duration pos, Duration dur, bool ended, bool seen, bool usual, String? error})?> play(String url,
       {required String title, required Duration start, required String userAgent, required bool subtitles}) async {
     if (!_isAndroid) return null;
     try {
@@ -63,6 +63,7 @@ class Native {
         dur: Duration(milliseconds: r['dur'] as int),
         ended: r['ended'] == true,
         seen: r['seen'] == true,
+        usual: r['usual'] == true,
         error: r['error'] as String?,
       );
     } catch (_) {

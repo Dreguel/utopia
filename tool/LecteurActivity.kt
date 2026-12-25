@@ -37,6 +37,8 @@ class LecteurActivity : Activity() {
     private var seen = false
     private var done = false
     private var audioChosen = false
+    private var usualPlayer = false
+    private var button: View? = null
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -62,7 +64,33 @@ class LecteurActivity : Activity() {
         root.addView(title, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
             setMargins((32 * d).toInt(), (24 * d).toInt(), (32 * d).toInt(), 0)
         })
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { title.visibility = it })
+        // Retour au lecteur habituel, pour ce titre
+        val usual = TextView(this)
+        usual.text = "Revenir au lecteur UTOPIA"
+        usual.setTextColor(Color.WHITE)
+        usual.textSize = 15f
+        usual.isFocusable = true
+        usual.isClickable = true
+        usual.setPadding((16 * d).toInt(), (9 * d).toInt(), (16 * d).toInt(), (9 * d).toInt())
+        fun paint(on: Boolean) {
+            usual.background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 22 * d
+                setColor(if (on) Color.WHITE else 0x66000000)
+            }
+            usual.setTextColor(if (on) Color.BLACK else Color.WHITE)
+        }
+        paint(false)
+        usual.setOnFocusChangeListener { _, on -> paint(on) }
+        usual.setOnClickListener { usualPlayer = true; end(false, null) }
+        root.addView(usual, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply {
+            setMargins(0, (20 * d).toInt(), (32 * d).toInt(), 0)
+        })
+        button = usual
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener {
+            title.visibility = it
+            usual.visibility = it
+            if (it != View.VISIBLE) view.requestFocus()
+        })
         setContentView(root)
 
         val http = DefaultHttpDataSource.Factory().setUserAgent(intent.getStringExtra("ua"))
@@ -109,7 +137,7 @@ class LecteurActivity : Activity() {
         done = true
         val p = player
         setResult(RESULT_OK, Intent().putExtra("pos", p?.currentPosition ?: 0L)
-            .putExtra("dur", (p?.duration ?: 0L).coerceAtLeast(0L)).putExtra("ended", ended).putExtra("seen", seen).putExtra("error", error))
+            .putExtra("dur", (p?.duration ?: 0L).coerceAtLeast(0L)).putExtra("ended", ended).putExtra("usual", usualPlayer).putExtra("seen", seen).putExtra("error", error))
         finish()
     }
 
@@ -118,6 +146,10 @@ class LecteurActivity : Activity() {
         if (e.keyCode == KeyEvent.KEYCODE_BACK) {
             if (e.action == KeyEvent.ACTION_UP) end(false, null)
             return true
+        }
+        if (button?.hasFocus() == true) {
+            view.showController() // le bouton reste affiché tant qu'on est dessus
+            return super.dispatchKeyEvent(e)
         }
         return view.dispatchKeyEvent(e) || super.dispatchKeyEvent(e)
     }
