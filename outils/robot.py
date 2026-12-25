@@ -126,15 +126,15 @@ def e_langues():
     """Version française choisie, sous-titres désactivés"""
     ordre('film:2'); e = attendre('la lecture', lambda e: joue(e, 4), 45); photo('langues'); l = e['lecteur']; fermer(); return f"audio {l['audio']}, sous-titres {l['sous_titres']}"
 NATIF = lambda: 'LecteurActivity' in sh("dumpsys activity activities | grep -E 'ResumedActivity'")
-def e_natif():
-    """Lecteur natif : image affichée, retour immédiat, position gardée, et réouverture directe"""
-    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); ordre('natif'); time.sleep(3)
-    fin = time.time() + 30
-    while time.time() < fin and not NATIF(): time.sleep(1)
-    verifie(NATIF(), "le lecteur natif ne s'ouvre pas"); time.sleep(10); photo('natif'); touche('ok', pause=1.5); photo('natif_commandes'); touche('ok', pause=1)
-    touche('retour', pause=3); verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20)
-    p = etat()['progression']; ordre('film:1'); time.sleep(8); verifie(NATIF(), "la deuxième fois, il ne s'ouvre pas directement"); photo('natif_direct'); touche('ok', pause=1); touche('haut', pause=.6); touche('haut', pause=.6); photo('natif_bouton'); touche('ok', pause=3); verifie(not NATIF(), 'le bouton ne ramène pas au lecteur UTOPIA'); attendre('le lecteur UTOPIA', lambda e: joue(e, 2), 45); fermer()
-    ordre('oubli'); return f"progression {[v.get('pos') for k, v in p.items()][:3]}"
+def e_groot():
+    """Groot : lecteur natif tout de suite, position gardée, Retour immédiat"""
+    def natif():
+        fin = time.time() + 40
+        while time.time() < fin and not NATIF(): time.sleep(1)
+        verifie(NATIF(), "le lecteur natif ne s'ouvre pas")
+    ordre('episode:2:2:1'); natif(); time.sleep(35); photo('groot'); touche('retour', pause=3)
+    verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20); pos = [v.get('pos') for k, v in etat()['progression'].items() if k == 'ep:2201']; verifie(pos and pos[0] > 10, f'position perdue : {pos}')
+    ordre('episode:2:2:2'); natif(); time.sleep(6); photo('groot_2'); touche('retour', pause=3); return f'position gardée : {pos[0]} s'
 def e_lecteur_habituel():
     """Films normaux : jamais le lecteur natif, même après une fermeture forcée en pleine lecture"""
     for f in (1, 2):
@@ -143,26 +143,13 @@ def e_lecteur_habituel():
         photo(f'habituel_{f}'); sh(f'am force-stop {P}'); lancer(); time.sleep(8); ordre(f'film:{f}'); attendre('la lecture après fermeture forcée', lambda e: joue(e, 2), 60); verifie(not NATIF(), 'lecteur natif après fermeture forcée'); fermer()
 def e_4k():
     """Film 4K HEVC 10 bits"""
-    ordre('film:3'); fin = time.time() + 60; r = ''
-    while time.time() < fin and not r:
-        time.sleep(2); e = etat()
-        if NATIF(): time.sleep(8); r = 'lecteur natif'
-        elif 'lecteur' in e and (e['lecteur']['largeur'] or 0) > 3000: r = f"image {e['lecteur']['largeur']} px"
-    verifie(r, "pas d'image 4K"); time.sleep(12); n = NATIF(); photo('4k'); touche('retour', pause=3) if n else fermer(); ordre('oubli'); return r + (', puis lecteur natif' if n and 'px' in r else '')
+    ordre('film:3'); e = attendre("une image 4K", lambda e: (e['lecteur']['largeur'] or 0) > 3000, 60); time.sleep(12); verifie(not NATIF(), 'lecteur natif hors Groot'); photo('4k'); l = e['lecteur']; fermer(); return f"image {l['largeur']} px"
 def e_sans_image():
     """Fichier sans vidéo : l'appli le dit"""
     ordre('film:4'); attendre('le message', lambda e: any('ne contient pas de vidéo' in x for x in e['erreurs']), 45); photo('sans_image'); fermer()
 def e_abime():
-    """Image indéchiffrable : l'autre lecteur est proposé, jamais imposé"""
-    ordre('film:5'); attendre('la question', lambda e: any('Pas d' in t['t'] and 'image' in t['t'] for t in e['textes']), 60); photo('image_abimee'); verifie(not NATIF(), "lecteur natif sans l'avoir demandé")
-    touche('ok', pause=3); verifie(not NATIF(), 'le choix par défaut doit garder le lecteur UTOPIA'); attendre('la lecture continue', lambda e: joue(e), 20); fermer()
-    ordre('film:5'); attendre('la question', lambda e: any('Pas d' in t['t'] and 'image' in t['t'] for t in e['textes']), 60)
-    touche('bas', pause=.6); touche('ok', pause=1); fin = time.time() + 20
-    while time.time() < fin and not NATIF(): time.sleep(.7)
-    verifie(NATIF(), "l'autre lecteur ne s'ouvre pas"); time.sleep(20); photo('image_abimee_natif')
-    if NATIF(): touche('retour', pause=3)
-    if 'lecteur' in etat(): fermer()
-    ordre('oubli')
+    """Image indéchiffrable : autres décodages essayés, puis message, jamais l'autre lecteur"""
+    ordre('film:5'); attendre('le message', lambda e: any('illisible ici' in x for x in e['erreurs']), 90); verifie(not NATIF(), 'lecteur natif hors Groot'); photo('image_abimee'); fermer()
 def e_episodes():
     """Fin d'un épisode très court : la saison 2 s'enchaîne"""
     ordre('episode:1:1:5'); attendre('la lecture', lambda e: joue(e, 3), 45); ordre('aller:232'); e = attendre("l'épisode 1 de la saison 2", lambda e: 'S2' in e['lecteur']['sous'] and joue(e, 1), 60); s = e['lecteur']['sous']; time.sleep(3); fermer()

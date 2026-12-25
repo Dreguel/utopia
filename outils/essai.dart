@@ -143,10 +143,6 @@ Future<void> _obeit(String ordre) async {
       await s.setOpt(s.introKey, p.length > 1 ? p[1] : 'biblio'); // la clé change pendant Noël
       UtopiaIntro.force = true;
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
-    case 'natif':
-      _lecteur.openNative('essai');
-    case 'oubli':
-      await s.setOpt('lecteurChoisi', '');
     case 'profil':
       await s.addProfile(p[1], 1, false);
     case 'neige':
