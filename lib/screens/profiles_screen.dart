@@ -299,7 +299,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
       }
     }
     final all = <_Featured>[
-      for (final x in (series..shuffle(r)).take(20)) _Featured(x.name, x.backdrop, x.rating, x.year, 'Série'),
+      for (final x in (series..shuffle(r)).take(20)) _Featured(x.name, x.backdrop, x.rating, yearOf(x.year), 'Série'),
       ...(movies..shuffle(r)).take(20),
     ];
     all.shuffle(r);
