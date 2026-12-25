@@ -133,8 +133,14 @@ def e_natif():
     while time.time() < fin and not NATIF(): time.sleep(1)
     verifie(NATIF(), "le lecteur natif ne s'ouvre pas"); time.sleep(10); photo('natif'); touche('ok', pause=1.5); photo('natif_commandes'); touche('ok', pause=1)
     touche('retour', pause=3); verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20)
-    p = etat()['progression']; ordre('film:1'); time.sleep(8); verifie(NATIF(), "la deuxième fois, il ne s'ouvre pas directement"); photo('natif_direct'); touche('retour', pause=3)
+    p = etat()['progression']; ordre('film:1'); time.sleep(8); verifie(NATIF(), "la deuxième fois, il ne s'ouvre pas directement"); photo('natif_direct'); touche('ok', pause=1); touche('haut', pause=.6); touche('haut', pause=.6); photo('natif_bouton'); touche('ok', pause=3); verifie(not NATIF(), 'le bouton ne ramène pas au lecteur UTOPIA'); attendre('le lecteur UTOPIA', lambda e: joue(e, 2), 45); fermer()
     ordre('oubli'); return f"progression {[v.get('pos') for k, v in p.items()][:3]}"
+def e_lecteur_habituel():
+    """Films normaux : jamais le lecteur natif, même après une fermeture forcée en pleine lecture"""
+    for f in (1, 2):
+        ordre(f'film:{f}'); attendre('la lecture', lambda e: joue(e, 2), 45)
+        for _ in range(8): time.sleep(5); verifie(not NATIF(), "le lecteur natif s'est ouvert tout seul")
+        photo(f'habituel_{f}'); sh(f'am force-stop {P}'); lancer(); time.sleep(8); ordre(f'film:{f}'); attendre('la lecture après fermeture forcée', lambda e: joue(e, 2), 60); verifie(not NATIF(), 'lecteur natif après fermeture forcée'); fermer()
 def e_4k():
     """Film 4K HEVC 10 bits"""
     ordre('film:3'); fin = time.time() + 60; r = ''
@@ -147,8 +153,16 @@ def e_sans_image():
     """Fichier sans vidéo : l'appli le dit"""
     ordre('film:4'); attendre('le message', lambda e: any('ne contient pas de vidéo' in x for x in e['erreurs']), 45); photo('sans_image'); fermer()
 def e_abime():
-    """Image indéchiffrable : autres décodages essayés, puis message"""
-    ordre('film:5'); attendre('le message', lambda e: any('illisible ici' in x for x in e['erreurs']), 60); photo('image_abimee'); fermer()
+    """Image indéchiffrable : l'autre lecteur est proposé, jamais imposé"""
+    ordre('film:5'); attendre('la question', lambda e: any('Pas d' in t['t'] and 'image' in t['t'] for t in e['textes']), 60); photo('image_abimee'); verifie(not NATIF(), "lecteur natif sans l'avoir demandé")
+    touche('ok', pause=3); verifie(not NATIF(), 'le choix par défaut doit garder le lecteur UTOPIA'); attendre('la lecture continue', lambda e: joue(e), 20); fermer()
+    ordre('film:5'); attendre('la question', lambda e: any('Pas d' in t['t'] and 'image' in t['t'] for t in e['textes']), 60)
+    touche('bas', pause=.6); touche('ok', pause=1); fin = time.time() + 20
+    while time.time() < fin and not NATIF(): time.sleep(.7)
+    verifie(NATIF(), "l'autre lecteur ne s'ouvre pas"); time.sleep(20); photo('image_abimee_natif')
+    if NATIF(): touche('retour', pause=3)
+    if 'lecteur' in etat(): fermer()
+    ordre('oubli')
 def e_episodes():
     """Fin d'un épisode très court : la saison 2 s'enchaîne"""
     ordre('episode:1:1:5'); attendre('la lecture', lambda e: joue(e, 3), 45); ordre('aller:232'); e = attendre("l'épisode 1 de la saison 2", lambda e: 'S2' in e['lecteur']['sous'] and joue(e, 1), 60); s = e['lecteur']['sous']; time.sleep(3); fermer()

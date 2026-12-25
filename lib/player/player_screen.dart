@@ -497,7 +497,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ));
   }
 
-  Future<void> _openCurrent() async {
+  /// [force] : lecteur UTOPIA, sans rien proposer.
+  Future<void> _openCurrent({bool force = false}) async {
     await _configured;
     if (!mounted) return;
     _gen++;
@@ -540,12 +541,16 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _openedAt = DateTime.now();
     _blind = 0;
     _pictureChecked = false;
-    _frozen = _dropped = _dropping = 0;
-    _lastCheck = DateTime.now();
+    _asked = force;
     setState(() {});
-    if (_nativeOk) {
-      final killed = AppState.I.optStr('essaiVideo', '') == _nativeId;
-      if (killed || _nativeIds.contains(_nativeId)) return openNative(killed ? 'l\'appli a dû être fermée de force' : 'déjà nécessaire');
+    if (_nativeOk && !force) {
+      if (_nativeIds.contains(_nativeId)) return openNative('déjà choisi pour ce titre');
+      if (AppState.I.optStr('essaiVideo', '') == _nativeId) {
+        final gen = _gen;
+        final other = await _askNative('La dernière fois, il a bloqué l\'appli avant la première image');
+        if (!mounted || gen != _gen) return;
+        if (other) return openNative('choisi après un blocage');
+      }
     }
     _trial(true);
     await _openMedia();
@@ -747,19 +752,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   // ---------- Lecteur natif d'Android ----------
-  /// Fichiers que cet appareil n'affiche pas ici (son sans image, télé figée) : ils s'ouvrent dans le
-  /// lecteur natif. Une série entière d'un coup : les épisodes d'une saison ont le même format.
+  /// Pour les rares fichiers que cet appareil n'affiche pas ici. Jamais sans l'accord de la personne :
+  /// on le propose, elle choisit, et ce choix vaut pour ce film ou cette saison.
   bool _inNative = false, _nativeFailed = false;
   bool get _nativeOk => Native.hasPlayer && !isLive && !_nativeFailed && !casting;
   String get _nativeId => _isEpisode ? 'serie:${item.meta['seriesId']}:${item.meta['season']}' : item.key;
-  Set<String> get _nativeIds => {...AppState.I.optStr('lecteurNatif', '').split('|').where((x) => x.isNotEmpty)};
+  Set<String> get _nativeIds => {...AppState.I.optStr('lecteurChoisi', '').split('|').where((x) => x.isNotEmpty)};
 
   void _rememberNative(bool on) {
     final ids = _nativeIds;
     if (on ? !ids.add(_nativeId) : !ids.remove(_nativeId)) return;
     // Différé : peut être appelé pendant la fermeture de l'écran
     final v = ids.skip(math.max(0, ids.length - 300)).join('|');
-    Future.microtask(() => AppState.I.setOpt('lecteurNatif', v));
+    Future.microtask(() => AppState.I.setOpt('lecteurChoisi', v));
   }
 
   /// Note le film en cours d'ouverture. S'il est encore noté au lancement suivant, l'appli a dû être
@@ -770,22 +775,30 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (AppState.I.optStr('essaiVideo', '') != v) Future.microtask(() => AppState.I.setOpt('essaiVideo', v));
   }
 
-  DateTime _lastCheck = DateTime.now();
-  int _frozen = 0, _dropped = 0, _dropping = 0;
+  bool _asked = false;
 
-  /// Télé figée (nos contrôles arrivent très en retard) ou images perdues en masse : cet appareil
-  /// n'y arrive pas avec ce lecteur.
-  Future<void> _checkStruggle() async {
-    final now = DateTime.now(), late = now.difference(_lastCheck);
-    _lastCheck = now;
-    if (!_nativeOk || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
-    if (late > const Duration(seconds: 5)) _frozen++;
-    if (_frozen >= 2) return openNative('la télé se fige');
-    if (player.state.buffering || (player.state.width ?? 0) <= 1920) return;
-    final d = int.tryParse(await _prop('frame-drop-count')) ?? 0;
-    _dropping = d - _dropped > 20 ? _dropping + 1 : 0;
-    _dropped = d;
-    if (_dropping >= 4 && mounted) return openNative('trop d\'images perdues');
+  Future<bool> _askNative(String why) async {
+    _asked = true;
+    _hideTimer?.cancel();
+    var other = false;
+    await showPanel(context, title: 'Pas d\'image ?', subtitle: why, sections: [
+      PanelSection('', [
+        PanelOption(
+          label: 'Rester sur le lecteur UTOPIA',
+          sublabel: 'Si tu vois l\'image, ou pour réessayer',
+          icon: Icons.play_circle_rounded,
+          selected: true,
+          onTap: () {},
+        ),
+        PanelOption(
+          label: 'Lecteur de l\'appareil',
+          sublabel: 'Plus simple, mais il lit la 4K et le HDR difficiles',
+          icon: Icons.tv_rounded,
+          onTap: () => other = true,
+        ),
+      ]),
+    ]);
+    return other;
   }
 
   Future<void> openNative(String why) async {
@@ -794,7 +807,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _gen++;
     _hideTimer?.cancel();
     _logPicture('$why, lecteur natif de l\'appareil');
-    _rememberNative(true);
     final at = _wanted ?? _pendingSeek ?? (player.state.position > Duration.zero ? player.state.position : _lastPos);
     setState(() {});
     try {
@@ -808,6 +820,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         subtitles: AppState.I.subtitleLang.isNotEmpty);
     _inNative = false;
     _trial(false);
+    if (r != null) _rememberNative(r.seen && !r.usual);
     if (r != null && r.seen) _store(r.pos, r.dur, notify: true, ended: r.ended);
     if (!mounted) return;
     if (r == null || r.error != null) {
@@ -822,6 +835,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await _openCurrent();
       return _setDecoder(_decoder + 1);
     }
+    if (r.usual) return _openCurrent(force: true);
     if (r.ended && hasNext && AppState.I.autoNext) return _playNext();
     Navigator.of(context).maybePop();
   }
@@ -853,14 +867,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted || gen != _gen) return;
     if (seen) {
       _pictureChecked = true;
-      // Une image, et quelques secondes sans se figer : tout va bien
-      Timer(const Duration(seconds: 15), () {
-        if (mounted && gen == _gen && _frozen == 0) _trial(false);
-      });
+      _trial(false);
       if (_decoder > 0) _logPicture('image retrouvée, décodage « ${_decoders[_decoder].value} » (${await _videoInfo()})');
       return;
     }
-    if (++_blind < (_nativeOk ? 2 : 4)) return;
+    if (++_blind < 4) return;
     final none = realVideo(st.tracks).isEmpty;
     if (isLive && none) {
       _pictureChecked = true; // radio
@@ -868,7 +879,18 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     final info = await _videoInfo();
     if (!mounted || gen != _gen) return;
-    if (!none && _nativeOk) return openNative('aucune image ($info)');
+    if (!none && _nativeOk && !_asked) {
+      _logPicture('aucune image ($info), autre lecteur proposé');
+      await player.pause();
+      if (!mounted || gen != _gen) return;
+      final other = await _askNative('Le son avance, mais je ne détecte aucune image ($info)');
+      if (!mounted || gen != _gen) return;
+      if (other) return openNative('choisi, aucune image');
+      _pictureChecked = true; // l'image est là, ou la personne préfère rester
+      _trial(false);
+      await player.play();
+      return;
+    }
     if (!none && AppState.I.hwDecode && _decoder < _decoders.length - 1) {
       _logPicture('aucune image ($info), on essaie « ${_decoders[_decoder + 1].value} »');
       _flash("Pas d'image, j'essaie autrement…", secs: 4);
@@ -884,7 +906,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _checkStall() {
     if (!mounted || fatalError != null || _retrying || casting || _inNative) return;
     if (!player.state.playing) return;
-    _checkStruggle();
     _checkPicture();
     // Premier chargement d'un film plus long sur une connexion lente
     final starting = player.state.position <= const Duration(seconds: 1);
@@ -1528,10 +1549,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (casting) {
       _saveCast();
       CastController.I.stop();
-    }
-    // Fermé après avoir entendu le film sans rien voir : la prochaine fois, lecteur natif
-    if (_nativeOk && !_inNative && !_pictureChecked && player.state.playing && _lastPos > Duration.zero && DateTime.now().difference(_openedAt) > const Duration(seconds: 8)) {
-      _rememberNative(true);
     }
     _trial(false);
     _saveProgress(notify: true);

@@ -382,7 +382,7 @@ class MainActivity : FlutterActivity() {
             val r = lecteur
             lecteur = null
             r?.success(if (data == null) null else mapOf(
-                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false),
+                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false), "usual" to data.getBooleanExtra("usual", false),
                 "seen" to data.getBooleanExtra("seen", false), "error" to data.getStringExtra("error")))
             return
         }

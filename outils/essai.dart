@@ -146,7 +146,7 @@ Future<void> _obeit(String ordre) async {
     case 'natif':
       _lecteur.openNative('essai');
     case 'oubli':
-      await s.setOpt('lecteurNatif', '');
+      await s.setOpt('lecteurChoisi', '');
     case 'profil':
       await s.addProfile(p[1], 1, false);
     case 'neige':
