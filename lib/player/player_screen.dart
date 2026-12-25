@@ -541,18 +541,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _openedAt = DateTime.now();
     _blind = 0;
     _pictureChecked = false;
-    _asked = force;
     setState(() {});
-    if (_nativeOk && !force) {
-      if (_nativeIds.contains(_nativeId)) return openNative('déjà choisi pour ce titre');
-      if (AppState.I.optStr('essaiVideo', '') == _nativeId) {
-        final gen = _gen;
-        final other = await _askNative('La dernière fois, il a bloqué l\'appli avant la première image');
-        if (!mounted || gen != _gen) return;
-        if (other) return openNative('choisi après un blocage');
-      }
-    }
-    _trial(true);
+    if (_forNative && !force) return _openNative();
     await _openMedia();
     if (isLive && item.streamId != null) {
       AppState.I.pushRecentChannel(item.streamId!);
@@ -752,62 +742,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   // ---------- Lecteur natif d'Android ----------
-  /// Pour les rares fichiers que cet appareil n'affiche pas ici. Jamais sans l'accord de la personne :
-  /// on le propose, elle choisit, et ce choix vaut pour ce film ou cette saison.
-  bool _inNative = false, _nativeFailed = false;
-  bool get _nativeOk => Native.hasPlayer && !isLive && !_nativeFailed && !casting;
-  String get _nativeId => _isEpisode ? 'serie:${item.meta['seriesId']}:${item.meta['season']}' : item.key;
-  Set<String> get _nativeIds => {...AppState.I.optStr('lecteurChoisi', '').split('|').where((x) => x.isNotEmpty)};
+  /// Seulement pour Groot (« Je s'appelle Groot ») : du son sans image, et la télé se fige avec le
+  /// lecteur UTOPIA. Demandé par André : tout le reste garde le lecteur UTOPIA, sans exception.
+  static final _groot = RegExp(r'\bgroot\b', caseSensitive: false);
+  bool _inNative = false;
+  bool get _forNative =>
+      Native.hasPlayer && !isLive && !casting && _groot.hasMatch('${item.title} ${item.subtitle} ${item.meta['title'] ?? ''}');
 
-  void _rememberNative(bool on) {
-    final ids = _nativeIds;
-    if (on ? !ids.add(_nativeId) : !ids.remove(_nativeId)) return;
-    // Différé : peut être appelé pendant la fermeture de l'écran
-    final v = ids.skip(math.max(0, ids.length - 300)).join('|');
-    Future.microtask(() => AppState.I.setOpt('lecteurChoisi', v));
-  }
-
-  /// Note le film en cours d'ouverture. S'il est encore noté au lancement suivant, l'appli a dû être
-  /// tuée de force avant d'avoir une image : la télé était figée.
-  void _trial(bool on) {
-    if (!Native.hasPlayer || isLive) return;
-    final v = on ? _nativeId : '';
-    if (AppState.I.optStr('essaiVideo', '') != v) Future.microtask(() => AppState.I.setOpt('essaiVideo', v));
-  }
-
-  bool _asked = false;
-
-  Future<bool> _askNative(String why) async {
-    _asked = true;
-    _hideTimer?.cancel();
-    var other = false;
-    await showPanel(context, title: 'Pas d\'image ?', subtitle: why, sections: [
-      PanelSection('', [
-        PanelOption(
-          label: 'Rester sur le lecteur UTOPIA',
-          sublabel: 'Si tu vois l\'image, ou pour réessayer',
-          icon: Icons.play_circle_rounded,
-          selected: true,
-          onTap: () {},
-        ),
-        PanelOption(
-          label: 'Lecteur de l\'appareil',
-          sublabel: 'Plus simple, mais il lit la 4K et le HDR difficiles',
-          icon: Icons.tv_rounded,
-          onTap: () => other = true,
-        ),
-      ]),
-    ]);
-    return other;
-  }
-
-  Future<void> openNative(String why) async {
-    if (_inNative || !_nativeOk) return;
+  Future<void> _openNative() async {
+    if (_inNative) return;
     _inNative = true;
     _gen++;
     _hideTimer?.cancel();
-    _logPicture('$why, lecteur natif de l\'appareil');
-    final at = _wanted ?? _pendingSeek ?? (player.state.position > Duration.zero ? player.state.position : _lastPos);
+    final at = _wanted ?? _pendingSeek ?? Duration.zero;
     setState(() {});
     try {
       await player.stop().timeout(const Duration(seconds: 5)); // libère la puce vidéo et la connexion
@@ -819,21 +766,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         userAgent: AppState.I.userAgent,
         subtitles: AppState.I.subtitleLang.isNotEmpty);
     _inNative = false;
-    _trial(false);
-    if (r != null) _rememberNative(r.seen && !r.usual);
     if (r != null && r.seen) _store(r.pos, r.dur, notify: true, ended: r.ended);
     if (!mounted) return;
     if (r == null || r.error != null) {
       _logPicture('lecteur natif : ${r?.error ?? 'absent'}');
-      _nativeFailed = true;
-      _rememberNative(false);
-      if (r != null && r.seen) return setState(() => fatalError = 'La lecture s\'est arrêtée (${r.error})');
-      // Dernière chance ici, sauf en 4K : décoder sans la puce figerait la télé
-      if ((player.state.width ?? 0) > 1920 || _decoder >= _decoders.length - 1) {
-        return setState(() => fatalError = 'Cet appareil ne sait pas afficher ce film');
-      }
-      await _openCurrent();
-      return _setDecoder(_decoder + 1);
+      return setState(() => fatalError = 'Cet appareil n\'arrive pas à lire cet épisode (${r?.error ?? 'lecteur absent'})');
     }
     if (r.usual) return _openCurrent(force: true);
     if (r.ended && hasNext && AppState.I.autoNext) return _playNext();
@@ -867,7 +804,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted || gen != _gen) return;
     if (seen) {
       _pictureChecked = true;
-      _trial(false);
       if (_decoder > 0) _logPicture('image retrouvée, décodage « ${_decoders[_decoder].value} » (${await _videoInfo()})');
       return;
     }
@@ -879,19 +815,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     final info = await _videoInfo();
     if (!mounted || gen != _gen) return;
-    if (!none && _nativeOk && !_asked) {
-      _logPicture('aucune image ($info), autre lecteur proposé');
-      await player.pause();
-      if (!mounted || gen != _gen) return;
-      final other = await _askNative('Le son avance, mais je ne détecte aucune image ($info)');
-      if (!mounted || gen != _gen) return;
-      if (other) return openNative('choisi, aucune image');
-      _pictureChecked = true; // l'image est là, ou la personne préfère rester
-      _trial(false);
-      await player.play();
-      return;
-    }
-    if (!none && AppState.I.hwDecode && _decoder < _decoders.length - 1) {
+    // Plus grand que la Full HD : décoder sans la puce figerait l'appareil
+    final last = (int.tryParse(await _prop('track-list/0/demux-w')) ?? 0) > 1920 ? 1 : _decoders.length - 1;
+    if (!mounted || gen != _gen) return;
+    if (!none && AppState.I.hwDecode && _decoder < last) {
       _logPicture('aucune image ($info), on essaie « ${_decoders[_decoder + 1].value} »');
       _flash("Pas d'image, j'essaie autrement…", secs: 4);
       return _setDecoder(_decoder + 1);
@@ -1255,13 +1182,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
               selected: i == _decoder,
               onTap: () => _setDecoder(i),
             ),
-          if (_nativeOk)
-            PanelOption(
-              label: "Lecteur de l'appareil",
-              sublabel: 'Le plus sûr pour la 4K et le HDR. Retenu pour ce titre',
-              icon: Icons.tv_rounded,
-              onTap: () => openNative('choisi à la main'),
-            ),
         ]),
     ]);
     if (mounted) _showControls();
@@ -1550,7 +1470,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _saveCast();
       CastController.I.stop();
     }
-    _trial(false);
     _saveProgress(notify: true);
     _channelScroll?.dispose();
     for (final s in _subs) {
