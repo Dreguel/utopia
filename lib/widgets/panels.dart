@@ -87,7 +87,7 @@ Widget _sheetFrame({required bool side, required double width, required double h
   final panel = Material(
     color: C.sheet,
     // Pas l'ombre des textes posés sur la neige : ici le fond est uni
-    textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(shadows: const []),
+    textStyle: TextStyle(color: C.text, fontFamily: font, fontSize: 14, shadows: const []),
     child: SafeArea(
       left: !side,
       child: Column(
