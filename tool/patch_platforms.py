@@ -17,6 +17,8 @@ ICON = os.path.join(ROOT, "assets", "icon.png")
 BANNER = os.path.join(ROOT, "assets", "banner.png")
 ALT_ICON = os.path.join(ROOT, "assets", "alt_icon.png")
 ALT_BANNER = os.path.join(ROOT, "assets", "alt_banner.png")
+# Lecteur natif d'Android (tool/LecteurActivity.kt)
+MEDIA3 = [f"androidx.media3:media3-{x}:1.8.0" for x in ("exoplayer", "exoplayer-hls", "ui")]
 
 
 def read(p):
@@ -123,6 +125,14 @@ def patch_android():
         )
     if 'android:largeHeap' not in m:
         m = m.replace("<application", '<application\n        android:largeHeap="true"', 1)
+    if ".LecteurActivity" not in m:
+        m = m.replace("</application>", '''        <activity
+            android:name=".LecteurActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"/>
+    </application>''', 1)
     # Le lecteur gère lui-même l'orientation ; on évite que l'activité redémarre
     write(manifest_p, m)
     print("AndroidManifest.xml OK")
@@ -170,11 +180,11 @@ def patch_android():
     if os.path.exists(app_kts):
         g = read(app_kts)
         if "androidx.core:core" not in g:
-            write(app_kts, g + '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n')
+            write(app_kts, g + '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n' + "".join(f'    implementation("{x}")\n' for x in MEDIA3) + '}\n')
     elif os.path.exists(app_groovy):
         g = read(app_groovy)
         if "androidx.core:core" not in g:
-            write(app_groovy, g + "\ndependencies {\n    implementation 'androidx.core:core:1.13.1'\n}\n")
+            write(app_groovy, g + "\ndependencies {\n    implementation 'androidx.core:core:1.13.1'\n" + "".join(f"    implementation '{x}'\n" for x in MEDIA3) + "}\n")
 
     # Toutes les TV et tous les téléphones ont un processeur ARM : sans les moteurs x86, l'APK perd 38 Mo
     app = app_kts if os.path.exists(app_kts) else app_groovy
@@ -282,6 +292,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
+    private var lecteur: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -367,6 +378,14 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 4243) {
+            val r = lecteur
+            lecteur = null
+            r?.success(if (data == null) null else mapOf(
+                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false),
+                "seen" to data.getBooleanExtra("seen", false), "error" to data.getStringExtra("error")))
+            return
+        }
         if (requestCode != 4242) return
         val r = pendingPick
         pendingPick = null
@@ -628,6 +647,15 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "introPosition" -> result.success(try { (introVideo ?: intro)?.currentPosition ?: -1 } catch (e: Exception) { -1 })
+                "lecteur" -> {
+                    lecteur?.success(null)
+                    lecteur = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(this, LecteurActivity::class.java)
+                        .putExtra("url", call.argument<String>("url")).putExtra("title", call.argument<String>("title"))
+                        .putExtra("ua", call.argument<String>("ua")).putExtra("noSubs", call.argument<Boolean>("noSubs") != false)
+                        .putExtra("start", call.argument<Number>("start")?.toLong() ?: 0L), 4243)
+                }
                 "introVideo" -> playIntroVideo(
                     call.argument<String>("name")!!, call.argument<Boolean>("sound") == true, call.argument<Int>("end")!!,
                     call.argument<Int>("gapFrom")?.let { it until (call.argument<Int>("gapTo") ?: it) }, result)
@@ -846,6 +874,8 @@ def patch_main_activity():
         os.remove(found)
         found = found[:-5] + ".kt"
     write(found, MAIN_ACTIVITY)
+    write(os.path.join(os.path.dirname(found), "LecteurActivity.kt"),
+          re.search(r"^package .*$", MAIN_ACTIVITY, re.M)[0] + "\n\n" + read(os.path.join(ROOT, "tool", "LecteurActivity.kt")))
     print("MainActivity (installeur de mises à jour) OK :", os.path.relpath(found, ROOT))
 
 

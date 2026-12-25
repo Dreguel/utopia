@@ -49,6 +49,27 @@ class Native {
     await SystemNavigator.pop();
   }
 
+  /// Lecteur natif d'Android (tool/LecteurActivity.kt). Répond à sa fermeture ; null s'il n'existe pas ici.
+  static bool get hasPlayer => _isAndroid;
+  static Future<({Duration pos, Duration dur, bool ended, bool seen, String? error})?> play(String url,
+      {required String title, required Duration start, required String userAgent, required bool subtitles}) async {
+    if (!_isAndroid) return null;
+    try {
+      final r = await _android.invokeMapMethod<String, Object?>(
+          'lecteur', {'url': url, 'title': title, 'start': start.inMilliseconds, 'ua': userAgent, 'noSubs': !subtitles});
+      if (r == null) return null;
+      return (
+        pos: Duration(milliseconds: r['pos'] as int),
+        dur: Duration(milliseconds: r['dur'] as int),
+        ended: r['ended'] == true,
+        seen: r['seen'] == true,
+        error: r['error'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Son de l'intro (assets/intro_<nom>.m4a).
   /// Répond quand le son sort vraiment, avec sa position en secondes (null = pas de son).
   static Future<double?> introSound(String name) => _seconds('introSound', {'name': name});
