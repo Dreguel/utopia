@@ -163,7 +163,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     }
     _catVersion = AppState.I.catalogVersion;
     AppState.I.addListener(_onState);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _prepare();
+      // Le catalogue se charge pendant qu'on choisit : images derrière les profils, et accueil déjà prêt
+      if (AppState.I.current != null && !AppState.I.hasCatalog) AppState.I.loadCatalog();
+    });
     _rotate = Timer.periodic(const Duration(seconds: 8), (_) {
       if (!mounted || _feats.length < 2) return;
       // Image suivante seulement si elle est déjà prête (jamais de fond vide ou d'image cassée)

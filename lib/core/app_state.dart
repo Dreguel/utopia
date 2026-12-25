@@ -692,6 +692,21 @@ class AppState extends ChangeNotifier {
 
   /// Affiche d'abord le catalogue en cache (instantané), puis le met à jour depuis le serveur.
   Future<void> loadCatalog({bool force = false}) async {
+    // (l'écran des profils puis l'accueil le demandent presque en même temps)
+    if (_loadingFor != null && _loadingFor == api) return;
+    final mine = _loadingFor = api;
+    try {
+      await _loadCatalog(force);
+    } finally {
+      if (_loadingFor == mine) _loadingFor = null;
+    }
+    // Compte changé pendant le chargement : on charge le nouveau (sinon écran vide)
+    if (api != mine && api != null && !hasCatalog) await loadCatalog();
+  }
+
+  Object? _loadingFor;
+
+  Future<void> _loadCatalog(bool force) async {
     final a = api;
     final acc = current;
     if (a == null || acc == null || loading || refreshing) return;
@@ -756,8 +771,6 @@ class AppState extends ChangeNotifier {
     loading = false;
     refreshing = false;
     notifyListeners();
-    // Compte changé pendant le chargement : on charge le nouveau (sinon écran vide)
-    if (api != a && api != null && !hasCatalog) await loadCatalog();
   }
 
   // ---------------- Réglages ----------------

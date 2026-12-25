@@ -96,14 +96,14 @@ def e_pellicule():
     for i, d in enumerate((7, 6, 5, 25)): time.sleep(d); photo(f'pelli_{i}')
     verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_neige():
-    """Ce que coûte la neige, à l'accueil puis en naviguant : aucune (-1), complète (0), légère (2), minimale (4)"""
+    """Ce que coûte la neige, à l'accueil puis en naviguant : sans (0), avec (1)"""
     lancer(); time.sleep(20); touche('bas', pause=1); out = []
-    for n in (-1, 0, 2, 4, -1):
-        ordre(f'neige:{n}'); time.sleep(4); ordre(f'mesure:repos{n}'); time.sleep(13)
+    for n in (0, 1, 0, 1):
+        ordre(f'neige:{n}'); time.sleep(10); ordre(f'mesure:repos{n}'); time.sleep(13)
         ordre(f'mesure:navigue{n}')
         for _ in range(7): touche('droite', 'droite', 'gauche', pause=.3)
         time.sleep(6); photo(f'neige_{n}')
-    return ' / '.join(l[7:] for l in sh("logcat -d | grep -o 'MESURE .*'").strip().split('\n')[-10:])
+    return ' / '.join(l[7:] for l in sh("logcat -d | grep -o 'MESURE .*'").strip().split('\n')[-8:])
 def e_profils():
     """Choix du profil : une grande image derrière, dès le démarrage à froid"""
     ordre('profil:Lea'); time.sleep(2)

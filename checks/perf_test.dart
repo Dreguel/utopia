@@ -10,6 +10,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/widgets/snow.dart';
 import 'package:onde/core/fluidity.dart';
 import 'package:onde/core/native.dart';
 import 'package:onde/core/theme.dart';
@@ -143,25 +144,20 @@ void main() {
     await s.setOpt('perf', 0);
   });
 
-  test('neige trop lourde : elle s\'allège avant de toucher aux animations', () {
-    final s = AppState.I;
-    var level = 0;
+  test('neige : jamais plus du tiers du temps de l\'appareil, et jamais arrêtée', () {
     addTearDown(() {
-      Fluidity.relief = null;
-      s.setOpt('perfSlow', false);
       Fluidity.reset(all: true);
+      Fluidity.cost = 8000;
     });
-    Fluidity.reset(all: true);
-    Fluidity.relief = () => level < 4 && ++level > 0;
-    for (var i = 0; i < Fluidity.warmup + 200; i++) {
-      Fluidity.add(2000, 30000);
+    for (final (raster, ms) in [(5000, 33), (20000, 60), (90000, 160)]) {
+      Fluidity.reset(all: true);
+      for (var i = 0; i < Fluidity.warmup + 200; i++) {
+        Fluidity.busy = 0;
+        Fluidity.add(0, raster);
+      }
+      expect(Snow.step(Fluidity.cost).inMilliseconds, closeTo(ms, 2));
     }
-    expect(level, 4);
-    expect(s.lite, isFalse);
-    for (var i = 0; i < Fluidity.window; i++) {
-      Fluidity.add(2000, 30000);
-    }
-    expect(s.lite, isTrue, reason: 'neige au minimum et toujours lent : animations légères');
+    AppState.I.setOpt('perfSlow', false);
   });
 
   test('son de l\'intro : chaque choix a son fichier, déclaré dans l\'appli', () {

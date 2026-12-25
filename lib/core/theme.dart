@@ -151,7 +151,9 @@ void rebuildEverything() {
 /// Sans flou : un flou par texte, recalculé à chaque flocon, ralentissait toute l'appli.
 TextTheme _onSnow(TextTheme t) => !Look.cur.snow
     ? t
-    : t.copyWith(bodyMedium: t.bodyMedium?.copyWith(shadows: const [Shadow(color: Color(0xD0240409), offset: Offset(1, 1)), Shadow(color: Color(0x80240409), offset: Offset(-1, 0))]));
+    : t.copyWith(bodyMedium: t.bodyMedium?.copyWith(shadows: const [
+        for (final o in [Offset(0.8, 0.8), Offset(-0.8, 0.8), Offset(0.8, -0.8), Offset(-0.8, -0.8)]) Shadow(color: Color(0xE61C0207), offset: o),
+      ]));
 
 /// Transition d'écran : zoom habituel, mais sur TV et appareil modeste un voile
 /// uni se dissipe pendant que la page monte (aucun calque transparent plein écran). Peint aussi le dégradé d'arrière-plan derrière chaque page

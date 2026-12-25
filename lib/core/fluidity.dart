@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/scheduler.dart';
 
 import 'app_state.dart';
@@ -17,10 +19,8 @@ class Fluidity {
   static final _draw = <int>[], _build = <int>[];
   static bool _logged = false;
 
-  /// Décor qui sait s'alléger (la neige) : prévenu après [_quick] images trop lentes. Rend vrai s'il a pu.
-  static bool Function()? relief;
-  static const _quick = 50;
-  static int _run = 0, _runSlow = 0;
+  /// Temps moyen pour calculer et dessiner une image (µs) : la neige règle son rythme dessus.
+  static double cost = 8000;
 
   static void start() => SchedulerBinding.instance.addTimingsCallback((t) {
         for (final f in t) {
@@ -31,15 +31,7 @@ class Fluidity {
   static void add(int build, int raster) {
     // (les premières images préparent les effets graphiques : toujours lentes)
     if (busy > 0 || ++_seen <= warmup) return;
-    if (relief != null) {
-      if (build + raster > 14000) _runSlow++;
-      if (++_run >= _quick) {
-        final slow = _runSlow > _quick * 0.3;
-        _run = _runSlow = 0;
-        // Le décor d'abord : les animations de l'appli ne paient pas pour lui
-        if (slow && relief!()) return reset();
-      }
-    }
+    cost += (math.min(build + raster, 200000) - cost) * 0.06;
     _build.add(build);
     _draw.add(raster);
     if (build > _late || raster > _late) _slow++;

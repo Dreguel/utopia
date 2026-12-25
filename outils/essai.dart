@@ -146,7 +146,8 @@ Future<void> _obeit(String ordre) async {
     case 'profil':
       await s.addProfile(p[1], 1, false);
     case 'neige':
-      Snow.I.fix(int.parse(p[1]));
+      final l = s.look; // 0 : sans neige, 1 : avec
+      await s.applyLook(l.copyWith(snow: p[1] == '1'));
       Snow.I.fallen = 900;
     case 'mesure': // temps de calcul et de dessin de chaque image pendant 10 s
       final b = <int>[], d = <int>[];
