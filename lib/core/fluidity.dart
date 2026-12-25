@@ -17,6 +17,11 @@ class Fluidity {
   static final _draw = <int>[], _build = <int>[];
   static bool _logged = false;
 
+  /// Décor qui sait s'alléger (la neige) : prévenu après [_quick] images trop lentes. Rend vrai s'il a pu.
+  static bool Function()? relief;
+  static const _quick = 50;
+  static int _run = 0, _runSlow = 0;
+
   static void start() => SchedulerBinding.instance.addTimingsCallback((t) {
         for (final f in t) {
           add(f.buildDuration.inMicroseconds, f.rasterDuration.inMicroseconds);
@@ -26,6 +31,15 @@ class Fluidity {
   static void add(int build, int raster) {
     // (les premières images préparent les effets graphiques : toujours lentes)
     if (busy > 0 || ++_seen <= warmup) return;
+    if (relief != null) {
+      if (build + raster > 14000) _runSlow++;
+      if (++_run >= _quick) {
+        final slow = _runSlow > _quick * 0.3;
+        _run = _runSlow = 0;
+        // Le décor d'abord : les animations de l'appli ne paient pas pour lui
+        if (slow && relief!()) return reset();
+      }
+    }
     _build.add(build);
     _draw.add(raster);
     if (build > _late || raster > _late) _slow++;

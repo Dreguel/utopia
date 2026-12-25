@@ -103,6 +103,13 @@ def e_neige():
     for _ in range(8): touche('bas', 'droite', 'haut', 'droite', pause=.25)
     time.sleep(8); r = sh("logcat -d | grep -o 'MESURE .*'").strip(); photo('neige'); print(r, flush=True)
     return ' ; '.join(r.split('\n')[-2:]) or 'pas de mesure'
+def e_profils():
+    """Choix du profil : une grande image derrière, dès le démarrage à froid"""
+    ordre('profil:Lea'); time.sleep(2)
+    for k in range(2): # la première fois, l'appli retient les images ; ensuite elles sont là tout de suite
+        lancer(); time.sleep(6); touche('ok', pause=2.5); photo(f'profils_{k}_debut'); time.sleep(6); photo(f'profils_{k}')
+        attendre('« Qui regarde ? »', lambda e: any('Qui regarde' in t['t'] for t in e['textes']), 25)
+    touche('ok', pause=3)
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
     if not TV: return 'sans objet sur téléphone'
@@ -186,7 +193,7 @@ def e_singe():
     return f'{O.touches} touches, {len(vus)} textes différents vus'
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
-ESSAIS.sort(key=lambda e: e[0] in ('intro', 'pellicule')) # le plus lourd pour le simulateur : en dernier
+ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule')) # le plus lourd pour le simulateur : en dernier
 def main():
     details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:

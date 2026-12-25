@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -146,62 +147,83 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
   int _catVersion = -1;
   final Set<String> _ready = {};
 
+  /// Images gardées de la dernière fois : au démarrage, le catalogue n'est pas encore chargé.
+  static String get _savedKey => 'profilePicks.${AppState.I.current?.id ?? ''}';
+
   @override
   void initState() {
     super.initState();
-    _refreshFeatured();
+    _feats = _pickFeatured();
+    if (_feats.isEmpty) {
+      try {
+        _feats = [for (final m in jsonDecode(AppState.I.optStr(_savedKey, '[]')) as List) _Featured.of(m as Map<String, dynamic>)]..shuffle();
+      } catch (_) {/* réglage illisible : écran simple en attendant le catalogue */}
+    } else {
+      _save();
+    }
+    _catVersion = AppState.I.catalogVersion;
     AppState.I.addListener(_onState);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _prepare());
     _rotate = Timer.periodic(const Duration(seconds: 8), (_) {
       if (!mounted || _feats.length < 2) return;
       // Image suivante seulement si elle est déjà prête (jamais de fond vide ou d'image cassée)
-      for (var k = 1; k < _feats.length; k++) {
-        final j = (_fi + k) % _feats.length;
-        if (_ready.contains(_feats[j].image)) {
-          setState(() => _fi = j);
-          return;
-        }
-      }
+      final next = (_fi + 1) % _feats.length;
+      if (_ready.contains(_feats[next].image)) setState(() => _fi = next);
+      _prepare();
     });
   }
 
-  // Catalogue chargé après l'ouverture de l'écran : on prend ses images dès qu'il arrive
+  // Catalogue chargé après l'ouverture de l'écran : l'image affichée reste, les suivantes sont renouvelées
   void _onState() {
-    if (AppState.I.catalogVersion != _catVersion && mounted) setState(_refreshFeatured);
+    if (!mounted || AppState.I.catalogVersion == _catVersion) return;
+    _catVersion = AppState.I.catalogVersion;
+    final fresh = _pickFeatured();
+    if (fresh.isEmpty) return;
+    final cur = _feat;
+    setState(() {
+      _feats = [if (cur != null) cur, ...fresh.where((x) => x.image != cur?.image)];
+      _fi = 0;
+    });
+    _save(fresh);
+    _prepare();
   }
 
-  void _refreshFeatured() {
-    _catVersion = AppState.I.catalogVersion;
-    _feats = _pickFeatured();
-    _fi = 0;
-    // Toutes les images sont préparées à l'avance (même taille que l'affichage) : elles
-    // apparaissent d'un coup, et une image cassée sur le serveur est retirée de la rotation.
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final mq = MediaQuery.of(context);
-      final w = _bgWidth(mq);
-      final list = List.of(_feats);
-      for (final f in list) {
-        if (!mounted) return;
-        final ok = await NetImage.precache(context, f.image, w);
-        if (!mounted) return;
-        if (ok) {
-          _ready.add(f.image);
-        } else {
-          if (_feats.contains(f)) {
-            setState(() {
-              final cur = _feat;
-              _feats.remove(f);
-              if (cur == f) {
-                _fi = 0;
-              } else if (cur != null) {
-                _fi = math.max(0, _feats.indexOf(cur));
-              }
-            });
-          }
-        }
-      }
-    });
+  void _save([List<_Featured>? l]) {
+    final json = jsonEncode([for (final f in l ?? _feats) f.toJson()]);
+    WidgetsBinding.instance.addPostFrameCallback((_) => AppState.I.setOpt(_savedKey, json));
   }
+
+  bool _preparing = false;
+
+  /// Prépare l'image affichée puis la suivante, pas toutes d'un coup : huit images plein écran
+  /// en mémoire faisaient ramer les TV. Une image cassée sur le serveur est retirée.
+  Future<void> _prepare() async {
+    if (_preparing) return;
+    _preparing = true;
+    for (var k = 0; k < 2 && mounted && k < _feats.length;) {
+      final f = _feats[(_fi + k) % _feats.length];
+      final ok = _ready.contains(f.image) || await NetImage.precache(context, f.image, _bgWidth(MediaQuery.of(context)));
+      if (!mounted) return;
+      if (ok) {
+        _ready.add(f.image);
+        k++;
+      } else {
+        final cur = _feat;
+        setState(() {
+          _feats.remove(f);
+          _fi = cur == f || cur == null ? (_feats.isEmpty ? 0 : _fi % _feats.length) : math.max(0, _feats.indexOf(cur));
+        });
+      }
+    }
+    _preparing = false;
+  }
+
+  /// L'image remplit toute sa zone (sans [layoutBuilder], elle gardait ses proportions : une bande au milieu).
+  Widget _background(_Featured f) => AnimatedSwitcher(
+        duration: Duration(milliseconds: AppState.I.fades ? 900 : 0),
+        layoutBuilder: (cur, old) => Stack(fit: StackFit.expand, children: [...old, if (cur != null) cur]),
+        child: _Backdrop(key: ValueKey(f.image), url: f.image),
+      );
 
   @override
   void dispose() {
@@ -396,7 +418,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            AnimatedSwitcher(duration: Duration(milliseconds: AppState.I.fades ? 900 : 0), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
+            _background(f),
             DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -446,7 +468,7 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  AnimatedSwitcher(duration: Duration(milliseconds: AppState.I.fades ? 900 : 0), child: _Backdrop(key: ValueKey(f.image), url: f.image)),
+                  _background(f),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -496,6 +518,13 @@ class _Featured {
   final String title, image, year, kind;
   final double rating;
   const _Featured(this.title, this.image, this.rating, this.year, this.kind);
+  _Featured.of(Map<String, dynamic> m)
+      : title = m['t'] as String,
+        image = m['i'] as String,
+        rating = (m['r'] as num).toDouble(),
+        year = m['y'] as String,
+        kind = m['k'] as String;
+  Map<String, dynamic> toJson() => {'t': title, 'i': image, 'r': rating, 'y': year, 'k': kind};
 }
 
 class _Chip extends StatelessWidget {
@@ -771,4 +800,4 @@ class _ProfileDialogState extends State<_ProfileDialog> {
 }
 
 /// Largeur de décodage des grandes images de fond (même valeur pour le préchargement et l'affichage).
-int _bgWidth(MediaQueryData mq) => (mq.size.width * mq.devicePixelRatio).clamp(640, AppState.I.lite ? 1280 : 1920).round();
+int _bgWidth(MediaQueryData mq) => (mq.size.width * mq.devicePixelRatio).clamp(640, AppState.I.fades ? 1920 : 1280).round();

@@ -142,6 +142,8 @@ Future<void> _obeit(String ordre) async {
       await s.setOpt(s.introKey, p.length > 1 ? p[1] : 'biblio'); // la clé change pendant Noël
       UtopiaIntro.force = true;
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
+    case 'profil':
+      await s.addProfile(p[1], 1, false);
     case 'mesure': // temps de calcul et de dessin de chaque image pendant 10 s
       final b = <int>[], d = <int>[];
       void note(List<ui.FrameTiming> l) {

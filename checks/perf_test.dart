@@ -143,6 +143,27 @@ void main() {
     await s.setOpt('perf', 0);
   });
 
+  test('neige trop lourde : elle s\'allège avant de toucher aux animations', () {
+    final s = AppState.I;
+    var level = 0;
+    addTearDown(() {
+      Fluidity.relief = null;
+      s.setOpt('perfSlow', false);
+      Fluidity.reset(all: true);
+    });
+    Fluidity.reset(all: true);
+    Fluidity.relief = () => level < 4 && ++level > 0;
+    for (var i = 0; i < Fluidity.warmup + 200; i++) {
+      Fluidity.add(2000, 30000);
+    }
+    expect(level, 4);
+    expect(s.lite, isFalse);
+    for (var i = 0; i < Fluidity.window; i++) {
+      Fluidity.add(2000, 30000);
+    }
+    expect(s.lite, isTrue, reason: 'neige au minimum et toujours lent : animations légères');
+  });
+
   test('son de l\'intro : chaque choix a son fichier, déclaré dans l\'appli', () {
     final spec = File('pubspec.yaml').readAsStringSync();
     for (final o in AppState.introSounds.where((o) => o.key.isNotEmpty)) {

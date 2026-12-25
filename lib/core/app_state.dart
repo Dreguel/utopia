@@ -245,6 +245,11 @@ class AppState extends ChangeNotifier {
       lookName = _prefs.getString(_lookNameKey) ?? n.name;
     }
     C.apply(look);
+    // Noël 2026 : la neige trop lourde a pu faire passer l'appareil pour lent. On remesure, une fois, sans elle.
+    if (!look.snow && !opt('perfRemeasured', false)) {
+      _prefs.setBool('opt.perfRemeasured', true);
+      _prefs.setBool('opt.perfSlow', false);
+    }
   }
 
   /// Minuit est passé pendant que l'appli était ouverte ou en veille.
