@@ -125,9 +125,24 @@ def e_format():
 def e_langues():
     """Version française choisie, sous-titres désactivés"""
     ordre('film:2'); e = attendre('la lecture', lambda e: joue(e, 4), 45); photo('langues'); l = e['lecteur']; fermer(); return f"audio {l['audio']}, sous-titres {l['sous_titres']}"
+NATIF = lambda: 'LecteurActivity' in sh("dumpsys activity activities | grep -E 'ResumedActivity'")
+def e_natif():
+    """Lecteur natif : image affichée, retour immédiat, position gardée, et réouverture directe"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); ordre('natif'); time.sleep(3)
+    fin = time.time() + 30
+    while time.time() < fin and not NATIF(): time.sleep(1)
+    verifie(NATIF(), "le lecteur natif ne s'ouvre pas"); time.sleep(10); photo('natif'); touche('ok', pause=1.5); photo('natif_commandes'); touche('ok', pause=1)
+    touche('retour', pause=3); verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20)
+    p = etat()['progression']; ordre('film:1'); time.sleep(8); verifie(NATIF(), "la deuxième fois, il ne s'ouvre pas directement"); photo('natif_direct'); touche('retour', pause=3)
+    ordre('oubli'); return f"progression {[v.get('pos') for k, v in p.items()][:3]}"
 def e_4k():
     """Film 4K HEVC 10 bits"""
-    ordre('film:3'); e = attendre("une image 4K", lambda e: (e['lecteur']['largeur'] or 0) > 3000, 60); photo('4k'); l = e['lecteur']; fermer(); return f"image {l['largeur']} px"
+    ordre('film:3'); fin = time.time() + 60; r = ''
+    while time.time() < fin and not r:
+        time.sleep(2); e = etat()
+        if NATIF(): time.sleep(8); r = 'lecteur natif'
+        elif 'lecteur' in e and (e['lecteur']['largeur'] or 0) > 3000: r = f"image {e['lecteur']['largeur']} px"
+    verifie(r, "pas d'image 4K"); time.sleep(12); n = NATIF(); photo('4k'); touche('retour', pause=3) if n else fermer(); ordre('oubli'); return r + (', puis lecteur natif' if n and 'px' in r else '')
 def e_sans_image():
     """Fichier sans vidéo : l'appli le dit"""
     ordre('film:4'); attendre('le message', lambda e: any('ne contient pas de vidéo' in x for x in e['erreurs']), 45); photo('sans_image'); fermer()

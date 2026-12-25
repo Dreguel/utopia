@@ -275,7 +275,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _recover('Saut refusé par le serveur');
     }));
     _subs.add(player.stream.completed.listen((done) {
-      if (!done || _retrying || casting) return;
+      if (!done || _retrying || casting || _inNative) return;
       // Fin de l'épisode précédent annoncée en retard : le nouveau vient d'être ouvert
       if (!_loaded && DateTime.now().difference(_openedAt) < const Duration(seconds: 3)) return;
       if (isLive) {
@@ -540,7 +540,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _openedAt = DateTime.now();
     _blind = 0;
     _pictureChecked = false;
+    _frozen = _dropped = _dropping = 0;
+    _lastCheck = DateTime.now();
     setState(() {});
+    if (_nativeOk) {
+      final killed = AppState.I.optStr('essaiVideo', '') == _nativeId;
+      if (killed || _nativeIds.contains(_nativeId)) return openNative(killed ? 'l\'appli a dû être fermée de force' : 'déjà nécessaire');
+    }
+    _trial(true);
     await _openMedia();
     if (isLive && item.streamId != null) {
       AppState.I.pushRecentChannel(item.streamId!);
@@ -739,6 +746,86 @@ class _PlayerScreenState extends State<PlayerScreen> {
     ].join(' · ');
   }
 
+  // ---------- Lecteur natif d'Android ----------
+  /// Fichiers que cet appareil n'affiche pas ici (son sans image, télé figée) : ils s'ouvrent dans le
+  /// lecteur natif. Une série entière d'un coup : les épisodes d'une saison ont le même format.
+  bool _inNative = false, _nativeFailed = false;
+  bool get _nativeOk => Native.hasPlayer && !isLive && !_nativeFailed && !casting;
+  String get _nativeId => _isEpisode ? 'serie:${item.meta['seriesId']}:${item.meta['season']}' : item.key;
+  Set<String> get _nativeIds => {...AppState.I.optStr('lecteurNatif', '').split('|').where((x) => x.isNotEmpty)};
+
+  void _rememberNative(bool on) {
+    final ids = _nativeIds;
+    if (on ? !ids.add(_nativeId) : !ids.remove(_nativeId)) return;
+    // Différé : peut être appelé pendant la fermeture de l'écran
+    final v = ids.skip(math.max(0, ids.length - 300)).join('|');
+    Future.microtask(() => AppState.I.setOpt('lecteurNatif', v));
+  }
+
+  /// Note le film en cours d'ouverture. S'il est encore noté au lancement suivant, l'appli a dû être
+  /// tuée de force avant d'avoir une image : la télé était figée.
+  void _trial(bool on) {
+    if (!Native.hasPlayer || isLive) return;
+    final v = on ? _nativeId : '';
+    if (AppState.I.optStr('essaiVideo', '') != v) Future.microtask(() => AppState.I.setOpt('essaiVideo', v));
+  }
+
+  DateTime _lastCheck = DateTime.now();
+  int _frozen = 0, _dropped = 0, _dropping = 0;
+
+  /// Télé figée (nos contrôles arrivent très en retard) ou images perdues en masse : cet appareil
+  /// n'y arrive pas avec ce lecteur.
+  Future<void> _checkStruggle() async {
+    final now = DateTime.now(), late = now.difference(_lastCheck);
+    _lastCheck = now;
+    if (!_nativeOk || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    if (late > const Duration(seconds: 5)) _frozen++;
+    if (_frozen >= 2) return openNative('la télé se fige');
+    if (player.state.buffering || (player.state.width ?? 0) <= 1920) return;
+    final d = int.tryParse(await _prop('frame-drop-count')) ?? 0;
+    _dropping = d - _dropped > 20 ? _dropping + 1 : 0;
+    _dropped = d;
+    if (_dropping >= 4 && mounted) return openNative('trop d\'images perdues');
+  }
+
+  Future<void> openNative(String why) async {
+    if (_inNative || !_nativeOk) return;
+    _inNative = true;
+    _gen++;
+    _hideTimer?.cancel();
+    _logPicture('$why, lecteur natif de l\'appareil');
+    _rememberNative(true);
+    final at = _wanted ?? _pendingSeek ?? (player.state.position > Duration.zero ? player.state.position : _lastPos);
+    setState(() {});
+    try {
+      await player.stop().timeout(const Duration(seconds: 5)); // libère la puce vidéo et la connexion
+    } catch (_) {}
+    if (!mounted) return;
+    final r = await Native.play(_url,
+        title: [item.title, item.subtitle].where((x) => x.isNotEmpty).join('  ·  '),
+        start: at,
+        userAgent: AppState.I.userAgent,
+        subtitles: AppState.I.subtitleLang.isNotEmpty);
+    _inNative = false;
+    _trial(false);
+    if (r != null && r.seen) _store(r.pos, r.dur, notify: true, ended: r.ended);
+    if (!mounted) return;
+    if (r == null || r.error != null) {
+      _logPicture('lecteur natif : ${r?.error ?? 'absent'}');
+      _nativeFailed = true;
+      _rememberNative(false);
+      if (r != null && r.seen) return setState(() => fatalError = 'La lecture s\'est arrêtée (${r.error})');
+      // Dernière chance ici, sauf en 4K : décoder sans la puce figerait la télé
+      if ((player.state.width ?? 0) > 1920 || _decoder >= _decoders.length - 1) {
+        return setState(() => fatalError = 'Cet appareil ne sait pas afficher ce film');
+      }
+      await _openCurrent();
+      return _setDecoder(_decoder + 1);
+    }
+    if (r.ended && hasNext && AppState.I.autoNext) return _playNext();
+    Navigator.of(context).maybePop();
+  }
+
   Future<void> _setDecoder(int i) async {
     _decoder = i;
     _blind = 0;
@@ -766,10 +853,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted || gen != _gen) return;
     if (seen) {
       _pictureChecked = true;
+      // Une image, et quelques secondes sans se figer : tout va bien
+      Timer(const Duration(seconds: 15), () {
+        if (mounted && gen == _gen && _frozen == 0) _trial(false);
+      });
       if (_decoder > 0) _logPicture('image retrouvée, décodage « ${_decoders[_decoder].value} » (${await _videoInfo()})');
       return;
     }
-    if (++_blind < 4) return;
+    if (++_blind < (_nativeOk ? 2 : 4)) return;
     final none = realVideo(st.tracks).isEmpty;
     if (isLive && none) {
       _pictureChecked = true; // radio
@@ -777,6 +868,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     final info = await _videoInfo();
     if (!mounted || gen != _gen) return;
+    if (!none && _nativeOk) return openNative('aucune image ($info)');
     if (!none && AppState.I.hwDecode && _decoder < _decoders.length - 1) {
       _logPicture('aucune image ($info), on essaie « ${_decoders[_decoder + 1].value} »');
       _flash("Pas d'image, j'essaie autrement…", secs: 4);
@@ -790,8 +882,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void _logPicture(String m) => ErrorLog.add('ℹ︎ Image « ${item.title} ${item.subtitle} » : $m', null, where: 'lecteur');
 
   void _checkStall() {
-    if (!mounted || fatalError != null || _retrying || casting) return;
+    if (!mounted || fatalError != null || _retrying || casting || _inNative) return;
     if (!player.state.playing) return;
+    _checkStruggle();
     _checkPicture();
     // Premier chargement d'un film plus long sur une connexion lente
     final starting = player.state.position <= const Duration(seconds: 1);
@@ -803,7 +896,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Reconnexion automatique : on relance, puis on alterne les formats (TS / HLS).
   Future<void> _recover(String reason) async {
-    if (!mounted || _retrying || fatalError != null || casting) return;
+    if (!mounted || _retrying || fatalError != null || casting || _inNative) return;
     final gen = _gen;
     _retrying = true;
     retries++;
@@ -955,7 +1048,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final pos = player.state.position;
     if (dur <= Duration.zero || pos <= Duration.zero) return;
     final p = _protect;
-    if (!_loaded || p != null && pos < p) return;
+    if (!_loaded || _inNative || p != null && pos < p) return;
+    _store(pos, dur, notify: notify, ended: ended);
+  }
+
+  void _store(Duration pos, Duration dur, {bool notify = false, bool ended = false}) {
     final key = item.key, meta = item.meta;
     final next = _isEpisode && hasNext && (ended || AppState.isFinished(pos, dur, episode: true)) ? widget.playlist[index + 1] : null;
     // Différé : on ne doit pas rafraîchir d'autres écrans pendant la fermeture du lecteur
@@ -1136,6 +1233,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
               icon: Icons.developer_board_rounded,
               selected: i == _decoder,
               onTap: () => _setDecoder(i),
+            ),
+          if (_nativeOk)
+            PanelOption(
+              label: "Lecteur de l'appareil",
+              sublabel: 'Le plus sûr pour la 4K et le HDR. Retenu pour ce titre',
+              icon: Icons.tv_rounded,
+              onTap: () => openNative('choisi à la main'),
             ),
         ]),
     ]);
@@ -1425,6 +1529,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _saveCast();
       CastController.I.stop();
     }
+    // Fermé après avoir entendu le film sans rien voir : la prochaine fois, lecteur natif
+    if (_nativeOk && !_inNative && !_pictureChecked && player.state.playing && _lastPos > Duration.zero && DateTime.now().difference(_openedAt) > const Duration(seconds: 8)) {
+      _rememberNative(true);
+    }
+    _trial(false);
     _saveProgress(notify: true);
     _channelScroll?.dispose();
     for (final s in _subs) {
