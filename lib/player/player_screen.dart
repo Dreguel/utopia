@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +22,7 @@ import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
 import 'relay.dart';
+import 'thumbs.dart';
 import 'voice.dart';
 import 'tracks.dart';
 
@@ -59,6 +61,19 @@ const _fitModes = [
   _FitMode('Forcer 16:9', 'Pour les chaînes affichées trop étroites', Icons.crop_16_9_rounded),
   _FitMode('Forcer 4:3', 'Pour les vieux programmes', Icons.crop_din_rounded),
 ];
+
+/// Icônes du lecteur natif : prises dans la même police que l'appli.
+Map<String, IconData> _nativeIcons(IconData back, IconData forward) => {
+      'back': back,
+      'forward': forward,
+      'play': Icons.play_arrow_rounded,
+      'pause': Icons.pause_rounded,
+      'subs': Icons.subtitles_rounded,
+      'fit': Icons.aspect_ratio_rounded,
+      'speed': Icons.speed_rounded,
+      'next': Icons.skip_next_rounded,
+      'check': Icons.check_rounded,
+    };
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
@@ -296,7 +311,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }));
 
     _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
-    _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) => casting ? _saveCast() : _saveProgress());
+    _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      casting ? _saveCast() : _saveProgress();
+      if (!casting) _warmThumbs();
+    });
 
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
@@ -471,6 +489,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _resumeLoop++;
     _protect = null;
     _want(target);
+    _thumbs?.done();
     player.seek(target);
   }
 
@@ -478,8 +497,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _openMedia() async {
     final gen = _gen;
     var url = _url;
+    _dropThumbs();
     _relay?.close();
     _relay = null;
+    if (!isLive && Thumbs.single) Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
     if (_useRelay) {
       try {
         final r = await Relay.start(url, AppState.I.userAgent);
@@ -495,6 +516,32 @@ class _PlayerScreenState extends State<PlayerScreen> {
       httpHeaders: {'User-Agent': AppState.I.userAgent},
       start: !isLive && at != null && at > const Duration(seconds: 5) ? at : null,
     ));
+  }
+
+  // ---------- Aperçus en image
+  Thumbs? _thumbs;
+
+  Thumbs? get _seekThumbs {
+    if (isLive || casting || !AppState.I.seekThumbs || !(_loaded || _inNative) || _useRelay && _relay == null) return null;
+    return _thumbs ??= Thumbs(_url, _relay);
+  }
+
+  void _dropThumbs() {
+    final t = _thumbs;
+    _thumbs = null;
+    if (t == null) return;
+    // La barre lâche l'image avant qu'elle soit libérée
+    t.done();
+    if (mounted) setState(() {});
+    Timer(const Duration(milliseconds: 300), t.dispose);
+  }
+
+  /// Film bien lancé, avec de l'avance : on prépare les aperçus sans que ça se sente.
+  void _warmThumbs() {
+    if (_thumbs != null || Native.lowEnd || !_loaded || !player.state.playing || player.state.buffering) return;
+    if (player.state.position < const Duration(seconds: 5) || DateTime.now().difference(_openedAt) < const Duration(seconds: 15)) return;
+    if (player.state.buffer - player.state.position < const Duration(seconds: 20)) return;
+    _seekThumbs?.warm(player.state.position);
   }
 
   /// [force] : lecteur UTOPIA, sans rien proposer.
@@ -746,8 +793,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// lecteur UTOPIA. Demandé par André : tout le reste garde le lecteur UTOPIA, sans exception.
   static final _groot = RegExp(r'\bgroot\b', caseSensitive: false);
   bool _inNative = false;
-  bool get _forNative =>
-      Native.hasPlayer && !isLive && !casting && _groot.hasMatch('${item.title} ${item.subtitle} ${item.meta['title'] ?? ''}');
+  bool get _isGroot => _groot.hasMatch('${item.title} ${item.subtitle} ${item.meta['title'] ?? ''}');
+  /// Sur TV seulement : sur téléphone, Groot marche très bien avec le lecteur UTOPIA.
+  bool get _forNative => Native.hasPlayer && Native.isTv && !isLive && !casting && (_isGroot || AppState.I.real4k && _is4k);
+
+  /// « Vraie 4K » (Réglages > Lecteur, coupée d'office) : films annoncés en 4K par leur nom ou leur catégorie.
+  static final _uhd = RegExp(r'(\b|_)(4k|uhd|2160p?)(\b|_)', caseSensitive: false);
+  bool get _is4k {
+    if (item.kind != MediaKind.movie) return false;
+    if (_uhd.hasMatch('${item.title} ${item.meta['title'] ?? ''}')) return true;
+    final s = AppState.I;
+    final cat = s.movies.where((m) => m.id == item.meta['id']).firstOrNull?.categoryId;
+    return cat != null && s.vodCats.any((c) => c.id == cat && _uhd.hasMatch(c.name));
+  }
 
   Future<void> _openNative() async {
     if (_inNative) return;
@@ -760,19 +818,50 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await player.stop().timeout(const Duration(seconds: 5)); // libère la puce vidéo et la connexion
     } catch (_) {}
     if (!mounted) return;
-    final r = await Native.play(_url,
-        title: [item.title, item.subtitle].where((x) => x.isNotEmpty).join('  ·  '),
+    _dropThumbs();
+    _relay?.close();
+    _relay = null;
+    var url = _url;
+    if (Thumbs.single || _useRelay) {
+      Relay.hosts.add(Uri.tryParse(url)?.host ?? '');
+      try {
+        url = (_relay = await Relay.start(url, AppState.I.userAgent)).url;
+      } catch (_) {}
+    }
+    Native.onThumb = (ms) {
+      if (ms < 0) return _thumbs?.done();
+      final t = _seekThumbs;
+      t?.onShot = (s) => Native.sendThumb(s.width, s.height, s.pixels);
+      t?.want(Duration(milliseconds: ms));
+    };
+    final r = await Native.play(url,
+        title: item.title,
         start: at,
         userAgent: AppState.I.userAgent,
-        subtitles: AppState.I.subtitleLang.isNotEmpty);
+        look: {
+          'subtitle': item.subtitle,
+          'accent': C.accent.toARGB32(),
+          'sheet': C.sheet.toARGB32(),
+          'step': AppState.I.seekStep,
+          'hasNext': hasNext,
+          'audio': AppState.I.audioLang,
+          'subs': AppState.I.subtitleLang,
+          for (final e in _nativeIcons(_stepIcon(back: true), _stepIcon(back: false)).entries) 'i_${e.key}': e.value.codePoint,
+        });
     _inNative = false;
+    Native.onThumb = null;
+    _dropThumbs();
     if (r != null && r.seen) _store(r.pos, r.dur, notify: true, ended: r.ended);
     if (!mounted) return;
+    if ((r == null || r.error != null) && !_isGroot) {
+      _logPicture('vraie 4K : ${r?.error ?? 'absent'}, retour au lecteur UTOPIA');
+      return _openCurrent(force: true);
+    }
     if (r == null || r.error != null) {
       _logPicture('lecteur natif : ${r?.error ?? 'absent'}');
       return setState(() => fatalError = 'Cet appareil n\'arrive pas à lire cet épisode (${r?.error ?? 'lecteur absent'})');
     }
-    if (r.usual) return _openCurrent(force: true);
+    if (r.next && hasNext) return _playNext();
     if (r.ended && hasNext && AppState.I.autoNext) return _playNext();
     Navigator.of(context).maybePop();
   }
@@ -1133,14 +1222,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // On cumule les appuis et on ne demande la nouvelle position au serveur qu'une fois
     // qu'on a fini d'appuyer : une seule recherche au lieu de dix (chaque recherche IPTV
     // recharge le flux, c'était ça les à-coups et les latences).
+    final thumbs = _seekThumbs?..want(target);
+    // Un petit saut part vite ; quand on cherche un endroit, on laisse le temps de voir l'image
+    final browsing = ++_seekPresses > 2 && thumbs != null && !thumbs.dead;
     _seekTimer?.cancel();
-    _seekTimer = Timer(const Duration(milliseconds: 500), () {
+    _seekTimer = Timer(Duration(milliseconds: browsing ? 1500 : 500), () {
+      _seekPresses = 0;
       if (!mounted) return;
       _seekTo(target);
       // L'aperçu reste affiché jusqu'à ce que la vidéo soit vraiment repartie de là
       _previewTimer?.cancel();
       _previewTimer = Timer(const Duration(seconds: 3), () => seekPreview.value = null);
     });
+  }
+
+  int _seekPresses = 0;
+
+  /// OK pendant qu'on cherche un endroit : on y va tout de suite.
+  bool _seekNow() {
+    final t = _seekTarget;
+    if (t == null) return false;
+    _seekPresses = 0;
+    _seekTo(t);
+    _previewTimer?.cancel();
+    _previewTimer = Timer(const Duration(seconds: 3), () => seekPreview.value = null);
+    return true;
   }
 
   final seekPreview = ValueNotifier<Duration?>(null);
@@ -1485,6 +1591,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     seekPreview.dispose();
     _countTimer?.cancel();
     _zapTimer?.cancel();
+    _thumbs?.dispose();
     player.dispose();
     _relay?.close();
     rootFocus.dispose();
@@ -1986,7 +2093,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (!isLive)
-                    _row(_rowSeek, _SeekBar(player: player, preview: seekPreview, focusNode: seekFocus, onSeek: _seekBy, onSeekTo: _seekTo, onInteract: _scheduleHide)),
+                    _row(_rowSeek, _SeekBar(player: player, preview: seekPreview, focusNode: seekFocus, onSeek: _seekBy, onSeekTo: _seekTo, thumbs: () => _seekThumbs, seekNow: _seekNow, onInteract: _scheduleHide)),
                   if (isLive && nowEpg != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -2496,10 +2603,12 @@ class _SeekBar extends StatefulWidget {
   final ValueNotifier<Duration?> preview; // position visée pendant qu'on appuie sur ←/→
   final FocusNode focusNode;
   final void Function(Duration) onSeek, onSeekTo;
+  final Thumbs? Function() thumbs;
+  final bool Function() seekNow;
   final VoidCallback onInteract;
 
   const _SeekBar(
-      {required this.player, required this.preview, required this.focusNode, required this.onSeek, required this.onSeekTo, required this.onInteract});
+      {required this.player, required this.preview, required this.focusNode, required this.onSeek, required this.onSeekTo, required this.thumbs, required this.seekNow, required this.onInteract});
 
   @override
   State<_SeekBar> createState() => _SeekBarState();
@@ -2559,6 +2668,7 @@ class _SeekBarState extends State<_SeekBar> {
 
   void _dragTo(double dx, double width) {
     setState(() => dragFraction = (dx / width).clamp(0.0, 1.0));
+    if (dur > Duration.zero) widget.thumbs()?.want(dur * dragFraction!);
     widget.onInteract();
   }
 
@@ -2579,7 +2689,7 @@ class _SeekBarState extends State<_SeekBar> {
     final k = e.logicalKey;
     if (e is KeyDownEvent &&
         (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonA)) {
-      widget.player.playOrPause();
+      if (!widget.seekNow()) widget.player.playOrPause();
       widget.onInteract();
       return KeyEventResult.handled;
     }
@@ -2593,6 +2703,37 @@ class _SeekBarState extends State<_SeekBar> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// Le petit rectangle au-dessus de la barre : l'image de l'endroit visé et son heure.
+  Widget _thumb(double w, Duration at) {
+    final t = widget.thumbs();
+    final bw = isWide(context) ? 224.0 : 168.0;
+    Widget box(ui.Image? img, bool ready) => Container(
+          width: bw,
+          height: bw * 9 / 16,
+          clipBehavior: Clip.antiAlias,
+          foregroundDecoration: BoxDecoration(border: Border.all(color: Colors.white, width: 2), borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: const Color(0xFF15151C), borderRadius: BorderRadius.circular(10)),
+          // Image d'à côté en attendant la bonne : assombrie
+          child: img == null ? null : RawImage(image: img, fit: BoxFit.cover, color: ready ? null : Colors.black45, colorBlendMode: BlendMode.srcATop),
+        );
+    return Positioned(
+      left: (w * _fraction - bw / 2).clamp(0.0, math.max(0.0, w - bw)),
+      bottom: 34,
+      child: IgnorePointer(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (t != null && !t.dead)
+              ListenableBuilder(listenable: Listenable.merge([t.image, t.ready]), builder: (_, __) => box(t.image.value, t.ready.value)),
+            const SizedBox(height: 6),
+            Text(fmtDuration(at),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, shadows: [Shadow(blurRadius: 6)], fontFeatures: [FontFeature.tabularFigures()])),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -2655,6 +2796,7 @@ class _SeekBarState extends State<_SeekBar> {
                           ),
                         ),
                       ),
+                      if (dur > Duration.zero && (dragFraction != null || widget.preview.value != null)) _thumb(w, shownPos),
                     ],
                   ),
                 ),

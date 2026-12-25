@@ -382,7 +382,7 @@ class MainActivity : FlutterActivity() {
             val r = lecteur
             lecteur = null
             r?.success(if (data == null) null else mapOf(
-                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false), "usual" to data.getBooleanExtra("usual", false),
+                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false), "next" to data.getBooleanExtra("next", false),
                 "seen" to data.getBooleanExtra("seen", false), "error" to data.getStringExtra("error")))
             return
         }
@@ -585,7 +585,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update").setMethodCallHandler { call, result ->
+        val canal = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update")
+        LecteurActivity.ask = { canal.invokeMethod("apercu", it) }
+        canal.setMethodCallHandler { call, result ->
             when (call.method) {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "getIcon" -> result.success(isAltIcon())
@@ -647,13 +649,23 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "introPosition" -> result.success(try { (introVideo ?: intro)?.currentPosition ?: -1 } catch (e: Exception) { -1 })
+                "apercu" -> {
+                    LecteurActivity.current?.thumb(call.argument<Int>("w")!!, call.argument<Int>("h")!!, call.argument<ByteArray>("px")!!)
+                    result.success(null)
+                }
                 "lecteur" -> {
                     lecteur?.success(null)
                     lecteur = result
                     @Suppress("DEPRECATION")
-                    startActivityForResult(Intent(this, LecteurActivity::class.java)
+                    startActivityForResult(Intent(this, LecteurActivity::class.java).apply {
+                        for ((k, v) in call.argument<Map<String, Any>>("look") ?: mapOf()) when (v) {
+                            is Boolean -> putExtra(k, v)
+                            is Number -> putExtra(k, v.toLong().toInt()) // couleurs : 0xFF… dépasse un entier signé
+                            else -> putExtra(k, v.toString())
+                        }
+                    }
                         .putExtra("url", call.argument<String>("url")).putExtra("title", call.argument<String>("title"))
-                        .putExtra("ua", call.argument<String>("ua")).putExtra("noSubs", call.argument<Boolean>("noSubs") != false)
+                        .putExtra("ua", call.argument<String>("ua"))
                         .putExtra("start", call.argument<Number>("start")?.toLong() ?: 0L), 4243)
                 }
                 "introVideo" -> playIntroVideo(

@@ -18,7 +18,6 @@ import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
-import '../widgets/intro_films.dart';
 import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
@@ -584,6 +583,13 @@ class _SectionBody extends StatelessWidget {
             onTap: () => _pick(context, 'Avance / retour rapide', steps, s.seekStep, (v) => s.setOpt('seekStep', v)),
           ),
           _Row(
+            icon: Icons.photo_size_select_large_rounded,
+            title: "Aperçu en image quand tu avances",
+            subtitle: "Montre l'endroit visé au-dessus de la barre",
+            toggle: s.seekThumbs,
+            onTap: () => s.setOpt('seekThumbs', !s.seekThumbs),
+          ),
+          _Row(
             icon: Icons.aspect_ratio_rounded,
             title: "Format d'image par défaut",
             value: _label(fits, s.fitMode.clamp(0, 4)),
@@ -629,6 +635,14 @@ class _SectionBody extends StatelessWidget {
             onTap: () => _pick(context, 'Voix et bruitages', AppState.voiceModes, s.voiceMode, (v) => s.setOpt('voice', v)),
           ),
           const _Group('Technique'),
+          if (Native.hasPlayer && Native.isTv)
+            _Row(
+              icon: Icons.four_k_rounded,
+              title: 'Vraie 4K pour les films 4K',
+              subtitle: "L'image va directement à l'écran, en 4K et HDR si ta TV le peut. Ne change rien aux autres films",
+              toggle: s.real4k,
+              onTap: () => s.setOpt('real4k', !s.real4k),
+            ),
           _Row(
             icon: Icons.developer_board_rounded,
             title: 'Décodage matériel',
@@ -725,36 +739,6 @@ class _SectionBody extends StatelessWidget {
               onTap: () => s.setRailHidden(r.key, !hidden.contains(r.key)),
             ),
           const _Group('Animations'),
-          _Row(
-            icon: Icons.auto_awesome_rounded,
-            title: "Intro",
-            subtitle: 'Automatique = Noël les 24 et 25 décembre et avec le thème Noël. « Bibliothèque » et « Mes films » utilisent tes affiches.',
-            value: _label(AppState.introStyles, s.optStr(s.introKey, 'auto')),
-            onTap: () => _pick(context, 'Intro', AppState.introStyles, s.optStr(s.introKey, 'auto'), (v) async {
-              await s.setOpt(s.introKey, v);
-              if ((v == 'films' || v == 'biblio') && context.mounted) {
-                final msg = ScaffoldMessenger.maybeOf(context);
-                msg?.showSnackBar(const SnackBar(content: Text('Je prépare tes affiches…')));
-                final ok = await FilmWall.prepare(force: true);
-                msg?.hideCurrentSnackBar();
-                msg?.showSnackBar(SnackBar(content: Text(ok ? "C'est prêt : tu la verras à la prochaine ouverture." : "Pas assez d'affiches pour l'instant : réessaie plus tard.")));
-              }
-            }),
-          ),
-          _Row(
-            icon: Icons.music_note_rounded,
-            title: "Son de l'intro",
-            subtitle: "Pour l'intro Éclipse (« Sans son » les coupe toutes). Choisis pour écouter.",
-            value: _label(AppState.introSounds, s.introSound),
-            onTap: () => _pick(context, "Son de l'intro", AppState.introSounds, s.introSound, (v) async {
-              await s.setOpt('introSound', v);
-              if (v.isEmpty) {
-                Native.stopIntro();
-              } else {
-                Native.introSound(v);
-              }
-            }),
-          ),
           _Row(
             icon: Icons.animation_rounded,
             title: "Image animée en haut de l'accueil",
