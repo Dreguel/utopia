@@ -1,8 +1,10 @@
+import 'dart:ui' as ui;
 // La vraie appli, déjà connectée au faux serveur (outils/serveur.py), qui raconte au robot ce qu'elle
 // affiche et lui obéit. Jamais incluse dans l'appli publiée.
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/http.dart' as http;
@@ -140,6 +142,21 @@ Future<void> _obeit(String ordre) async {
       await s.setOpt(s.introKey, p.length > 1 ? p[1] : 'biblio'); // la clé change pendant Noël
       UtopiaIntro.force = true;
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
+    case 'mesure': // temps de calcul et de dessin de chaque image pendant 10 s
+      final b = <int>[], d = <int>[];
+      void note(List<ui.FrameTiming> l) {
+        for (final f in l) {
+          b.add(f.buildDuration.inMicroseconds);
+          d.add(f.rasterDuration.inMicroseconds);
+        }
+      }
+      SchedulerBinding.instance.addTimingsCallback(note);
+      await Future.delayed(const Duration(seconds: 10));
+      SchedulerBinding.instance.removeTimingsCallback(note);
+      b.sort();
+      d.sort();
+      String mid(List<int> v) => v.isEmpty ? '-' : (v[v.length ~/ 2] / 1000).toStringAsFixed(1);
+      debugPrint('MESURE ${p.length > 1 ? p[1] : ''} images=${d.length} calcul=${mid(b)} dessin=${mid(d)}');
     case 'reglage':
       await s.setOpt(p[1], int.tryParse(p[2]) ?? (p[2] == 'true' ? true : p[2] == 'false' ? false : p[2]));
   }

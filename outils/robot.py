@@ -95,6 +95,14 @@ def e_pellicule():
     ordre('intro:pelli')
     for i, d in enumerate((7, 6, 5, 25)): time.sleep(d); photo(f'pelli_{i}')
     verifie(vivant(), "l'appli tourne encore après l'intro")
+def e_neige():
+    """Ce que coûte la neige : temps de dessin de l'accueil avec le fond de Noël"""
+    lancer(); time.sleep(12); ordre('mesure:accueil'); time.sleep(13)
+    for _ in range(3): touche('bas', 'droite', pause=.3)
+    ordre('mesure:navigation')
+    for _ in range(8): touche('bas', 'droite', 'haut', 'droite', pause=.25)
+    time.sleep(8); r = sh("logcat -d | grep -o 'MESURE .*'").strip(); photo('neige'); print(r, flush=True)
+    return ' ; '.join(r.split('\n')[-2:]) or 'pas de mesure'
 def e_format():
     """Changer le format de l'image à la télécommande : la sélection reste, et le film répond encore"""
     if not TV: return 'sans objet sur téléphone'
