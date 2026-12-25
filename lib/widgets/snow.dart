@@ -27,6 +27,17 @@ class Snow extends ChangeNotifier {
   int level = 0;
   static const _count = [150, 90, 60, 40, 24], _ms = [33, 33, 50, 66, 100];
 
+  /// Mesures du robot : niveau imposé, ou aucune neige (-1).
+  void fix(int l) {
+    _off = l < 0;
+    level = math.max(0, l);
+    Fluidity.relief = null;
+    _off ? _timer?.cancel() : _start();
+    notifyListeners();
+  }
+
+  bool _off = false;
+
   bool _lighten() {
     if (level >= _count.length - 1) return false;
     level++;
@@ -143,7 +154,7 @@ class _SnowPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final art = Snow.I._art;
-    if (art == null || size.isEmpty || !front && Snow.I._fronts > 0) return;
+    if (art == null || Snow.I._off || size.isEmpty || !front && Snow.I._fronts > 0) return;
     final t = Snow.I.time, w = size.width, h = size.height, deep = Snow.I.depth * h;
     final fine = Snow.I.level == 0 ? FilterQuality.medium : FilterQuality.low;
 

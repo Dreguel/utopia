@@ -96,18 +96,19 @@ def e_pellicule():
     for i, d in enumerate((7, 6, 5, 25)): time.sleep(d); photo(f'pelli_{i}')
     verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_neige():
-    """Ce que coûte la neige : temps de dessin de l'accueil avec le fond de Noël"""
-    lancer(); time.sleep(12); ordre('mesure:accueil'); time.sleep(13)
-    for _ in range(3): touche('bas', 'droite', pause=.3)
-    ordre('mesure:navigation')
-    for _ in range(8): touche('bas', 'droite', 'haut', 'droite', pause=.25)
-    time.sleep(8); r = sh("logcat -d | grep -o 'MESURE .*'").strip(); photo('neige'); print(r, flush=True)
-    return ' ; '.join(r.split('\n')[-2:]) or 'pas de mesure'
+    """Ce que coûte la neige, à l'accueil puis en naviguant : aucune (-1), complète (0), légère (2), minimale (4)"""
+    lancer(); time.sleep(20); touche('bas', pause=1); out = []
+    for n in (-1, 0, 2, 4, -1):
+        ordre(f'neige:{n}'); time.sleep(4); ordre(f'mesure:repos{n}'); time.sleep(13)
+        ordre(f'mesure:navigue{n}')
+        for _ in range(7): touche('droite', 'droite', 'gauche', pause=.3)
+        time.sleep(6); photo(f'neige_{n}')
+    return ' / '.join(l[7:] for l in sh("logcat -d | grep -o 'MESURE .*'").strip().split('\n')[-10:])
 def e_profils():
     """Choix du profil : une grande image derrière, dès le démarrage à froid"""
     ordre('profil:Lea'); time.sleep(2)
     for k in range(2): # la première fois, l'appli retient les images ; ensuite elles sont là tout de suite
-        lancer(); time.sleep(6); touche('ok', pause=2.5); photo(f'profils_{k}_debut'); time.sleep(6); photo(f'profils_{k}')
+        lancer(); time.sleep(6); touche('haut', pause=2.5); photo(f'profils_{k}_debut'); time.sleep(6); photo(f'profils_{k}')
         attendre('« Qui regarde ? »', lambda e: any('Qui regarde' in t['t'] for t in e['textes']), 25)
     touche('ok', pause=3)
 def e_format():

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/http.dart' as http;
 import 'package:onde/widgets/intro.dart';
+import 'package:onde/widgets/snow.dart';
 import 'package:onde/widgets/intro_films.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/errors.dart';
@@ -144,6 +145,9 @@ Future<void> _obeit(String ordre) async {
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
     case 'profil':
       await s.addProfile(p[1], 1, false);
+    case 'neige':
+      Snow.I.fix(int.parse(p[1]));
+      Snow.I.fallen = 900;
     case 'mesure': // temps de calcul et de dessin de chaque image pendant 10 s
       final b = <int>[], d = <int>[];
       void note(List<ui.FrameTiming> l) {
@@ -158,7 +162,7 @@ Future<void> _obeit(String ordre) async {
       b.sort();
       d.sort();
       String mid(List<int> v) => v.isEmpty ? '-' : (v[v.length ~/ 2] / 1000).toStringAsFixed(1);
-      debugPrint('MESURE ${p.length > 1 ? p[1] : ''} images=${d.length} calcul=${mid(b)} dessin=${mid(d)}');
+      debugPrint('MESURE ${p.length > 1 ? p[1] : ''} images=${d.length} calcul=${mid(b)} dessin=${mid(d)} occupe=${(d.fold(0, (a, x) => a + x) / 1e5).round()}%');
     case 'reglage':
       await s.setOpt(p[1], int.tryParse(p[2]) ?? (p[2] == 'true' ? true : p[2] == 'false' ? false : p[2]));
   }
