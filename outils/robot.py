@@ -153,8 +153,16 @@ def e_sans_image():
     """Fichier sans vidéo : l'appli le dit"""
     ordre('film:4'); attendre('le message', lambda e: any('ne contient pas de vidéo' in x for x in e['erreurs']), 45); photo('sans_image'); fermer()
 def e_abime():
-    """Image indéchiffrable : autres décodages essayés, puis message"""
-    ordre('film:5'); attendre('le message', lambda e: any('illisible ici' in x for x in e['erreurs']), 60); photo('image_abimee'); fermer()
+    """Image indéchiffrable : l'autre lecteur est proposé, jamais imposé"""
+    ordre('film:5'); attendre('la question', lambda e: any('Pas d' in t['t'] and 'image' in t['t'] for t in e['textes']), 60); photo('image_abimee'); verifie(not NATIF(), "lecteur natif sans l'avoir demandé")
+    touche('ok', pause=3); verifie(not NATIF(), 'le choix par défaut doit garder le lecteur UTOPIA'); attendre('la lecture continue', lambda e: joue(e), 20); fermer()
+    ordre('film:5'); attendre('la question', lambda e: any('Pas d' in t['t'] and 'image' in t['t'] for t in e['textes']), 60)
+    touche('bas', pause=.6); touche('ok', pause=1); fin = time.time() + 20
+    while time.time() < fin and not NATIF(): time.sleep(.7)
+    verifie(NATIF(), "l'autre lecteur ne s'ouvre pas"); time.sleep(20); photo('image_abimee_natif')
+    if NATIF(): touche('retour', pause=3)
+    if 'lecteur' in etat(): fermer()
+    ordre('oubli')
 def e_episodes():
     """Fin d'un épisode très court : la saison 2 s'enchaîne"""
     ordre('episode:1:1:5'); attendre('la lecture', lambda e: joue(e, 3), 45); ordre('aller:232'); e = attendre("l'épisode 1 de la saison 2", lambda e: 'S2' in e['lecteur']['sous'] and joue(e, 1), 60); s = e['lecteur']['sous']; time.sleep(3); fermer()
