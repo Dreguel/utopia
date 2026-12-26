@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../core/app_state.dart';
+import '../core/errors.dart';
 import 'relay.dart';
 
 /// Une image d'aperçu, telle que mpv la donne (4 octets par point : bleu, vert, rouge, plein).
@@ -38,6 +39,10 @@ class Thumbs {
   Duration? _target, _aim; // demandé en ce moment ; dernier endroit visé (affiché jusqu'au départ)
   int _dir = 1, _misses = 0;
   bool _busy = false, _dead = false, _disposed = false;
+
+  /// Certaines versions du décodeur n'ont pas le filtre qui réduit l'image : on la réduit alors nous-mêmes.
+  static bool _filter = true;
+  static bool _told = false;
 
   bool get solo => _shared != null;
   bool get dead => _dead;
@@ -124,7 +129,7 @@ class Thumbs {
         _present();
       }
     } catch (e) {
-      debugPrint('[UTOPIA] aperçu : $e');
+      ErrorLog.add('Aperçu impossible : $e', null, where: 'info');
       _dead = true;
     } finally {
       _busy = false;
@@ -166,12 +171,12 @@ class Thumbs {
       if (_disposed) return null;
       relay.thumbs = true;
       p = _p = Player(configuration: const PlayerConfiguration(vo: 'null', bufferSize: 2 * 1024 * 1024));
-      const props = {
+      final props = {
         'vid': 'auto', 'aid': 'no', 'sid': 'no', 'ao': 'null', 'hwdec': 'no', 'hr-seek': 'no', //
         'cache': 'no', 'demuxer-readahead-secs': '0', 'network-timeout': '60', 'keep-open': 'yes',
         'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=4',
         'vd-lavc-threads': '2', 'vd-lavc-fast': 'yes', 'vd-lavc-skiploopfilter': 'all', 'vd-lavc-skipframe': 'nonkey',
-        'vf': 'lavfi=[scale=$width:-2:flags=fast_bilinear]',
+        if (_filter) 'vf': 'lavfi=[scale=$width:-2:flags=fast_bilinear]',
       };
       for (final e in props.entries) {
         try {
@@ -186,14 +191,30 @@ class Thumbs {
     }
     Future<String> get(String k) async => '${await (p!.platform as dynamic).getProperty(k)}';
     final clock = Stopwatch()..start();
+    final first = !_told;
     while (clock.elapsed < const Duration(seconds: 12)) {
       if (_disposed || solo && !_shared!.thumbs) return null; // le film a repris la connexion
+      if (_filter && clock.elapsed > const Duration(seconds: 4) && (await get('video-out-params/w')).isEmpty && (await get('video-params/w')).isNotEmpty) {
+        // Vidéo ouverte mais rien ne sort : le filtre manque
+        _filter = false;
+        await (p.platform as dynamic).setProperty('vf', '');
+        await p.seek(at);
+      }
       if (await get('seeking') == 'no' && (int.tryParse(await get('video-out-params/w')) ?? 0) > 0) {
         final w = int.parse(await get('video-out-params/w')), h = int.tryParse(await get('video-out-params/h')) ?? 0;
         final raw = await p.screenshot(format: null);
-        if (raw != null && h > 0 && raw.length >= w * h * 4) return _shot(at, raw, w, h);
+        if (raw != null && h > 0 && raw.length >= w * h * 4) {
+          _told = true;
+          if (first) ErrorLog.add('Aperçu : première image en ${clock.elapsedMilliseconds} ms ($w x $h)', null, where: 'info');
+          return _shot(at, raw, w, h);
+        }
       }
       await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    if (first) {
+      _told = true;
+      ErrorLog.add("Aperçu : rien au bout de 12 s (saut ${await get('seeking')}, vidéo ${await get('video-params/w')} > ${await get('video-out-params/w')}, "
+          "piste ${await get('vid')}, décodeur ${await get('video-codec')}, position ${await get('time-pos')})", null, where: 'info');
     }
     return null;
   }
@@ -201,15 +222,17 @@ class Thumbs {
   static Shot _shot(Duration at, Uint8List raw, int w, int h) {
     // mpv peut compléter chaque ligne : on enlève ce remplissage, et on rend l'image opaque
     final stride = raw.length ~/ h;
-    final out = Uint8List(w * h * 4);
-    for (var y = 0; y < h; y++) {
-      out.setRange(y * w * 4, (y + 1) * w * 4, raw, y * stride);
+    final step = w > width * 3 ~/ 2 ? w ~/ width : 1; // image pas encore réduite : un point sur [step]
+    final ow = w ~/ step, oh = h ~/ step;
+    final px = Uint32List(ow * oh);
+    final src = ByteData.sublistView(raw);
+    for (var y = 0, i = 0; y < oh; y++) {
+      var from = y * step * stride;
+      for (var x = 0; x < ow; x++, from += step * 4) {
+        px[i++] = src.getUint32(from, Endian.little) | 0xFF000000;
+      }
     }
-    final px = out.buffer.asUint32List();
-    for (var i = 0; i < px.length; i++) {
-      px[i] |= 0xFF000000;
-    }
-    return (at: at, width: w, height: h, pixels: out);
+    return (at: at, width: ow, height: oh, pixels: px.buffer.asUint8List());
   }
 
   void _free() {

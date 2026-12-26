@@ -27,7 +27,7 @@ def photo(nom):
     with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
 def appuie_photo(touche_, n, nom):
     """Plusieurs appuis puis une photo dans la même commande : l'aperçu ne reste qu'un instant"""
-    sh('input keyevent ' + ' '.join([str(K[touche_])] * n) + f'; sleep 0.7; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
+    sh(f'input keyevent {K[touche_]}; input keyevent ' + ' '.join([str(K[touche_])] * (n - 1)) + f'; sleep 0.8; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
 def vivant(): return bool(sh(f'pidof {P}'))
 def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
 class Rate(Exception): pass
@@ -140,7 +140,7 @@ def e_groot():
     natif(); time.sleep(6); touche('ok', pause=1); photo('groot_commandes'); touche('ok', pause=1)
     touche('haut', 'bas', 'bas', pause=.6); photo('groot_options'); touche('ok', pause=1.5); photo('groot_pistes'); touche('retour', pause=1); verifie(NATIF(), 'Retour dans un panneau quitte le lecteur')
     touche('droite', 'ok', pause=1.2); photo('groot_image'); touche('retour', pause=1); time.sleep(5)
-    appuie_photo('droite', 4, 'groot_apercu'); time.sleep(4); appuie_photo('droite', 5, 'groot_apercu2'); time.sleep(20); photo('groot'); touche('retour', pause=3)
+    appuie_photo('droite', 4, 'groot_apercu'); time.sleep(4); appuie_photo('droite', 5, 'groot_apercu2'); time.sleep(20); photo('groot'); touche('retour', pause=3); time.sleep(2); print('      ', [x for x in etat()['erreurs'] if 'perçu' in x], flush=True)
     verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20); pos = [v.get('pos') for k, v in etat()['progression'].items() if k == 'ep:2201']; verifie(pos and pos[0] > 60, f'position perdue : {pos}')
     ordre('episode:2:2:2'); natif(); time.sleep(6); photo('groot_2'); touche('retour', pause=3); return f'position gardée : {pos[0]} s'
 def e_envoi():
@@ -190,7 +190,7 @@ def e_apercu():
     for m in ('normal', 'une'):
         mode(m)
         if m == 'une': lancer(); attendre('le catalogue', lambda e: e['catalogue']['films'] > 1000, 60); time.sleep(8)
-        ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 60); time.sleep(28); p = etat()['lecteur']['position']
+        ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 60); time.sleep(28); print('      ', [x for x in etat()['erreurs'] if 'perçu' in x][-3:], flush=True); p = etat()['lecteur']['position']
         appuie_photo('droite', 8, f'apercu_{m}'); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
         appuie_photo('gauche', 4, f'apercu_{m}_retour'); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
     mode('normal')
