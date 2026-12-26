@@ -25,9 +25,9 @@ def ordre(o): web(f'/essai?ordre={o}')
 def photo(nom):
     b = adb('exec-out', 'screencap', '-p', brut=True)
     with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
-def appuie_photo(touche_, n, nom):
+def appuie_photo(touche_, n, nom, apres=.8):
     """Plusieurs appuis puis une photo dans la même commande : l'aperçu ne reste qu'un instant"""
-    sh(f'input keyevent {K[touche_]}; input keyevent ' + ' '.join([str(K[touche_])] * (n - 1)) + f'; sleep 0.8; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
+    sh(f'input keyevent {K[touche_]}; input keyevent ' + ' '.join([str(K[touche_])] * (n - 1)) + f'; sleep {apres}; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
 def vivant(): return bool(sh(f'pidof {P}'))
 def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
 class Rate(Exception): pass
@@ -191,8 +191,8 @@ def e_apercu():
         mode(m)
         if m == 'une': lancer(); attendre('le catalogue', lambda e: e['catalogue']['films'] > 1000, 60); time.sleep(8)
         ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 60); time.sleep(28); print('      ', [x for x in etat()['erreurs'] if 'perçu' in x][-3:], flush=True); p = etat()['lecteur']['position']
-        appuie_photo('droite', 8, f'apercu_{m}'); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
-        appuie_photo('gauche', 4, f'apercu_{m}_retour'); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
+        appuie_photo('droite', 8, f'apercu_{m}', .15); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
+        appuie_photo('gauche', 6, f'apercu_{m}_retour', .1); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
     mode('normal')
 def e_apparence():
     """Intros dans Apparence"""
