@@ -25,7 +25,10 @@ class Thumbs {
   /// Image à montrer (la dernière prête) ; [ready] dit si c'est bien l'endroit visé.
   final image = ValueNotifier<ui.Image?>(null);
   final ready = ValueNotifier<bool>(false);
-  void Function(Shot)? onShot; // lecteur natif : les points bruts lui sont envoyés
+  /// Lecteur natif : les points bruts lui sont envoyés. L'appli est alors en pause derrière lui, et
+  /// Flutter ne fabrique plus d'images : on garde seulement les points.
+  void Function(Shot)? onShot;
+  bool _has(int k) => _images.containsKey(k) || _shots.containsKey(k);
 
   static const width = 320, _slot = 5; // une image gardée par tranche de 5 s
   final _images = <int, ui.Image>{}; // les plus anciennes sont oubliées
@@ -86,7 +89,7 @@ class Thumbs {
     if (t == null) return;
     final k = _key(t);
     final hit = _images[k];
-    ready.value = hit != null;
+    ready.value = _has(k);
     if (hit != null) image.value = hit;
     final s = _shots[k];
     if (s != null) onShot?.call(s);
@@ -99,10 +102,10 @@ class Thumbs {
       while (_target != null && !_dead && !_disposed) {
         // D'abord l'endroit visé, ensuite les deux suivants dans le même sens
         var t = _target!;
-        for (var i = 0; i < 3 && _images.containsKey(_key(t)); i++) {
+        for (var i = 0; i < 3 && _has(_key(t)); i++) {
           t += Duration(seconds: _dir * AppState.I.seekStep.clamp(_slot, 60));
         }
-        if (t < Duration.zero || _images.containsKey(_key(t))) break;
+        if (t < Duration.zero || _has(_key(t))) break;
         final shot = await _grab(t);
         if (_disposed) return;
         if (shot == null) {
@@ -131,6 +134,11 @@ class Thumbs {
   }
 
   Future<void> _keep(Shot s) async {
+    if (onShot != null) {
+      _shots[_key(s.at)] = s;
+      if (_shots.length > 25) _shots.remove(_shots.keys.first);
+      return;
+    }
     final c = Completer<ui.Image>();
     ui.decodeImageFromPixels(s.pixels, s.width, s.height, ui.PixelFormat.bgra8888, c.complete,
         targetWidth: s.width > width ? width : null);
@@ -139,11 +147,9 @@ class Thumbs {
     final k = _key(s.at);
     _images.remove(k)?.dispose();
     _images[k] = img;
-    if (onShot != null && s.width <= width * 2) _shots[k] = s;
     while (_images.length > 40) {
       final old = _images.keys.firstWhere((x) => _images[x] != image.value && x != k);
       _images.remove(old)?.dispose();
-      _shots.remove(old);
     }
   }
 

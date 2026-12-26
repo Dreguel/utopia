@@ -665,7 +665,7 @@ class LecteurActivity : Activity() {
             background = GradientDrawable().apply { setColor(0xFF15151C.toInt()); cornerRadius = 10 * d; setStroke(dp(2), Color.WHITE) }
             setPadding(dp(2), dp(2), dp(2), dp(2)); scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true
         }
-        boxTime = text("", 15f, heavy).apply { setPadding(0, dp(6), 0, 0); fontFeatureSettings = "tnum" }
+        boxTime = text("", 15f, heavy).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0); fontFeatureSettings = "tnum" }
         box.addView(boxImage, LinearLayout.LayoutParams(dp(224), dp(126)))
         box.addView(boxTime)
         controls.addView(box, FrameLayout.LayoutParams(dp(224), -2, Gravity.BOTTOM or Gravity.START).apply { bottomMargin = dp(112) })

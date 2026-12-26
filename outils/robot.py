@@ -27,7 +27,7 @@ def photo(nom):
     with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
 def appuie_photo(touche_, n, nom):
     """Plusieurs appuis puis une photo dans la même commande : l'aperçu ne reste qu'un instant"""
-    sh(' '.join([f'input keyevent {K[touche_]};'] * n) + f' sleep 0.6; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
+    sh('input keyevent ' + ' '.join([str(K[touche_])] * n) + f'; sleep 0.7; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
 def vivant(): return bool(sh(f'pidof {P}'))
 def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
 class Rate(Exception): pass
@@ -147,7 +147,7 @@ def e_envoi():
     """Film, épisode, Groot et chaîne envoyés par le téléphone : la TV les ouvre au bon endroit et obéit"""
     if not TV: return 'la TV seulement'
     import hashlib
-    ordre('fermer'); adb('forward', 'tcp:47811', 'tcp:47811')
+    ordre('fermer'); time.sleep(3); adb('forward', 'tcp:47811', 'tcp:47811')
     cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
     def dit(chemin, corps=None, c=cle):
         q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': c})
