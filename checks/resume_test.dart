@@ -231,7 +231,8 @@ void main() {
         final relay = mode == Mode.uneConnexion ? await Relay.start(url, 'essai') : null;
         final got = BytesBuilder();
         var reading = true;
-        final reader = () async {
+        await Future<void>.delayed(Duration.zero);
+      final reader = () async {
           final c = HttpClient();
           final r = await (await c.getUrl(Uri.parse(relay?.url ?? url))).close();
           await for (final b in r.timeout(const Duration(seconds: 30))) {

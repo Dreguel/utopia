@@ -610,6 +610,17 @@ class LecteurActivity : Activity() {
         return true
     }
 
+    /** Commandes envoyées par le téléphone. */
+    fun remote(what: String, v: Long): Map<String, Any>? {
+        val p = player ?: return null
+        when (what) {
+            "toggle" -> toggle()
+            "seek" -> { p.seekTo(v); showControls(bar) }
+            "stop" -> end(false, null)
+        }
+        return mapOf("pos" to p.currentPosition, "dur" to p.duration.coerceAtLeast(0L), "playing" to p.playWhenReady, "loading" to (p.playbackState == Player.STATE_BUFFERING))
+    }
+
     // ---------- Fermeture
 
     private fun end(ended: Boolean, error: String?) {

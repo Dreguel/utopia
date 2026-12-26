@@ -13,6 +13,7 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
 
   private var assetKey: (String) -> String = { $0 }
   private var intro: AVAudioPlayer?
+  private var playStatus: NSKeyValueObservation?
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
@@ -225,6 +226,19 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
         player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
       }
       player.play()
+    }
+    // Fichier refusé : on ferme et on le dit, au lieu de laisser une image barrée
+    let item = player.currentItem
+    playStatus = item?.observe(\.status, options: [.new]) { [weak self, weak controller] i, _ in
+      guard i.status == .failed else { return }
+      DispatchQueue.main.async {
+        self?.playStatus = nil
+        guard !answered else { return }
+        answered = true
+        player.pause()
+        controller?.dismiss(animated: true)
+        result(FlutterError(code: "FORMAT", message: i.error?.localizedDescription ?? "illisible", details: nil))
+      }
     }
   }
 }

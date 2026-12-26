@@ -649,6 +649,10 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "introPosition" -> result.success(try { (introVideo ?: intro)?.currentPosition ?: -1 } catch (e: Exception) { -1 })
+                "deviceName" -> result.success(
+                    android.provider.Settings.Global.getString(contentResolver, "device_name")?.takeIf { it.isNotBlank() } ?: Build.MODEL)
+                "lecteurCommande" -> result.success(
+                    LecteurActivity.current?.remote(call.argument<String>("c")!!, call.argument<Number>("v")?.toLong() ?: 0L))
                 "apercu" -> {
                     LecteurActivity.current?.thumb(call.argument<Int>("w")!!, call.argument<Int>("h")!!, call.argument<ByteArray>("px")!!)
                     result.success(null)

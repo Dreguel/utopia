@@ -13,6 +13,7 @@ import 'core/errors.dart';
 import 'core/fluidity.dart';
 import 'core/native.dart';
 import 'core/theme.dart';
+import 'core/tv_link.dart';
 import 'screens/login_screen.dart';
 import 'screens/profiles_screen.dart';
 import 'screens/shell.dart';
@@ -57,6 +58,7 @@ Future<void> main() async {
       systemNavigationBarColor: C.bg,
     ));
     Fluidity.start();
+    if (Native.isTv) TvLink.listen(); // films envoyés depuis le téléphone
     // Thème de Noël : arrive et repart tout seul, même si l'appli reste ouverte à minuit
     Timer.periodic(const Duration(minutes: 5), (_) => AppState.I.checkSeason());
     AppLifecycleListener(onResume: AppState.I.checkSeason);
@@ -71,6 +73,7 @@ class UtopiaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'UTOPIA',
+      navigatorKey: TvLink.navigator,
       debugShowCheckedModeBanner: false,
       showPerformanceOverlay: AppState.I.perfOverlay,
       theme: buildTheme(),

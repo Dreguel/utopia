@@ -107,16 +107,19 @@ class Look {
   static const defaultRailOrder = [
     'continue',
     'top10',
-    'platforms',
-    'anime',
     'newepisodes',
     'mychannels',
     'recents',
     'mylist',
     'newmovies',
     'newseries',
+    'platforms',
     'categories',
+    'anime',
   ];
+
+  /// L'ancien ordre d'origine, enregistré tel quel dans les profils : personne ne l'avait choisi.
+  static const _oldRailOrder = 'continue,top10,platforms,anime,newepisodes,mychannels,recents,mylist,newmovies,newseries,categories';
 
   /// Apparence en vigueur (le brouillon pendant un aperçu, sinon celle du profil).
   static Look cur = const Look();
@@ -292,7 +295,7 @@ class Look {
     }
     final order = <String>[];
     final rawOrder = j['railOrder'];
-    if (rawOrder is List) {
+    if (rawOrder is List && rawOrder.join(',') != _oldRailOrder) {
       for (final r in rawOrder) {
         if (r is String && defaultRailOrder.contains(r) && !order.contains(r)) order.add(r);
       }

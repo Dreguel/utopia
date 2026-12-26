@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -18,6 +19,7 @@ import '../core/cast.dart';
 import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/tv_link.dart';
 import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
@@ -34,6 +36,10 @@ class PlayerScreen extends StatefulWidget {
 
   /// Tests : vrai lecteur, sans affichage de l'image.
   static bool headless = false;
+
+  /// Commandes et état donnés au téléphone (voir TvLink) tant que le lecteur est ouvert.
+  static void Function(String what, double v)? remote;
+  static TvState Function()? remoteState;
 
   static Future<void> open(BuildContext context, List<PlayItem> playlist, int index) {
     return Navigator.of(context).push(PageRouteBuilder(
@@ -224,6 +230,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     Snow.melt(); // un film se lance : la neige du fond de Noël repart de zéro
     Fluidity.busy++;
     index = widget.index;
+    PlayerScreen.remote = _remote;
+    PlayerScreen.remoteState = _remoteState;
     player = Player(
       configuration: PlayerConfiguration(
         title: 'UTOPIA',
@@ -1572,9 +1580,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     Fluidity.busy--;
+    if (PlayerScreen.remote == _remote) PlayerScreen.remote = PlayerScreen.remoteState = null;
     if (casting) {
       _saveCast();
-      CastController.I.stop();
+      CastController.I.stop(leave: true);
     }
     _saveProgress(notify: true);
     _channelScroll?.dispose();
@@ -1733,6 +1742,28 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return item.urls[urlIndex % item.urls.length];
   }
 
+  TvState _remoteState() => (
+        open: true,
+        playing: player.state.playing,
+        loading: !_loaded || player.state.buffering,
+        pos: player.state.position.inMilliseconds / 1000,
+        dur: isLive ? 0.0 : player.state.duration.inMilliseconds / 1000,
+        error: fatalError ?? '',
+      );
+
+  void _remote(String what, double v) {
+    if (!mounted) return;
+    switch (what) {
+      case 'toggle':
+        _togglePlay();
+      case 'seek':
+        if (!isLive && _loaded) _seekTo(Duration(milliseconds: (v * 1000).round()));
+        _showControls();
+      case 'stop':
+        Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
   Future<void> _openCast() async {
     _hideTimer?.cancel();
     final device = await showModalBottomSheet<CastTarget>(
@@ -1768,6 +1799,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       image: item.image,
       live: isLive,
       startAt: startAt,
+      key: item.key,
+      meta: item.meta,
+      channel: item.streamId,
+      length: _castLength!.inSeconds.toDouble(),
     );
   }
 
@@ -1801,23 +1836,79 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _airPlay() async {
     _hideTimer?.cancel();
     final pos = player.state.position;
-    await player.pause();
+    // Le lecteur d'Apple ne connaît que le MP4 et le HLS : pour le reste, on cherche une version HLS
+    final url = await _appleUrl();
+    if (!mounted) return;
+    if (url == null) {
+      _showControls();
+      return _explainAirPlay();
+    }
+    // On ferme vraiment le flux : avec un abonnement à une connexion, le serveur refuserait l'autre lecteur
+    casting = true;
+    _gen++;
+    _dropThumbs();
+    await player.stop();
+    var at = pos;
     try {
       final t = await Native.playNative(
-        _shareUrl(),
+        url,
         userAgent: AppState.I.userAgent,
         start: isLive ? 0 : pos.inMilliseconds / 1000,
       );
-      if (!mounted) return;
-      if (!isLive && t > 1) _seekTo(Duration(milliseconds: (t * 1000).round()));
+      if (!isLive && t > 1) at = Duration(milliseconds: (t * 1000).round());
     } catch (e) {
-      if (mounted) _flash('AirPlay indisponible pour ce flux');
+      ErrorLog.add('AirPlay : $e', null, where: 'info');
+      if (mounted) _explainAirPlay();
     }
     if (!mounted) return;
-    _lastProgressAt = DateTime.now();
-    await player.play();
+    setState(() => casting = false);
+    if (!isLive) {
+      _pendingSeek = _protect = at;
+      _want(at);
+    }
+    _retrying = _loaded = _tracksApplied = _pictureChecked = false;
+    _lastProgressAt = _openedAt = DateTime.now();
+    await _openMedia();
     _showControls();
   }
+
+  Future<String?> _appleUrl() async {
+    final u = _shareUrl();
+    if (isLive || RegExp(r'\.(mp4|m4v|mov|m3u8)$', caseSensitive: false).hasMatch(u)) return u;
+    // Certains serveurs donnent aussi les films en HLS
+    final hls = u.replaceFirst(RegExp(r'\.\w+$'), '.m3u8');
+    final c = HttpClient()
+      ..userAgent = AppState.I.userAgent
+      ..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final r = await (await c.getUrl(Uri.parse(hls))).close().timeout(const Duration(seconds: 5));
+      final head = await r.first.timeout(const Duration(seconds: 5));
+      return r.statusCode == 200 && String.fromCharCodes(head.take(7)) == '#EXTM3U' ? hls : null;
+    } catch (_) {
+      return null;
+    } finally {
+      c.close(force: true);
+    }
+  }
+
+  void _explainAirPlay() => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('AirPlay ne sait pas lire ce fichier'),
+          content: const Text('Apple ne lit que le MP4, et ce titre est dans un autre format.\n\n'
+              '• TV avec UTOPIA : ouvre-la sur la TV, puis touche « Diffuser » ici.\n'
+              '• Apple TV ou TV compatible AirPlay : centre de contrôle de l\'iPhone, « Recopie de l\'écran ».'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Fermer')),
+            TextButton(
+                onPressed: () {
+                  Navigator.pop(c);
+                  _openCast();
+                },
+                child: const Text('Diffuser')),
+          ],
+        ),
+      );
 
   Widget _buildCastOverlay() {
     return ListenableBuilder(
@@ -1891,7 +1982,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  "Si l'image ne vient pas, ce format n'est pas lisible par le Chromecast (MKV, son AC3…).",
+                  c.target?.kind == TargetKind.utopia
+                      ? 'Lu par UTOPIA sur ta TV : tu peux quitter cette page, ça continue.'
+                      : "Garde UTOPIA ouverte ici. Tous les films ne passent pas en Chromecast ; avec UTOPIA ouverte sur la TV, si.",
                   textAlign: TextAlign.center,
                   style: TextStyle(color: C.muted, fontSize: 12),
                 ),
@@ -2872,10 +2965,18 @@ class _CastPickerState extends State<_CastPicker> {
             for (var i = 0; i < devices.length; i++)
               ListTile(
                 autofocus: i == 0,
-                leading: Icon(devices[i].kind == TargetKind.chromecast ? Icons.cast_rounded : Icons.tv_rounded),
+                leading: Icon(switch (devices[i].kind) {
+                  TargetKind.utopia => Icons.connected_tv_rounded,
+                  TargetKind.chromecast => Icons.cast_rounded,
+                  TargetKind.dlna => Icons.tv_rounded,
+                }),
                 title: Text(devices[i].name),
                 subtitle: Text(
-                  devices[i].kind == TargetKind.chromecast ? 'Chromecast · ${devices[i].model}' : 'TV (DLNA) · ${devices[i].model}',
+                  switch (devices[i].kind) {
+                    TargetKind.utopia => 'UTOPIA est ouverte dessus · tous les films passent',
+                    TargetKind.chromecast => 'Chromecast · ${devices[i].model}',
+                    TargetKind.dlna => 'TV (DLNA) · ${devices[i].model}',
+                  },
                   style: TextStyle(color: C.muted, fontSize: 12),
                 ),
                 onTap: () => Navigator.pop(context, devices[i]),
@@ -2886,14 +2987,14 @@ class _CastPickerState extends State<_CastPicker> {
                 onTap: () {}, // garde la sélection visible pendant la recherche
                 leading: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
                 title: Text('Recherche sur le Wi-Fi…'),
-                subtitle: Text('Chromecast, Google TV et TV compatibles DLNA', style: TextStyle(color: C.muted, fontSize: 12)),
+                subtitle: Text('Le mieux : ouvre UTOPIA sur ta TV, elle apparaîtra ici', style: TextStyle(color: C.muted, fontSize: 12)),
               )
             else ...[
               if (devices.isEmpty)
                 ListTile(
                   leading: Icon(Icons.portable_wifi_off_rounded, color: C.muted),
                   title: Text('Aucun appareil trouvé'),
-                  subtitle: Text("Vérifie que l'appareil et la TV sont sur le même Wi-Fi, et que la TV est allumée."),
+                  subtitle: Text("Ouvre UTOPIA sur la TV et vérifie que les deux sont sur le même Wi-Fi. Sur iPhone : Réglages > Confidentialité > Réseau local, UTOPIA doit être coché."),
                 ),
               ListTile(
                 autofocus: devices.isEmpty,

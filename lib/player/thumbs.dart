@@ -94,6 +94,7 @@ class Thumbs {
 
   Future<void> _run() async {
     _busy = true;
+    var cut = 0;
     try {
       while (_target != null && !_dead && !_disposed) {
         // D'abord l'endroit visé, ensuite les deux suivants dans le même sens
@@ -105,7 +106,13 @@ class Thumbs {
         final shot = await _grab(t);
         if (_disposed) return;
         if (shot == null) {
-          if (_target == null || solo && !_shared!.thumbs) break; // le film a repris sa connexion
+          if (_target == null) break;
+          if (solo && !_shared!.thumbs) {
+            // Le film avait besoin de sa connexion : on réessaie un peu après, sans insister
+            if (++cut > 3) break;
+            await Future<void>.delayed(const Duration(milliseconds: 500));
+            continue;
+          }
           if (++_misses >= 4) _dead = true;
           continue;
         }

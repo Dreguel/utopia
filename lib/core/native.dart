@@ -51,6 +51,26 @@ class Native {
 
   /// Lecteur natif d'Android (tool/LecteurActivity.kt). Répond à sa fermeture ; null s'il n'existe pas ici.
   static bool get hasPlayer => _isAndroid;
+  /// Le lecteur natif est à l'écran.
+  static bool playing = false;
+
+  /// Télécommande depuis le téléphone (toggle, seek, stop, etat). Répond où il en est.
+  static Future<Map<String, Object?>?> remote(String what, double v) async {
+    try {
+      return await _android.invokeMapMethod<String, Object?>('lecteurCommande', {'c': what, 'v': (v * 1000).round()});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String> deviceName() async {
+    try {
+      return await _android.invokeMethod<String>('deviceName') ?? 'TV';
+    } catch (_) {
+      return 'TV';
+    }
+  }
+
   /// Aperçus demandés par le lecteur natif : position en ms, -1 quand on a fini d'avancer.
   static set onThumb(void Function(int)? f) {
     if (_isAndroid) _android.setMethodCallHandler(f == null ? null : (c) async => c.method == 'apercu' ? f(c.arguments as int) : null);
@@ -63,6 +83,7 @@ class Native {
   static Future<({Duration pos, Duration dur, bool ended, bool seen, bool next, String? error})?> play(String url,
       {required String title, required Duration start, required String userAgent, required Map<String, Object> look}) async {
     if (!_isAndroid) return null;
+    playing = true;
     try {
       final r = await _android.invokeMapMethod<String, Object?>(
           'lecteur', {'url': url, 'title': title, 'start': start.inMilliseconds, 'ua': userAgent, 'look': look});
@@ -77,6 +98,8 @@ class Native {
       );
     } catch (_) {
       return null;
+    } finally {
+      playing = false;
     }
   }
 

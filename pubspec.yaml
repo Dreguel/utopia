@@ -10,6 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
+  crypto: ^3.0.0
   shared_preferences: ^2.2.0
   cached_network_image: ^3.3.0
   flutter_cache_manager: ^3.3.0

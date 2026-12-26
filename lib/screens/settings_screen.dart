@@ -724,7 +724,7 @@ class _SectionBody extends StatelessWidget {
           MapEntry('mylist', 'Ma liste'),
           MapEntry('newmovies', 'Films ajoutés récemment'),
           MapEntry('newseries', 'Séries mises à jour'),
-          MapEntry('categories', 'Lignes par catégorie'),
+          MapEntry('categories', 'Lignes par genre (action, comédies…)'),
         ];
         final hidden = s.hiddenRails;
         const tq = [MapEntry(0, 'Auto (720p)'), MapEntry(1, '480p'), MapEntry(2, '720p'), MapEntry(3, '1080p')];

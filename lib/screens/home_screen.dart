@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/errors.dart';
+import '../core/genres.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
@@ -31,8 +31,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<Movie> recentMovies = [];
   List<Series> recentSeries = [];
-  List<MapEntry<XCategory, List<Movie>>> movieRows = [];
-  List<MapEntry<XCategory, List<Series>>> seriesRows = [];
+  List<GenreRow> genreRows = const [];
   List<Object> heroes = [];
   final _spot = ValueNotifier<_Spot?>(null);
   Timer? _spotTimer;
@@ -183,6 +182,16 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (_) {}
   }
 
+  Future<void> _loadGenres() async {
+    if (!mounted || AppState.I.hiddenRails.contains('categories')) return;
+    try {
+      final rows = await Genres.load();
+      if (mounted && rows.isNotEmpty) setState(() => genreRows = rows);
+    } catch (e, st) {
+      ErrorLog.add(e, st, where: 'accueil/genres');
+    }
+  }
+
   void _compute() {
     final s = AppState.I;
     if (_version == s.catalogVersion) return;
@@ -192,27 +201,6 @@ class _HomeScreenState extends State<HomeScreen> {
     s.initSeenBaseline();
     recentMovies = topBy(s.movies, 30, (m) => m.added);
     recentSeries = topBy(s.series, 30, (x) => x.lastModified);
-
-    final byCat = <String, List<Movie>>{};
-    for (final m in s.movies) {
-      byCat.putIfAbsent(m.categoryId, () => []).add(m);
-    }
-    movieRows = [];
-    for (final c in s.vodCats) {
-      final list = byCat[c.id];
-      if (list != null && list.length >= 4) movieRows.add(MapEntry(c, list.take(30).toList()));
-      if (movieRows.length >= 6) break;
-    }
-    final byCatS = <String, List<Series>>{};
-    for (final x in s.series) {
-      byCatS.putIfAbsent(x.categoryId, () => []).add(x);
-    }
-    seriesRows = [];
-    for (final c in s.seriesCats) {
-      final list = byCatS[c.id];
-      if (list != null && list.length >= 4) seriesRows.add(MapEntry(c, list.take(30).toList()));
-      if (seriesRows.length >= 4) break;
-    }
 
     final candidates = <Object>[
       ...recentSeries.where((x) => x.backdrop.isNotEmpty).take(8),
@@ -266,7 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (missingArt.isNotEmpty) Future.microtask(() => s.prefetchArt(missingArt));
         if (_topVersion != s.catalogVersion) {
           _topVersion = s.catalogVersion;
-          Future.microtask(_loadTop);
+          Future.microtask(() => _loadTop().whenComplete(_loadGenres));
         }
         final hidden = s.hiddenRails;
         bool show(String id) => !hidden.contains(id);
@@ -535,25 +523,15 @@ class _HomeScreenState extends State<HomeScreen> {
               builder: (_, i) => seriesPoster(recentSeries[i], autofocus: first('newseries', i)),
             ),
             if (show('categories'))
-            for (final row in movieRows)
-              Rail(
-                title: row.key.name,
-                group: 'categories',
-                count: row.value.length,
-                itemWidth: pw,
-                height: posterH,
-                builder: (_, i) => moviePoster(row.value[i]),
-              ),
-            if (show('categories'))
-            for (final row in seriesRows)
-              Rail(
-                title: row.key.name,
-                group: 'categories',
-                count: row.value.length,
-                itemWidth: pw,
-                height: posterH,
-                builder: (_, i) => seriesPoster(row.value[i]),
-              ),
+              for (final row in genreRows)
+                Rail(
+                  title: row.title,
+                  group: 'categories',
+                  count: row.count,
+                  itemWidth: pw,
+                  height: posterH,
+                  builder: (_, i) => i < row.movies.length ? moviePoster(row.movies[i]) : seriesPoster(row.series[i - row.movies.length]),
+                ),
         ];
 
         // Ordre des rubriques choisi dans Personnalisation > Accueil (tri stable)
@@ -563,16 +541,14 @@ class _HomeScreenState extends State<HomeScreen> {
           return r < 0 ? railOrder.length : r;
         }
 
-        if (!listEquals(railOrder, Look.defaultRailOrder)) {
-          final indexed = rails.indexed.toList()
-            ..sort((a, b) {
-              final c = rank(a.$2).compareTo(rank(b.$2));
-              return c != 0 ? c : a.$1.compareTo(b.$1);
-            });
-          rails
-            ..clear()
-            ..addAll(indexed.map((e) => e.$2));
-        }
+        final indexed = rails.indexed.toList()
+          ..sort((a, b) {
+            final c = rank(a.$2).compareTo(rank(b.$2));
+            return c != 0 ? c : a.$1.compareTo(b.$1);
+          });
+        rails
+          ..clear()
+          ..addAll(indexed.map((e) => e.$2));
 
         if (wide) {
           if (_spot.value == null && heroes.isNotEmpty) {
