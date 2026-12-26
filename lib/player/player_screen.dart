@@ -74,7 +74,7 @@ Map<String, IconData> _nativeIcons(IconData back, IconData forward) => {
       'forward': forward,
       'play': Icons.play_arrow_rounded,
       'pause': Icons.pause_rounded,
-      'subs': Icons.subtitles_rounded,
+      'subs': Icons.subtitles_outlined,
       'fit': Icons.aspect_ratio_rounded,
       'speed': Icons.speed_rounded,
       'next': Icons.skip_next_rounded,

@@ -296,6 +296,14 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android dessine un cadre vert autour de toute l'image à la télécommande : l'appli a le sien
+        if (Build.VERSION.SDK_INT >= 26) window.decorView.post {
+            fun plain(v: android.view.View) {
+                v.defaultFocusHighlightEnabled = false
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) plain(v.getChildAt(i))
+            }
+            plain(window.decorView)
+        }
         // Téléphones / tablettes : fréquence d'affichage la plus haute (90 / 120 Hz) à la même résolution.
         // Pas sur TV : changer de mode ferait clignoter l'écran (HDMI).
         if (!isTv() && Build.VERSION.SDK_INT >= 23) {

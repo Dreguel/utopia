@@ -173,7 +173,7 @@ class LecteurActivity : Activity() {
         // Bas : barre de progression, puis options
         val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val line = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        left = text("0:00", 14f, regular).apply { fontFeatureSettings = "tnum" }
+        left = text("00:00", 14f, regular).apply { fontFeatureSettings = "tnum" }
         right = text("--:--", 14f, regular, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.END; fontFeatureSettings = "tnum" }
         bar = SeekLine(this)
         line.addView(left, LinearLayout.LayoutParams(dp(64), -2))
@@ -300,7 +300,7 @@ class LecteurActivity : Activity() {
 
     private fun clock(ms: Long): String {
         val s = (ms / 1000).coerceAtLeast(0)
-        return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(Locale.US, "%d:%02d", s / 60, s % 60)
+        return if (s >= 3600) String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
     }
 
     private fun refresh() {
