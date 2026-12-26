@@ -715,8 +715,6 @@ class _SectionBody extends StatelessWidget {
       case 'accueil':
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
-          MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
-          MapEntry('anime', 'Animés'),
           MapEntry('top10', 'Top 10 de la semaine'),
           MapEntry('newepisodes', 'Nouveaux épisodes'),
           MapEntry('mychannels', 'Mes chaînes (favoris)'),
@@ -724,7 +722,9 @@ class _SectionBody extends StatelessWidget {
           MapEntry('mylist', 'Ma liste'),
           MapEntry('newmovies', 'Films ajoutés récemment'),
           MapEntry('newseries', 'Séries mises à jour'),
+          MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
           MapEntry('categories', 'Lignes par genre (action, comédies…)'),
+          MapEntry('anime', 'Animés'),
         ];
         final hidden = s.hiddenRails;
         const tq = [MapEntry(0, 'Auto (720p)'), MapEntry(1, '480p'), MapEntry(2, '720p'), MapEntry(3, '1080p')];
