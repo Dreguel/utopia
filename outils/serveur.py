@@ -36,7 +36,7 @@ rnd = random.Random(7)
 # ---------- vidéos : identifiant -> (extension, durée, options ffmpeg, description)
 COMPTEUR = "drawtext=text='%{pts\\:hms}':fontsize=h/7:fontcolor=white:box=1:boxcolor=black:x=(w-tw)/2:y=h*0.42"
 def mire(t, taille='1280x720', ips=25): return ['-f', 'lavfi', '-i', f'testsrc2=s={taille}:r={ips}', '-f', 'lavfi', '-i', 'sine=440:r=48000', '-t', str(t), '-vf', COMPTEUR]
-X264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '900k', '-g', '50', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2']
+X264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '3', '-b:v', '900k', '-g', '250', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2']
 L = 120 if O.rapide else 1500
 VIDEOS = {
     'film': ('mp4', L, mire(L) + X264 + ['-movflags', '+faststart'], 'Film normal (H.264, stéréo)'),
