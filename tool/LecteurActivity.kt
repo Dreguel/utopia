@@ -116,6 +116,8 @@ class LecteurActivity : Activity() {
         }
         root.addView(toast, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = dp(96) })
         setContentView(root)
+        // Pas le cadre vert d'Android autour de la sélection : elle se voit déjà
+        if (Build.VERSION.SDK_INT >= 26) (listOf<View>(bar) + rows.flatten()).forEach { it.defaultFocusHighlightEnabled = false }
         current = this
         startPlayer()
         showControls(play)
@@ -428,7 +430,7 @@ class LecteurActivity : Activity() {
         for ((name, opts) in sections) {
             col.addView(text(name.uppercase(), 11.5f, heavy, 0x99FFFFFF.toInt()).apply { letterSpacing = .12f; setPadding(dp(8), dp(22), 0, dp(8)) })
             for (o in opts) {
-                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; isFocusable = true; setPadding(dp(14), dp(11), dp(14), dp(11)) }
+                val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; isFocusable = true; if (Build.VERSION.SDK_INT >= 26) defaultFocusHighlightEnabled = false; setPadding(dp(14), dp(11), dp(14), dp(11)) }
                 val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 val l = text(o.label, 15f, if (o.on) heavy else bold)
                 names.addView(l)

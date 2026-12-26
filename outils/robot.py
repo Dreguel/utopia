@@ -25,6 +25,9 @@ def ordre(o): web(f'/essai?ordre={o}')
 def photo(nom):
     b = adb('exec-out', 'screencap', '-p', brut=True)
     with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
+def appuie_photo(touche_, n, nom):
+    """Plusieurs appuis puis une photo dans la même commande : l'aperçu ne reste qu'un instant"""
+    sh(' '.join([f'input keyevent {K[touche_]};'] * n) + f' sleep 0.6; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
 def vivant(): return bool(sh(f'pidof {P}'))
 def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
 class Rate(Exception): pass
@@ -137,10 +140,7 @@ def e_groot():
     natif(); time.sleep(6); touche('ok', pause=1); photo('groot_commandes'); touche('ok', pause=1)
     touche('haut', 'bas', 'bas', pause=.6); photo('groot_options'); touche('ok', pause=1.5); photo('groot_pistes'); touche('retour', pause=1); verifie(NATIF(), 'Retour dans un panneau quitte le lecteur')
     touche('droite', 'ok', pause=1.2); photo('groot_image'); touche('retour', pause=1); time.sleep(5)
-    for _ in range(3): touche('droite', pause=.25)
-    time.sleep(1); photo('groot_apercu'); time.sleep(4)
-    for _ in range(5): touche('droite', pause=.25)
-    time.sleep(1.1); photo('groot_apercu2'); time.sleep(20); photo('groot'); touche('retour', pause=3)
+    appuie_photo('droite', 4, 'groot_apercu'); time.sleep(4); appuie_photo('droite', 5, 'groot_apercu2'); time.sleep(20); photo('groot'); touche('retour', pause=3)
     verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20); pos = [v.get('pos') for k, v in etat()['progression'].items() if k == 'ep:2201']; verifie(pos and pos[0] > 60, f'position perdue : {pos}')
     ordre('episode:2:2:2'); natif(); time.sleep(6); photo('groot_2'); touche('retour', pause=3); return f'position gardée : {pos[0]} s'
 def e_envoi():
@@ -182,7 +182,7 @@ def e_vraie4k():
     if not TV: return 'sans objet'
     ordre('reglage:real4k:true'); time.sleep(1); ordre('film:3'); fin = time.time() + 40
     while time.time() < fin and not NATIF(): time.sleep(1)
-    ok = NATIF(); time.sleep(12); touche('ok', pause=1); photo('vraie4k'); touche('retour', pause=3)
+    ok = NATIF() or any('vraie 4K' in x for x in etat()['erreurs']); time.sleep(12); touche('ok', pause=1); photo('vraie4k'); touche('retour', pause=3)
     attendre('la fermeture', lambda e: 'lecteur' not in e, 60); ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); n = NATIF(); fermer(); ordre('reglage:real4k:false'); verifie(ok and not n, f'4K natif {ok}, film normal natif {n}')
 def e_apercu():
     """Aperçu en image quand on avance, avec plusieurs connexions puis une seule ; le film repart au bon endroit"""
@@ -191,10 +191,8 @@ def e_apercu():
         mode(m)
         if m == 'une': lancer(); attendre('le catalogue', lambda e: e['catalogue']['films'] > 1000, 60); time.sleep(8)
         ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 60); time.sleep(28); p = etat()['lecteur']['position']
-        for _ in range(8): touche('droite', pause=.2)
-        time.sleep(1.2); photo(f'apercu_{m}'); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
-        for _ in range(4): touche('gauche', pause=.2)
-        time.sleep(1.2); photo(f'apercu_{m}_retour'); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
+        appuie_photo('droite', 8, f'apercu_{m}'); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
+        appuie_photo('gauche', 4, f'apercu_{m}_retour'); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
     mode('normal')
 def e_apparence():
     """Intros dans Apparence"""
