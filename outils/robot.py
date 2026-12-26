@@ -25,9 +25,11 @@ def ordre(o): web(f'/essai?ordre={o}')
 def photo(nom):
     b = adb('exec-out', 'screencap', '-p', brut=True)
     with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
-def appuie_photo(touche_, n, nom, apres=.8):
-    """Plusieurs appuis puis une photo dans la même commande : l'aperçu ne reste qu'un instant"""
-    sh(f'input keyevent {K[touche_]}; input keyevent ' + ' '.join([str(K[touche_])] * (n - 1)) + f'; sleep {apres}; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
+def appuie_photo(touche_, n, nom, apres=.8, suite=0):
+    """Plusieurs appuis puis des photos dans la même commande : l'aperçu ne reste qu'un instant"""
+    noms = [nom] + [f'{nom}_s{i}' for i in range(1, suite + 1)]
+    sh(f'input keyevent {K[touche_]}; input keyevent ' + ' '.join([str(K[touche_])] * (n - 1)) + f'; sleep {apres}; ' + '; sleep .4; '.join(f'screencap -p /sdcard/{x}.png' for x in noms))
+    for x in noms: adb('pull', f'/sdcard/{x}.png', f'{O.sortie}/{x}.png')
 def vivant(): return bool(sh(f'pidof {P}'))
 def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
 class Rate(Exception): pass
@@ -177,13 +179,6 @@ def e_accueil():
         if TV: touche('bas', pause=1.2)
         else: sh('input swipe 500 1600 500 700 400'); time.sleep(1.2)
     return ' > '.join(vues)
-def e_vraie4k():
-    """Option « vraie 4K » : film 4K dans le lecteur natif, film normal jamais ; coupée ensuite"""
-    if not TV: return 'sans objet'
-    ordre('reglage:real4k:true'); time.sleep(1); ordre('film:3'); fin = time.time() + 40
-    while time.time() < fin and not NATIF(): time.sleep(1)
-    ok = NATIF() or any('vraie 4K' in x for x in etat()['erreurs']); time.sleep(12); touche('ok', pause=1); photo('vraie4k'); touche('retour', pause=3)
-    attendre('la fermeture', lambda e: 'lecteur' not in e, 60); ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); n = NATIF(); fermer(); ordre('reglage:real4k:false'); verifie(ok and not n, f'4K natif {ok}, film normal natif {n}')
 def e_apercu():
     """Aperçu en image quand on avance, avec plusieurs connexions puis une seule ; le film repart au bon endroit"""
     if not TV: return 'à la télécommande seulement'
@@ -194,6 +189,15 @@ def e_apercu():
         appuie_photo('droite', 8, f'apercu_{m}', .15); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
         appuie_photo('gauche', 6, f'apercu_{m}_retour', .1); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
     mode('normal')
+def e_apercu_reel():
+    """Aperçu dans les conditions d'un vrai serveur IPTV : redirection, lenteur, débit limité, MKV puis 4K"""
+    if not TV: return 'à la télécommande seulement'
+    mode('reel'); lancer(); attendre('le catalogue', lambda e: e['catalogue']['films'] > 1000, 90); time.sleep(5); bilan = []
+    for f, n in ((2, 'mkv'), (1, 'mp4'), (3, '4k')):
+        ordre(f'film:{f}'); attendre('la lecture', lambda e: joue(e, 2), 90); time.sleep(3 if n == 'mkv' else 40)
+        appuie_photo('droite', 7, f'reel_{n}', .1, 2); time.sleep(10); appuie_photo('droite', 4, f'reel_{n}_2', .1, 1); time.sleep(8)
+        bilan.append(f"{n} {etat()['lecteur']['position']:.0f} s"); fermer(); time.sleep(2)
+    mode('normal'); return ', '.join(bilan) + ' ; ' + ' / '.join(x[22:] for x in etat()['erreurs'] if 'perçu' in x)
 def e_apparence():
     """Intros dans Apparence"""
     ordre('apparence'); time.sleep(4); photo('apparence'); touche('retour', pause=1)

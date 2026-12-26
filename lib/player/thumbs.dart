@@ -42,33 +42,85 @@ class Thumbs {
 
   static bool _told = false;
 
+  @visibleForTesting
+  static String skip = 'default';
+
   bool get solo => _shared != null;
   bool get dead => _dead;
   int _key(Duration d) => d.inSeconds ~/ _slot;
 
-  /// Abonnement à une connexion : le film passe par le relais dès le départ.
-  static bool get single => AppState.I.status?.maxConnections == 1;
+  /// Pas assez de connexions pour le film ET les aperçus : le film passe par le relais dès le départ,
+  /// et leur prête la sienne.
+  static bool get single {
+    final st = AppState.I.status;
+    return _full || st != null && st.maxConnections > 0 && st.maxConnections - st.activeConnections < 2;
+  }
+
+  static bool _full = false; // vu pendant un film : toutes les connexions étaient prises
 
   /// Reste-t-il une connexion libre ? (le film compte déjà pour une)
   static Future<bool> _room() async {
     try {
-      final st = await AppState.I.api?.authenticate();
-      return st == null || st.maxConnections <= 0 || st.activeConnections < st.maxConnections;
+      final st = await AppState.I.api?.authenticate().timeout(const Duration(seconds: 6));
+      if (st == null || st.maxConnections <= 0) return true;
+      return !(_full = st.activeConnections >= st.maxConnections);
     } catch (_) {
-      return false;
+      return true; // pas de réponse : au pire le serveur refusera l'image, jamais le film
     }
   }
 
-  /// Prépare le second lecteur d'avance, pour que le premier aperçu arrive vite.
-  Future<void> warm(Duration at) async {
-    if (_p != null || _busy || _dead) return;
-    _busy = true;
-    try {
-      await _grab(at + const Duration(seconds: 30));
-    } catch (_) {}
-    _busy = false;
-    _release();
-    if (_target != null) _run();
+  /// Pourquoi il n'y a pas d'image (affiché à la place).
+  String why = '';
+  DateTime _deadAt = DateTime(2000);
+
+  void _die(String reason) {
+    why = reason;
+    _dead = true;
+    _deadAt = DateTime.now();
+    ErrorLog.add('Aperçu : $reason', null, where: 'info');
+    if (!_disposed) ready.value = !ready.value; // la barre se redessine
+  }
+
+  static const _grid = 30;
+  bool _filling = false, _heavy = false;
+  int _ticks = 0;
+
+  /// Pendant que le film se lit avec de l'avance : une image toutes les 30 s autour de l'endroit où on
+  /// en est, une par une, pour que l'aperçu soit déjà là quand on avance.
+  Future<void> fill(Duration at, Duration end) async {
+    if (_busy || _disposed || _target != null) return;
+    if (_dead) {
+      if (DateTime.now().difference(_deadAt) < const Duration(minutes: 1)) return;
+      _dead = false;
+      _misses = 0;
+    }
+    // 4K, ou connexion prêtée par le film : on espace, pour que ça ne se sente pas
+    if (_ticks++ % (solo ? 4 : _heavy ? 3 : 1) != 0) return;
+    final here = at.inSeconds ~/ _grid;
+    for (final d in const [1, 2, 3, 4, -1, 5, 6, 7, 8, -2, 9, 10, 11, 12, 13, 14, 15, 16, -3, -4]) {
+      final t = Duration(seconds: (here + d) * _grid);
+      if (t < Duration.zero || end > Duration.zero && t >= end || _has(_key(t))) continue;
+      _busy = _filling = true;
+      try {
+        final shot = await _grab(t);
+        if (shot != null) {
+          _misses = 0;
+          if (!_disposed) await _keep(shot);
+        } else if (_target == null && !_dead && !(solo && !_shared!.thumbs) && ++_misses >= 3) {
+          _die('pas de réponse du serveur');
+        }
+      } catch (e) {
+        _die('$e');
+      }
+      _busy = _filling = false;
+      _release();
+      if (_disposed) return _free();
+      if (_target != null) {
+        _present();
+        unawaited(_run());
+      }
+      return;
+    }
   }
 
   /// Demande l'image de [at]. Les demandes se remplacent : seule la dernière compte.
@@ -90,7 +142,13 @@ class Thumbs {
   void _present() {
     final t = _aim;
     if (t == null) return;
-    final k = _key(t);
+    // L'image exacte, sinon la plus proche à moins de 20 s : on voit tout de suite quelque chose de juste
+    var k = _key(t);
+    for (final d in const [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
+      if (!_has(k + d)) continue;
+      k += d;
+      break;
+    }
     final hit = _images[k];
     ready.value = _has(k);
     if (hit != null) image.value = hit;
@@ -119,7 +177,7 @@ class Thumbs {
             await Future<void>.delayed(const Duration(milliseconds: 500));
             continue;
           }
-          if (++_misses >= 4) _dead = true;
+          if (!_dead && ++_misses >= 3) _die('pas de réponse du serveur');
           continue;
         }
         _misses = 0;
@@ -127,8 +185,7 @@ class Thumbs {
         _present();
       }
     } catch (e) {
-      ErrorLog.add('Aperçu impossible : $e', null, where: 'info');
-      _dead = true;
+      _die('$e');
     } finally {
       _busy = false;
       _release();
@@ -139,7 +196,7 @@ class Thumbs {
   Future<void> _keep(Shot s) async {
     if (onShot != null) {
       _shots[_key(s.at)] = s;
-      if (_shots.length > 25) _shots.remove(_shots.keys.first);
+      if (_shots.length > 60) _shots.remove(_shots.keys.first);
       return;
     }
     final c = Completer<ui.Image>();
@@ -150,7 +207,7 @@ class Thumbs {
     final k = _key(s.at);
     _images.remove(k)?.dispose();
     _images[k] = img;
-    while (_images.length > 40) {
+    while (_images.length > 60) {
       final old = _images.keys.firstWhere((x) => _images[x] != image.value && x != k);
       _images.remove(old)?.dispose();
     }
@@ -162,7 +219,8 @@ class Thumbs {
     var p = _p;
     if (p == null) {
       if (!solo && !await _room()) {
-        _dead = true;
+        // Au prochain film, il passera par le relais et prêtera sa connexion
+        _die('connexions déjà toutes utilisées');
         return null;
       }
       final relay = _shared ?? (_own = await Relay.start(_url, AppState.I.userAgent));
@@ -170,11 +228,13 @@ class Thumbs {
       relay.thumbs = true;
       p = _p = Player(configuration: const PlayerConfiguration(vo: 'null', bufferSize: 2 * 1024 * 1024));
       // (pas de filtre pour réduire l'image : absent du décodeur Android, la vidéo se fermait aussitôt)
-      const props = {
+      // Surtout pas « images clés seulement » : le décodeur garde quelques images d'avance avant d'en rendre une,
+      // et sur un vrai film il téléchargeait alors 30 à 40 s de vidéo pour chaque aperçu.
+      final props = {
         'vid': 'auto', 'aid': 'no', 'sid': 'no', 'ao': 'null', 'hwdec': 'no', 'hr-seek': 'no', //
         'cache': 'no', 'demuxer-readahead-secs': '0', 'network-timeout': '60', 'keep-open': 'yes',
         'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=4',
-        'vd-lavc-threads': '2', 'vd-lavc-fast': 'yes', 'vd-lavc-skiploopfilter': 'all', 'vd-lavc-skipframe': 'nonkey',
+        'vd-lavc-threads': '2', 'vd-lavc-fast': 'yes', 'vd-lavc-skiploopfilter': 'all', 'vd-lavc-skipframe': skip,
       };
       for (final e in props.entries) {
         try {
@@ -193,11 +253,13 @@ class Thumbs {
     final first = !_told;
     while (clock.elapsed < const Duration(seconds: 12)) {
       if (_disposed || solo && !_shared!.thumbs) return null; // le film a repris la connexion
+      if (_filling && _target != null && _told) return null; // on avance pour de bon : cet endroit-là d'abord
       if (await get('seeking') == 'no' && (int.tryParse(await get('video-out-params/w')) ?? 0) > 0) {
         final w = int.parse(await get('video-out-params/w')), h = int.tryParse(await get('video-out-params/h')) ?? 0;
         final raw = await p.screenshot(format: null);
         if (raw != null && h > 0 && raw.length >= w * h * 4) {
           _told = true;
+          _heavy = w > 2000;
           if (first) ErrorLog.add('Aperçu : première image en ${clock.elapsedMilliseconds} ms ($w x $h)', null, where: 'info');
           return _shot(at, raw, w, h);
         }

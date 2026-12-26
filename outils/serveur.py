@@ -36,16 +36,16 @@ rnd = random.Random(7)
 # ---------- vidéos : identifiant -> (extension, durée, options ffmpeg, description)
 COMPTEUR = "drawtext=text='%{pts\\:hms}':fontsize=h/7:fontcolor=white:box=1:boxcolor=black:x=(w-tw)/2:y=h*0.42"
 def mire(t, taille='1280x720', ips=25): return ['-f', 'lavfi', '-i', f'testsrc2=s={taille}:r={ips}', '-f', 'lavfi', '-i', 'sine=440:r=48000', '-t', str(t), '-vf', COMPTEUR]
-X264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '900k', '-g', '50', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2']
+X264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-bf', '3', '-b:v', '900k', '-g', '250', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2']
 L = 120 if O.rapide else 1500
 VIDEOS = {
     'film': ('mp4', L, mire(L) + X264 + ['-movflags', '+faststart'], 'Film normal (H.264, stéréo)'),
     'episode': ('mp4', 240, mire(240, '640x360') + X264 + ['-movflags', '+faststart'], 'Épisode très court (4 minutes)'),
-    'langues': ('mkv', 90, None, 'Français, québécois, anglais + sous-titres français et forcés'),
+    'langues': ('mkv', 600, None, 'Français, québécois, anglais + sous-titres français et forcés'),
     'sansimage': ('mkv', 60, ['-f', 'lavfi', '-i', 'sine=440:r=48000', '-t', '60', '-c:a', 'aac'], 'Fichier sans vidéo'),
     'abime': ('mkv', 60, None, 'Image indéchiffrable, son correct'),
     'chaine': ('ts', 30, mire(30, '640x360') + X264, 'Chaîne en direct (en boucle)'),
-    'hevc4k': ('mkv', 30, mire(30, '3840x2160', 24) + ['-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], '4K HEVC 10 bits'),
+    'hevc4k': ('mkv', 300, mire(30, '3840x2160', 24) + ['-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], '4K HEVC 10 bits'),
 }
 def ff(args, sortie):
     p = sortie + '.part' + os.path.splitext(sortie)[1]
@@ -71,6 +71,9 @@ def fabrique():
                 src = f'{O.dossier}/abime_src.mkv'
                 ff(mire(t, '640x360') + X264, src)
                 ff(['-i', src, '-c', 'copy', '-bsf:v', 'noise=amount=1'], f)
+            elif k == 'hevc4k':
+                src = f'{O.dossier}/hevc4k_src.mkv'
+                ff(args, src); ff(['-stream_loop', '9', '-i', src, '-c', 'copy'], f)
             else: ff(args, f)
             print('vidéo prête :', k, flush=True)
         except Exception as e: print('vidéo impossible :', k, e, flush=True)
@@ -146,6 +149,12 @@ class S(BaseHTTPRequestHandler):
         if mode == 'refus': return self.rep({}, code=403)
         if p == '/player_api.php': return self.api(q, base, mode)
         m = re.match(r'^/(movie|series|live|timeshift)/[^/]+/[^/]+/(?:.*/)?(\d+)\.?(\w*)$', p)
+        if m and mode == 'reel':
+            # comme un vrai panneau : une adresse à usage court, puis un autre chemin, le tout loin d'ici
+            time.sleep(.35)
+            if m[1] != 'live': return self.rep(b'', code=302, extra=[('Location', f'{base}/jeton/{time.time():.3f}{p}')])
+        j = re.match(r'^/jeton/[\d.]+/(movie|series)/[^/]+/[^/]+/(\d+)\.?(\w*)$', p)
+        if j: time.sleep(.35); return self.video(j[1], int(j[2]), j[3], base)
         if m: return self.video(m[1], int(m[2]), m[3], base)
         self.rep({'erreur': 'inconnu'}, code=404)
     def api(self, q, base, mode):
@@ -192,6 +201,7 @@ class S(BaseHTTPRequestHandler):
                         return
                     self.wfile.write(b); reste -= len(b); env += len(b)
                     if direct and env > debit * (time.time() - t0 + 6): time.sleep(.1)
+                    if ETAT['mode'] == 'reel': time.sleep(len(b) / 4e6)
                     if ETAT['mode'] == 'lent': time.sleep(len(b) / 600e3)
         except (BrokenPipeError, ConnectionResetError, OSError): self.close_connection = True
         finally:

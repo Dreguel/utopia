@@ -332,11 +332,13 @@ class LecteurActivity : Activity() {
         // Un petit saut part vite ; quand on cherche un endroit, on laisse le temps de voir l'image
         presses++
         main.removeCallbacks(commit)
-        main.postDelayed(commit, if (presses > 2) 1500 else 600)
+        waiting = true
+        main.postDelayed(commit, if (presses > 2) 5000 else 600)
         hideSoon()
     }
 
     private var presses = 0
+    private var waiting = false
     private val commit = Runnable { commitSeek() }
     private fun commitSeek() {
         main.removeCallbacks(commit)
@@ -405,7 +407,7 @@ class LecteurActivity : Activity() {
             MimeTypes.VIDEO_DOLBY_VISION -> "Dolby Vision"; else -> f.sampleMimeType?.substringAfter('/') ?: ""
         }
         val file = listOf("${f.width} × ${f.height}", codec, hdr(f)).filter { it.isNotEmpty() }.distinct().joinToString(" · ")
-        val verdict = if (f.width >= 3200) (if (w >= 3200) "\nVraie 4K jusqu'à l'écran" else "\nL'écran n'est pas en 4K : image réduite") else ""
+        val verdict = if (f.width >= 3200) (if (w >= 3200) "" else "\nL'écran n'est pas en 4K : image réduite") else ""
         return "Fichier : $file\nÉcran : $w × $h$verdict"
     }
 
@@ -689,6 +691,12 @@ class LecteurActivity : Activity() {
         val c = IntArray(w * h)
         java.nio.ByteBuffer.wrap(px).order(java.nio.ByteOrder.LITTLE_ENDIAN).asIntBuffer().get(c)
         boxImage.setImageBitmap(android.graphics.Bitmap.createBitmap(c, w, h, android.graphics.Bitmap.Config.ARGB_8888))
+        // L'image est là : encore un instant pour la voir, puis on y va
+        if (waiting && seekTarget != null && presses > 2) {
+            waiting = false
+            main.removeCallbacks(commit)
+            main.postDelayed(commit, 1300)
+        }
     }
 
     companion object {
