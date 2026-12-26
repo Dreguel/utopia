@@ -146,6 +146,12 @@ class S(BaseHTTPRequestHandler):
         if mode == 'refus': return self.rep({}, code=403)
         if p == '/player_api.php': return self.api(q, base, mode)
         m = re.match(r'^/(movie|series|live|timeshift)/[^/]+/[^/]+/(?:.*/)?(\d+)\.?(\w*)$', p)
+        if m and mode == 'reel':
+            # comme un vrai panneau : une adresse à usage court, puis un autre chemin, le tout loin d'ici
+            time.sleep(.35)
+            if m[1] != 'live': return self.rep(b'', code=302, extra=[('Location', f'{base}/jeton/{time.time():.3f}{p}')])
+        j = re.match(r'^/jeton/[\d.]+/(movie|series)/[^/]+/[^/]+/(\d+)\.?(\w*)$', p)
+        if j: time.sleep(.35); return self.video(j[1], int(j[2]), j[3], base)
         if m: return self.video(m[1], int(m[2]), m[3], base)
         self.rep({'erreur': 'inconnu'}, code=404)
     def api(self, q, base, mode):
@@ -192,6 +198,7 @@ class S(BaseHTTPRequestHandler):
                         return
                     self.wfile.write(b); reste -= len(b); env += len(b)
                     if direct and env > debit * (time.time() - t0 + 6): time.sleep(.1)
+                    if ETAT['mode'] == 'reel': time.sleep(len(b) / 4e6)
                     if ETAT['mode'] == 'lent': time.sleep(len(b) / 600e3)
         except (BrokenPipeError, ConnectionResetError, OSError): self.close_connection = True
         finally:

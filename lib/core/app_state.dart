@@ -355,8 +355,6 @@ class AppState extends ChangeNotifier {
   /// Petite image de l'endroit visé quand on avance ou recule.
   bool get seekThumbs => opt('seekThumbs', true);
 
-  /// Films 4K envoyés directement à l'écran par le lecteur d'Android (coupé d'office).
-  bool get real4k => opt('real4k', false);
   int get autoNextDelay => optInt('autoNextDelay', 10);
   /// 0 = bouton « Passer », 1 = passer automatiquement, 2 = désactivé
   int get skipMode => optInt('skipMode', 0);

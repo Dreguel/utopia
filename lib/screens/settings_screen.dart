@@ -635,14 +635,6 @@ class _SectionBody extends StatelessWidget {
             onTap: () => _pick(context, 'Voix et bruitages', AppState.voiceModes, s.voiceMode, (v) => s.setOpt('voice', v)),
           ),
           const _Group('Technique'),
-          if (Native.hasPlayer && Native.isTv)
-            _Row(
-              icon: Icons.four_k_rounded,
-              title: 'Vraie 4K pour les films 4K',
-              subtitle: "L'image va directement à l'écran, en 4K et HDR si ta TV le peut. Ne change rien aux autres films",
-              toggle: s.real4k,
-              onTap: () => s.setOpt('real4k', !s.real4k),
-            ),
           _Row(
             icon: Icons.developer_board_rounded,
             title: 'Décodage matériel',
