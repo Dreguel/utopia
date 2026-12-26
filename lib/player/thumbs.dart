@@ -42,6 +42,9 @@ class Thumbs {
 
   static bool _told = false;
 
+  @visibleForTesting
+  static String skip = 'default';
+
   bool get solo => _shared != null;
   bool get dead => _dead;
   int _key(Duration d) => d.inSeconds ~/ _slot;
@@ -225,11 +228,13 @@ class Thumbs {
       relay.thumbs = true;
       p = _p = Player(configuration: const PlayerConfiguration(vo: 'null', bufferSize: 2 * 1024 * 1024));
       // (pas de filtre pour réduire l'image : absent du décodeur Android, la vidéo se fermait aussitôt)
-      const props = {
+      // Surtout pas « images clés seulement » : le décodeur garde quelques images d'avance avant d'en rendre une,
+      // et sur un vrai film il téléchargeait alors 30 à 40 s de vidéo pour chaque aperçu.
+      final props = {
         'vid': 'auto', 'aid': 'no', 'sid': 'no', 'ao': 'null', 'hwdec': 'no', 'hr-seek': 'no', //
         'cache': 'no', 'demuxer-readahead-secs': '0', 'network-timeout': '60', 'keep-open': 'yes',
         'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=4',
-        'vd-lavc-threads': '2', 'vd-lavc-fast': 'yes', 'vd-lavc-skiploopfilter': 'all', 'vd-lavc-skipframe': 'nonkey',
+        'vd-lavc-threads': '2', 'vd-lavc-fast': 'yes', 'vd-lavc-skiploopfilter': 'all', 'vd-lavc-skipframe': skip,
       };
       for (final e in props.entries) {
         try {

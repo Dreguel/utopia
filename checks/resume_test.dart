@@ -266,6 +266,41 @@ void main() {
         await server.close(force: true);
       });
 
+  // Encodés comme de vrais films : images de référence croisées, une image clé toutes les 10 s, gros débit
+  for (final (nom, taille, codec) in const [
+    ('1080p', '1920x1080', ['-c:v', 'libx264', '-preset', 'veryfast', '-bf', '3', '-b:v', '8M', '-maxrate', '8M', '-bufsize', '8M', '-pix_fmt', 'yuv420p']),
+    ('4K HEVC', '3840x2160', ['-c:v', 'libx265', '-preset', 'ultrafast', '-b:v', '16M', '-pix_fmt', 'yuv420p10le', '-x265-params', 'log-level=error:bframes=4:open-gop=1']),
+  ]) {
+    testWidgets('aperçus : vrai film $nom', (tester) => tester.runAsync(() async {
+          final d = film.parent.path;
+          Future<void> ff(List<String> a) async {
+            final r = await Process.run('ffmpeg', ['-v', 'error', '-y', ...a]);
+            expect(r.exitCode, 0, reason: '${r.stderr}');
+          }
+
+          await ff(['-f', 'lavfi', '-i', 'testsrc2=s=$taille:r=24', '-t', '30', '-vf', 'noise=alls=12:allf=t', ...codec, '-g', '240', '-keyint_min', '240', '$d/court.mkv']);
+          await ff(['-stream_loop', '9', '-i', '$d/court.mkv', '-c', 'copy', '$d/vrai.mkv']);
+          for (final skip in const ['nonkey', 'default']) {
+            Thumbs.skip = skip;
+            final server = await serve(File('$d/vrai.mkv'), Mode.normal);
+            final t = Thumbs('http://127.0.0.1:${server.port}/movie/1.mkv', null);
+            for (final at in const [45, 125, 215]) {
+              final clock = Stopwatch()..start();
+              t.want(Duration(seconds: at));
+              while (!t.ready.value && clock.elapsed.inSeconds < 14) {
+                await Future<void>.delayed(const Duration(milliseconds: 30));
+              }
+              debugPrint('vrai film $nom, $skip, $at s : ${t.ready.value ? '${clock.elapsedMilliseconds} ms' : 'RIEN'}');
+              if (skip == 'default') expect(clock.elapsed.inSeconds, lessThan(8), reason: 'aperçu trop lent');
+              t.done();
+              await Future<void>.delayed(const Duration(milliseconds: 1500));
+            }
+            t.dispose();
+            await server.close(force: true);
+          }
+        }), skip: !tools, timeout: limit);
+  }
+
   testWidgets('aperçus en image', (tester) => apercus(tester, Mode.normal), skip: !tools, timeout: limit);
   testWidgets('aperçus avec une seule connexion : le film continue', (tester) => apercus(tester, Mode.uneConnexion), skip: !tools, timeout: limit);
 
