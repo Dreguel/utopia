@@ -39,6 +39,7 @@ Future<HttpServer> serve(File film, Mode mode) async {
     final from = jump ? int.parse(range[1]!) : 0;
     // Connexion brute : on voit tout de suite quand le lecteur raccroche
     final socket = await req.response.detachSocket(writeHeaders: false);
+    socket.done.ignore(); // le lecteur raccroche quand il veut : normal
     if (down()) return socket.destroy();
     if (refused) {
       socket.write('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
