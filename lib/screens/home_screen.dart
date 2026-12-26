@@ -644,7 +644,7 @@ class _Spot {
     final rating = (info?.rating ?? 0) > 0 ? info!.rating : m.rating;
     return _Spot(
       kicker: 'FILM',
-      title: m.name,
+      title: showTitle(m.name),
       image: art.isNotEmpty ? art : m.poster,
       landscape: art.isNotEmpty,
       meta: [
@@ -659,7 +659,7 @@ class _Spot {
 
   factory _Spot.series(Series x) => _Spot(
         kicker: 'SÉRIE',
-        title: x.name,
+        title: showTitle(x.name),
         image: x.backdrop.isNotEmpty ? x.backdrop : x.poster,
         landscape: x.backdrop.isNotEmpty,
         meta: [if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', if (x.year.isNotEmpty) x.year, if (x.genre.isNotEmpty) x.genre]
@@ -673,7 +673,7 @@ class _Spot {
     final art = continueArt(m);
     return _Spot(
       kicker: 'REPRENDRE',
-      title: asStr(m['title']),
+      title: showTitle(asStr(m['title'])),
       image: art.$1,
       landscape: !art.$2,
       meta: [if (asStr(m['sub']).isNotEmpty) asStr(m['sub']), 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}']
@@ -731,7 +731,7 @@ class _SpotBackground extends StatelessWidget {
                         width: size.width * 0.66,
                         height: size.height * 0.62,
                         child: flat
-                            ? BlendedImage(image: sp.image, title: sp.title, side: 0.78, sideMid: 0.4)
+                            ? BlendedImage(image: sp.image, title: sp.title, side: 0.78)
                             : _KenBurns(
                                 child: NetImage(sp.image, label: sp.title, cacheWidth: 1280, alignment: Alignment.topCenter, quiet: true),
                               ),

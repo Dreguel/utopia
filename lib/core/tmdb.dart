@@ -240,6 +240,35 @@ String cleanTitle(String raw) {
   return s.replaceAll(RegExp(r'[|_]+'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
+// « vision » et « web » seuls peuvent faire partie d'un vrai titre
+final _techEnd = RegExp('(?:${_junk.pattern.replaceFirst('dolby|vision', r'dolby\s+vision').replaceFirst('|web|', '|')}|\\b(?:fr|3d|10bits?|hdr10\\+|atmos)\\b)[+\\s]*\$', caseSensitive: false);
+final _techBrackets = RegExp(r'[\(\[\{]([^\)\]\}]*)[\)\]\}]');
+
+/// Titre à afficher en grand : le nom du film sans les étiquettes du serveur.
+/// « |IMAX UHD| Aquaman (2018) » → « Aquaman », « Harry Potter (MULTI) FHD » → « Harry Potter ».
+/// Une année ou un mot qui fait partie du titre reste (« Blade Runner 2049 », « 1917 »).
+String showTitle(String raw) {
+  var s = raw.replaceFirst(_prefix, '');
+  bool tech(String t) => t.replaceAll(_techEnd, '').replaceAll(_year, '').replaceAll(RegExp(r'[\s/+.,-]|\b(fr|en|pt|es|it|de)\b', caseSensitive: false), '').isEmpty;
+  s = s.replaceAllMapped(_techBrackets, (m) {
+    var inside = m[1]!;
+    for (var i = 0; i < 6; i++) {
+      inside = inside.replaceFirst(_techEnd, '').trim();
+    }
+    return tech(inside) ? ' ' : m[0]!;
+  }).trim();
+  for (var i = 0; i < 8; i++) {
+    final cut = s.replaceFirst(_techEnd, '').trim();
+    // « HDR 2026 » : l'année derrière une étiquette part avec elle
+    final year = RegExp(r'^(.*\S)\s+(19|20)\d{2}$').firstMatch(cut);
+    final next = year != null && _techEnd.hasMatch(year[1]!) ? year[1]! : cut;
+    if (next == s || next.isEmpty) break;
+    s = next;
+  }
+  s = s.replaceAll(RegExp(r'\s+'), ' ').replaceFirst(RegExp(r'[\s\-–|:]+$'), '').trim();
+  return s.isEmpty ? raw.trim() : s;
+}
+
 Map<String, List<int>> _buildIndex(List<String> names) {
   final m = <String, List<int>>{};
   for (var i = 0; i < names.length; i++) {

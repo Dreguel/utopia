@@ -13,7 +13,7 @@ import 'package:onde/core/models.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
-import 'package:onde/core/tmdb.dart' show normTitle;
+import 'package:onde/core/tmdb.dart' show normTitle, showTitle;
 import 'package:onde/player/tracks.dart';
 import 'package:onde/core/my_videos.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack;
@@ -181,6 +181,21 @@ void main() {
   test('comparaison des titres et « les plus récents »', () {
     expect(fold('L’Été à Œdipe'), "l'ete a oedipe");
     expect(normTitle('FR - Amélie (2001) 4K'), 'amelie');
+    const affiches = {
+      "L'Odyssée (4K) HDR 2026": "L'Odyssée",
+      '|IMAX UHD| Aquaman (2018)': 'Aquaman',
+      'Harry Potter (MULTI) FHD': 'Harry Potter',
+      'Bleach (FR) FHD': 'Bleach',
+      'Blade Runner 2049 (MULTI) FHD': 'Blade Runner 2049',
+      '1917': '1917',
+      'Star Wars: The Rise of Skywalker (3D) MULTI 2019': 'Star Wars: The Rise of Skywalker',
+      'Avatar : De feu et de cendres (Version longue)': 'Avatar : De feu et de cendres (Version longue)',
+      "Je s'appelle Groot (MULTI) FHD": "Je s'appelle Groot",
+      '4K': '4K',
+      'Double Vision (FR) HD': 'Double Vision',
+      'Dune DOLBY VISION': 'Dune',
+    };
+    affiches.forEach((brut, beau) => expect(showTitle(brut), beau, reason: brut));
     final r = [for (var i = 0; i < 500; i++) (i * 7919) % 503];
     expect(topBy(r, 20, (x) => x), ([...r]..sort((a, b) => b - a)).take(20));
     expect(topBy([(1, 'a'), (2, 'b'), (2, 'c')], 2, (e) => e.$1), [(2, 'b'), (2, 'c')]); // à égalité : l'ordre du serveur
