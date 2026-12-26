@@ -41,11 +41,11 @@ L = 120 if O.rapide else 1500
 VIDEOS = {
     'film': ('mp4', L, mire(L) + X264 + ['-movflags', '+faststart'], 'Film normal (H.264, stéréo)'),
     'episode': ('mp4', 240, mire(240, '640x360') + X264 + ['-movflags', '+faststart'], 'Épisode très court (4 minutes)'),
-    'langues': ('mkv', 90, None, 'Français, québécois, anglais + sous-titres français et forcés'),
+    'langues': ('mkv', 600, None, 'Français, québécois, anglais + sous-titres français et forcés'),
     'sansimage': ('mkv', 60, ['-f', 'lavfi', '-i', 'sine=440:r=48000', '-t', '60', '-c:a', 'aac'], 'Fichier sans vidéo'),
     'abime': ('mkv', 60, None, 'Image indéchiffrable, son correct'),
     'chaine': ('ts', 30, mire(30, '640x360') + X264, 'Chaîne en direct (en boucle)'),
-    'hevc4k': ('mkv', 30, mire(30, '3840x2160', 24) + ['-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], '4K HEVC 10 bits'),
+    'hevc4k': ('mkv', 300, mire(30, '3840x2160', 24) + ['-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le', '-c:a', 'aac'], '4K HEVC 10 bits'),
 }
 def ff(args, sortie):
     p = sortie + '.part' + os.path.splitext(sortie)[1]
@@ -71,6 +71,9 @@ def fabrique():
                 src = f'{O.dossier}/abime_src.mkv'
                 ff(mire(t, '640x360') + X264, src)
                 ff(['-i', src, '-c', 'copy', '-bsf:v', 'noise=amount=1'], f)
+            elif k == 'hevc4k':
+                src = f'{O.dossier}/hevc4k_src.mkv'
+                ff(args, src); ff(['-stream_loop', '9', '-i', src, '-c', 'copy'], f)
             else: ff(args, f)
             print('vidéo prête :', k, flush=True)
         except Exception as e: print('vidéo impossible :', k, e, flush=True)
