@@ -17,6 +17,7 @@ import 'package:onde/core/launcher.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/main.dart' as appli;
 import 'package:onde/player/player_screen.dart';
+import 'package:onde/widgets/look_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const serveur = String.fromEnvironment('SERVEUR', defaultValue: 'http://10.0.2.2:8099');
@@ -145,6 +146,8 @@ Future<void> _obeit(String ordre) async {
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
     case 'profil':
       await s.addProfile(p[1], 1, false);
+    case 'apparence':
+      if (ctx.mounted) showLookPanel(ctx);
     case 'neige':
       final l = s.look; // 0 : sans neige, 1 : avec
       await s.applyLook(l.copyWith(snow: p[1] == '1'));

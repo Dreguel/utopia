@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/look.dart';
+import '../core/native.dart';
 import '../core/theme.dart';
 import 'common.dart';
+import 'intro_films.dart';
 
 /// Apparence rapide (bouton palette du menu / de la barre du haut, et Réglages > Apparence) :
 /// thème, couleur, fond, taille, contour. Chaque choix s'applique tout de suite, pour ce profil.
@@ -96,6 +98,22 @@ List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
         },
       ),
     ),
+    const _Title("Intro à l'ouverture"),
+    _Chips(
+      labels: [for (final e in AppState.introStyles) e.value],
+      value: AppState.introStyles.indexWhere((e) => e.key == s.optStr(s.introKey, 'auto')),
+      onTap: (i) => _setIntro(context, AppState.introStyles[i].key),
+    ),
+    const _Title("Son de l'intro Éclipse"),
+    _Chips(
+      labels: [for (final e in AppState.introSounds) e.key.isEmpty ? 'Aucun son (toutes les intros)' : e.value],
+      value: AppState.introSounds.indexWhere((e) => e.key == s.introSound),
+      onTap: (i) async {
+        final v = AppState.introSounds[i].key;
+        await s.setOpt('introSound', v);
+        v.isEmpty ? Native.stopIntro() : Native.introSound(v); // on l'entend tout de suite
+      },
+    ),
     const _Title('Couleur'),
     Wrap(
       spacing: 9,
@@ -155,6 +173,19 @@ List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
       ),
     ),
   ];
+}
+
+/// « Bibliothèque » et « Mes films » se préparent avec les affiches du catalogue.
+Future<void> _setIntro(BuildContext context, String v) async {
+  final s = AppState.I;
+  await s.setOpt(s.introKey, v);
+  if (v != 'films' && v != 'biblio' || !context.mounted) return;
+  final msg = ScaffoldMessenger.maybeOf(context);
+  msg?.showSnackBar(const SnackBar(content: Text('Je prépare tes affiches…')));
+  final ok = await FilmWall.prepare(force: true);
+  msg?.hideCurrentSnackBar();
+  msg?.showSnackBar(SnackBar(
+      content: Text(ok ? "C'est prêt : tu la verras à la prochaine ouverture." : "Pas assez d'affiches pour l'instant : réessaie plus tard.")));
 }
 
 // Beaucoup de couleurs : plusieurs nuances de chaque famille

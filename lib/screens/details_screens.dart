@@ -1086,10 +1086,11 @@ class _SeasonTab extends StatelessWidget {
 class BlendedImage extends StatelessWidget {
   final String image, title;
 
-  /// Où le dégradé de gauche finit, et sa force à mi-chemin.
+  /// Où le dégradé de gauche finit.
   final double side;
-  final double? sideMid;
-  const BlendedImage({super.key, required this.image, required this.title, this.side = 0.5, this.sideMid});
+  const BlendedImage({super.key, required this.image, required this.title, this.side = 0.5});
+
+  static const _ease = [(0.0, 1.0), (0.1, 0.97), (0.25, 0.86), (0.5, 0.5), (0.75, 0.15), (1.0, 0.0)];
 
   @override
   Widget build(BuildContext context) {
@@ -1101,8 +1102,9 @@ class BlendedImage extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [C.bg, if (sideMid != null) C.bg.withValues(alpha: sideMid), clear],
-              stops: [0, if (sideMid != null) side / 2, side],
+              // Départ tout en douceur : un dégradé droit laissait une ligne verticale au bord des images claires
+              colors: [for (final a in _ease) C.bg.withValues(alpha: a.$2)],
+              stops: [for (final a in _ease) a.$1 * side],
             ),
           ),
         ),

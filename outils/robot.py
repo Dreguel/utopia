@@ -6,7 +6,7 @@
 L'APK doit être compilé avec -t outils/essai.dart et outils/serveur.py doit tourner sur la même machine.
 Rend un code d'erreur si un essai échoue ; rapport.md et captures dans le dossier de sortie.
 """
-import argparse, json, os, random, subprocess, sys, time, traceback, urllib.request
+import argparse, json, os, random, subprocess, sys, time, traceback, urllib.error, urllib.request
 A = argparse.ArgumentParser(); A.add_argument('ecran', choices=['tv', 'tel']); A.add_argument('--touches', type=int, default=250); A.add_argument('--graine', type=int, default=1); A.add_argument('--sortie', default='/tmp/essais'); A.add_argument('--seul', default=''); A.add_argument('--port', default='8099')
 O = A.parse_args(); os.makedirs(O.sortie, exist_ok=True)
 P = 'com.dreguel.onde'; TV = O.ecran == 'tv'
@@ -25,6 +25,9 @@ def ordre(o): web(f'/essai?ordre={o}')
 def photo(nom):
     b = adb('exec-out', 'screencap', '-p', brut=True)
     with open(f'{O.sortie}/{nom}.png', 'wb') as f: f.write(b)
+def appuie_photo(touche_, n, nom, apres=.8):
+    """Plusieurs appuis puis une photo dans la même commande : l'aperçu ne reste qu'un instant"""
+    sh(f'input keyevent {K[touche_]}; input keyevent ' + ' '.join([str(K[touche_])] * (n - 1)) + f'; sleep {apres}; screencap -p /sdcard/{nom}.png'); adb('pull', f'/sdcard/{nom}.png', f'{O.sortie}/{nom}.png')
 def vivant(): return bool(sh(f'pidof {P}'))
 def textes(e=None): return [x['t'] for x in (e or etat()).get('textes', [])]
 class Rate(Exception): pass
@@ -127,14 +130,73 @@ def e_langues():
     ordre('film:2'); e = attendre('la lecture', lambda e: joue(e, 4), 45); photo('langues'); l = e['lecteur']; fermer(); return f"audio {l['audio']}, sous-titres {l['sous_titres']}"
 NATIF = lambda: 'LecteurActivity' in sh("dumpsys activity activities | grep -E 'ResumedActivity'")
 def e_groot():
-    """Groot : lecteur natif tout de suite, position gardée, Retour immédiat"""
+    """Groot : sur TV le lecteur natif habillé UTOPIA (commandes, aperçu, panneaux, 4K), sur téléphone le lecteur UTOPIA"""
     def natif():
         fin = time.time() + 40
         while time.time() < fin and not NATIF(): time.sleep(1)
         verifie(NATIF(), "le lecteur natif ne s'ouvre pas")
-    ordre('episode:2:2:1'); natif(); time.sleep(35); photo('groot'); touche('retour', pause=3)
-    verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20); pos = [v.get('pos') for k, v in etat()['progression'].items() if k == 'ep:2201']; verifie(pos and pos[0] > 10, f'position perdue : {pos}')
+    ordre('episode:2:2:1')
+    if not TV: attendre('la lecture', lambda e: joue(e, 2), 60); verifie(not NATIF(), 'lecteur natif sur téléphone'); photo('groot'); fermer(); return 'lecteur UTOPIA'
+    natif(); time.sleep(6); touche('ok', pause=1); photo('groot_commandes'); touche('ok', pause=1)
+    touche('haut', 'bas', 'bas', pause=.6); photo('groot_options'); touche('ok', pause=1.5); photo('groot_pistes'); touche('retour', pause=1); verifie(NATIF(), 'Retour dans un panneau quitte le lecteur')
+    touche('droite', 'ok', pause=1.2); photo('groot_image'); touche('retour', pause=1); time.sleep(5)
+    appuie_photo('droite', 4, 'groot_apercu'); time.sleep(4); appuie_photo('droite', 5, 'groot_apercu2'); time.sleep(20); photo('groot'); touche('retour', pause=3); time.sleep(2); print('      ', [x for x in etat()['erreurs'] if 'perçu' in x], flush=True)
+    verifie(not NATIF(), 'Retour ne quitte pas le lecteur natif'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20); pos = [v.get('pos') for k, v in etat()['progression'].items() if k == 'ep:2201']; verifie(pos and pos[0] > 60, f'position perdue : {pos}')
     ordre('episode:2:2:2'); natif(); time.sleep(6); photo('groot_2'); touche('retour', pause=3); return f'position gardée : {pos[0]} s'
+def e_envoi():
+    """Film, épisode, Groot et chaîne envoyés par le téléphone : la TV les ouvre au bon endroit et obéit"""
+    if not TV: return 'la TV seulement'
+    import hashlib
+    ordre('fermer'); time.sleep(3); adb('forward', 'tcp:47811', 'tcp:47811')
+    cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
+    def dit(chemin, corps=None, c=cle):
+        q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': c})
+        with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
+    try: dit('/bonjour', c='faux'); raise Rate('un inconnu est accepté')
+    except urllib.error.HTTPError as e: verifie(e.code == 403, f'code {e.code}')
+    nom = dit('/bonjour')['name']
+    def attend(quoi, t, s=60):
+        fin = time.time() + s
+        while time.time() < fin:
+            e = dit('/etat')
+            if t(e): return e
+            time.sleep(1)
+        raise Rate(f'{quoi} : {e}')
+    dit('/lire', {'key': 'movie:1', 'meta': {'type': 'movie', 'id': 1, 'ext': 'mp4', 'title': 'Essai film normal'}, 'pos': 300, 'dur': 1500})
+    attend('film à 5:00', lambda e: e['playing'] and not e['loading'] and 300 <= e['pos'] < 340); dit('/commande', {'c': 'seek', 'v': 700}); attend('saut', lambda e: 700 <= e['pos'] < 740 and not e['loading'])
+    dit('/commande', {'c': 'toggle', 'v': 0}); attend('pause', lambda e: not e['playing'], 10); photo('envoi_film')
+    dit('/lire', {'key': 'ep:2201', 'meta': {'type': 'episode', 'seriesId': 2, 'epId': '2201', 'season': 2, 'ep': 1, 'title': 'Groot'}, 'pos': 40, 'dur': 240})
+    attend('Groot', lambda e: NATIF() and e['open'] and e['pos'] >= 38); dit('/commande', {'c': 'stop', 'v': 0}); attend('fermeture de Groot', lambda e: not e['open'], 20)
+    dit('/lire', {'key': 'live:100001', 'meta': {}, 'channel': 100001, 'pos': 0, 'dur': 0}); attend('la chaîne', lambda e: e['playing'] and not e['loading']); dit('/commande', {'c': 'stop', 'v': 0}); attend('fermeture', lambda e: not e['open'], 20); return f'TV « {nom} »'
+def e_accueil():
+    """Toutes les lignes de l'accueil, dans l'ordre"""
+    lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(12); vues = []
+    for i in range(16):
+        for t in textes(): (t in ('Animés', 'Par plateforme', 'Ma liste') or t.startswith(('Films ajoutés', 'Séries ', 'Action', 'Coméd', 'Thrill', 'Drame', 'Horreur', 'Science', 'À voir', 'Continuer', 'Chaînes réc', 'Nouveaux'))) and t not in vues and vues.append(t)
+        if i in (0, 3, 6, 9): photo(f'accueil_{i:02d}')
+        if TV: touche('bas', pause=1.2)
+        else: sh('input swipe 500 1600 500 700 400'); time.sleep(1.2)
+    return ' > '.join(vues)
+def e_vraie4k():
+    """Option « vraie 4K » : film 4K dans le lecteur natif, film normal jamais ; coupée ensuite"""
+    if not TV: return 'sans objet'
+    ordre('reglage:real4k:true'); time.sleep(1); ordre('film:3'); fin = time.time() + 40
+    while time.time() < fin and not NATIF(): time.sleep(1)
+    ok = NATIF() or any('vraie 4K' in x for x in etat()['erreurs']); time.sleep(12); touche('ok', pause=1); photo('vraie4k'); touche('retour', pause=3)
+    attendre('la fermeture', lambda e: 'lecteur' not in e, 60); ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); n = NATIF(); fermer(); ordre('reglage:real4k:false'); verifie(ok and not n, f'4K natif {ok}, film normal natif {n}')
+def e_apercu():
+    """Aperçu en image quand on avance, avec plusieurs connexions puis une seule ; le film repart au bon endroit"""
+    if not TV: return 'à la télécommande seulement'
+    for m in ('normal', 'une'):
+        mode(m)
+        if m == 'une': lancer(); attendre('le catalogue', lambda e: e['catalogue']['films'] > 1000, 60); time.sleep(8)
+        ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 60); time.sleep(28); print('      ', [x for x in etat()['erreurs'] if 'perçu' in x][-3:], flush=True); p = etat()['lecteur']['position']
+        appuie_photo('droite', 8, f'apercu_{m}', .15); attendre('le saut', lambda e: joue(e, p + 70), 40); time.sleep(3)
+        appuie_photo('gauche', 6, f'apercu_{m}_retour', .1); time.sleep(8); attendre('la suite', lambda e: joue(e, p + 30), 40); fermer(); time.sleep(2)
+    mode('normal')
+def e_apparence():
+    """Intros dans Apparence"""
+    ordre('apparence'); time.sleep(4); photo('apparence'); touche('retour', pause=1)
 def e_lecteur_habituel():
     """Films normaux : jamais le lecteur natif, même après une fermeture forcée en pleine lecture"""
     for f in (1, 2):

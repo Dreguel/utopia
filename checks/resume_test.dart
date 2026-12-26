@@ -2,7 +2,9 @@
 // Nécessite libmpv et ffmpeg (installés par GitHub Actions) ; ignoré sinon.
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,7 @@ import 'package:onde/core/errors.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/player/player_screen.dart';
 import 'package:onde/player/relay.dart';
+import 'package:onde/player/thumbs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Binding extends LiveTestWidgetsFlutterBinding {
@@ -220,6 +223,51 @@ void main() {
     await watch(tester, Mode.normal, secs: 45, keys: {50: [LogicalKeyboardKey.mediaFastForward, LogicalKeyboardKey.mediaTrackNext]});
     expect(asInt(AppState.I.progress['movie:2']?['pos']), inInclusiveRange(21, 45));
   }, skip: !tools, timeout: limit);
+
+  /// Le film se lit en entier pendant qu'on demande des aperçus : pas un octet perdu, jamais deux connexions.
+  Future<void> apercus(WidgetTester tester, Mode mode) => tester.runAsync(() async {
+        final server = await serve(film, mode);
+        final url = 'http://127.0.0.1:${server.port}/movie/1.mkv';
+        final relay = mode == Mode.uneConnexion ? await Relay.start(url, 'essai') : null;
+        final got = BytesBuilder();
+        var reading = true;
+        await Future<void>.delayed(Duration.zero);
+      final reader = () async {
+          final c = HttpClient();
+          final r = await (await c.getUrl(Uri.parse(relay?.url ?? url))).close();
+          await for (final b in r.timeout(const Duration(seconds: 30))) {
+            got.add(b);
+            if (got.length > 12 << 20) break;
+          }
+          reading = false;
+          c.close(force: true);
+        }();
+        final t = Thumbs(url, relay), seen = <String>{};
+        t.onShot = (s) => seen.add('${s.at.inSeconds}:${s.width}x${s.height}:${Object.hashAll(s.pixels.take(40000))}');
+        for (final at in const [300, 900, 1500]) {
+          final clock = Stopwatch()..start();
+          t.want(Duration(seconds: at));
+          while (!t.ready.value && clock.elapsed.inSeconds < 20) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          }
+          debugPrint('aperçu $mode $at s : ${t.ready.value ? '${clock.elapsedMilliseconds} ms' : 'RIEN'}');
+          expect(t.ready.value, isTrue, reason: 'aperçu à $at s');
+          t.done();
+          await Future<void>.delayed(const Duration(milliseconds: 800));
+        }
+        expect(seen.map((s) => s.split(':').last).toSet().length, greaterThanOrEqualTo(3), reason: 'images différentes : $seen');
+        expect(seen.first, contains('320x180'));
+        await reader;
+        expect(reading, isFalse);
+        final real = await film.openRead(0, got.length).fold<BytesBuilder>(BytesBuilder(), (a, b) => a..add(b));
+        expect(listEquals(got.takeBytes(), real.takeBytes()), isTrue, reason: 'le film a été abîmé par les aperçus');
+        t.dispose();
+        relay?.close();
+        await server.close(force: true);
+      });
+
+  testWidgets('aperçus en image', (tester) => apercus(tester, Mode.normal), skip: !tools, timeout: limit);
+  testWidgets('aperçus avec une seule connexion : le film continue', (tester) => apercus(tester, Mode.uneConnexion), skip: !tools, timeout: limit);
 
   testWidgets("TV : aller jusqu'au format de l'image sans perdre la sélection", (tester) async {
     Native.isTv = true;

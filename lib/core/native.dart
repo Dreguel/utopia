@@ -51,23 +51,55 @@ class Native {
 
   /// Lecteur natif d'Android (tool/LecteurActivity.kt). Répond à sa fermeture ; null s'il n'existe pas ici.
   static bool get hasPlayer => _isAndroid;
-  static Future<({Duration pos, Duration dur, bool ended, bool seen, bool usual, String? error})?> play(String url,
-      {required String title, required Duration start, required String userAgent, required bool subtitles}) async {
+  /// Le lecteur natif est à l'écran.
+  static bool playing = false;
+
+  /// Télécommande depuis le téléphone (toggle, seek, stop, etat). Répond où il en est.
+  static Future<Map<String, Object?>?> remote(String what, double v) async {
+    try {
+      return await _android.invokeMapMethod<String, Object?>('lecteurCommande', {'c': what, 'v': (v * 1000).round()});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String> deviceName() async {
+    try {
+      return await _android.invokeMethod<String>('deviceName') ?? 'TV';
+    } catch (_) {
+      return 'TV';
+    }
+  }
+
+  /// Aperçus demandés par le lecteur natif : position en ms, -1 quand on a fini d'avancer.
+  static set onThumb(void Function(int)? f) {
+    if (_isAndroid) _android.setMethodCallHandler(f == null ? null : (c) async => c.method == 'apercu' ? f(c.arguments as int) : null);
+  }
+
+  static void sendThumb(int width, int height, Uint8List pixels) =>
+      _android.invokeMethod('apercu', {'w': width, 'h': height, 'px': pixels}).catchError((_) => null);
+
+  /// [look] : ce qu'il faut pour l'habiller comme le lecteur UTOPIA (sous-titre, couleurs, pas, icônes).
+  static Future<({Duration pos, Duration dur, bool ended, bool seen, bool next, String? error})?> play(String url,
+      {required String title, required Duration start, required String userAgent, required Map<String, Object> look}) async {
     if (!_isAndroid) return null;
+    playing = true;
     try {
       final r = await _android.invokeMapMethod<String, Object?>(
-          'lecteur', {'url': url, 'title': title, 'start': start.inMilliseconds, 'ua': userAgent, 'noSubs': !subtitles});
+          'lecteur', {'url': url, 'title': title, 'start': start.inMilliseconds, 'ua': userAgent, 'look': look});
       if (r == null) return null;
       return (
         pos: Duration(milliseconds: r['pos'] as int),
         dur: Duration(milliseconds: r['dur'] as int),
         ended: r['ended'] == true,
         seen: r['seen'] == true,
-        usual: r['usual'] == true,
+        next: r['next'] == true,
         error: r['error'] as String?,
       );
     } catch (_) {
       return null;
+    } finally {
+      playing = false;
     }
   }
 

@@ -296,6 +296,17 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android dessine un cadre vert autour de toute l'image à la télécommande : l'appli a le sien
+        if (Build.VERSION.SDK_INT >= 26) {
+            fun plain(v: android.view.View) {
+                v.defaultFocusHighlightEnabled = false
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) plain(v.getChildAt(i))
+            }
+            val root = window.decorView
+            root.viewTreeObserver.addOnGlobalFocusChangeListener { _, v -> if (v != null) plain(v) }
+            root.post { plain(root) }
+            root.postDelayed({ plain(root) }, 1500)
+        }
         // Téléphones / tablettes : fréquence d'affichage la plus haute (90 / 120 Hz) à la même résolution.
         // Pas sur TV : changer de mode ferait clignoter l'écran (HDMI).
         if (!isTv() && Build.VERSION.SDK_INT >= 23) {
@@ -382,7 +393,7 @@ class MainActivity : FlutterActivity() {
             val r = lecteur
             lecteur = null
             r?.success(if (data == null) null else mapOf(
-                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false), "usual" to data.getBooleanExtra("usual", false),
+                "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false), "next" to data.getBooleanExtra("next", false),
                 "seen" to data.getBooleanExtra("seen", false), "error" to data.getStringExtra("error")))
             return
         }
@@ -585,7 +596,9 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update").setMethodCallHandler { call, result ->
+        val canal = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update")
+        LecteurActivity.ask = { canal.invokeMethod("apercu", it) }
+        canal.setMethodCallHandler { call, result ->
             when (call.method) {
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "getIcon" -> result.success(isAltIcon())
@@ -647,13 +660,27 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "introPosition" -> result.success(try { (introVideo ?: intro)?.currentPosition ?: -1 } catch (e: Exception) { -1 })
+                "deviceName" -> result.success(
+                    android.provider.Settings.Global.getString(contentResolver, "device_name")?.takeIf { it.isNotBlank() } ?: Build.MODEL)
+                "lecteurCommande" -> result.success(
+                    LecteurActivity.current?.remote(call.argument<String>("c")!!, call.argument<Number>("v")?.toLong() ?: 0L))
+                "apercu" -> {
+                    LecteurActivity.current?.thumb(call.argument<Int>("w")!!, call.argument<Int>("h")!!, call.argument<ByteArray>("px")!!)
+                    result.success(null)
+                }
                 "lecteur" -> {
                     lecteur?.success(null)
                     lecteur = result
                     @Suppress("DEPRECATION")
-                    startActivityForResult(Intent(this, LecteurActivity::class.java)
+                    startActivityForResult(Intent(this, LecteurActivity::class.java).apply {
+                        for ((k, v) in call.argument<Map<String, Any>>("look") ?: mapOf()) when (v) {
+                            is Boolean -> putExtra(k, v)
+                            is Number -> putExtra(k, v.toLong().toInt()) // couleurs : 0xFF… dépasse un entier signé
+                            else -> putExtra(k, v.toString())
+                        }
+                    }
                         .putExtra("url", call.argument<String>("url")).putExtra("title", call.argument<String>("title"))
-                        .putExtra("ua", call.argument<String>("ua")).putExtra("noSubs", call.argument<Boolean>("noSubs") != false)
+                        .putExtra("ua", call.argument<String>("ua"))
                         .putExtra("start", call.argument<Number>("start")?.toLong() ?: 0L), 4243)
                 }
                 "introVideo" -> playIntroVideo(
