@@ -40,8 +40,6 @@ class Thumbs {
   int _dir = 1, _misses = 0;
   bool _busy = false, _dead = false, _disposed = false;
 
-  /// Certaines versions du décodeur n'ont pas le filtre qui réduit l'image : on la réduit alors nous-mêmes.
-  static bool _filter = true;
   static bool _told = false;
 
   bool get solo => _shared != null;
@@ -171,18 +169,19 @@ class Thumbs {
       if (_disposed) return null;
       relay.thumbs = true;
       p = _p = Player(configuration: const PlayerConfiguration(vo: 'null', bufferSize: 2 * 1024 * 1024));
-      final props = {
+      // (pas de filtre pour réduire l'image : absent du décodeur Android, la vidéo se fermait aussitôt)
+      const props = {
         'vid': 'auto', 'aid': 'no', 'sid': 'no', 'ao': 'null', 'hwdec': 'no', 'hr-seek': 'no', //
         'cache': 'no', 'demuxer-readahead-secs': '0', 'network-timeout': '60', 'keep-open': 'yes',
         'stream-lavf-o': 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=4',
         'vd-lavc-threads': '2', 'vd-lavc-fast': 'yes', 'vd-lavc-skiploopfilter': 'all', 'vd-lavc-skipframe': 'nonkey',
-        if (_filter) 'vf': 'lavfi=[scale=$width:-2:flags=fast_bilinear]',
       };
       for (final e in props.entries) {
         try {
           await (p.platform as dynamic).setProperty(e.key, e.value);
         } catch (_) {}
       }
+      if (!_told) p.stream.error.listen((e) => ErrorLog.add('Aperçu : $e', null, where: 'info'));
       await p.open(Media(relay.thumbUrl, start: at), play: false);
     } else {
       (_shared ?? _own)?.thumbs = true;
@@ -194,12 +193,6 @@ class Thumbs {
     final first = !_told;
     while (clock.elapsed < const Duration(seconds: 12)) {
       if (_disposed || solo && !_shared!.thumbs) return null; // le film a repris la connexion
-      if (_filter && clock.elapsed > const Duration(seconds: 4) && (await get('video-out-params/w')).isEmpty && (await get('video-params/w')).isNotEmpty) {
-        // Vidéo ouverte mais rien ne sort : le filtre manque
-        _filter = false;
-        await (p.platform as dynamic).setProperty('vf', '');
-        await p.seek(at);
-      }
       if (await get('seeking') == 'no' && (int.tryParse(await get('video-out-params/w')) ?? 0) > 0) {
         final w = int.parse(await get('video-out-params/w')), h = int.tryParse(await get('video-out-params/h')) ?? 0;
         final raw = await p.screenshot(format: null);
@@ -222,7 +215,7 @@ class Thumbs {
   static Shot _shot(Duration at, Uint8List raw, int w, int h) {
     // mpv peut compléter chaque ligne : on enlève ce remplissage, et on rend l'image opaque
     final stride = raw.length ~/ h;
-    final step = w > width * 3 ~/ 2 ? w ~/ width : 1; // image pas encore réduite : un point sur [step]
+    final step = w > width * 3 ~/ 2 ? w ~/ width : 1; // on garde un point sur [step]
     final ow = w ~/ step, oh = h ~/ step;
     final px = Uint32List(ow * oh);
     final src = ByteData.sublistView(raw);
