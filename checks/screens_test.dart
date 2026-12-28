@@ -465,13 +465,17 @@ void main() {
           addTearDown(() => Native.canListen = false);
           await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: buildTheme(), shortcuts: tvShortcuts, home: const Shell()));
           await settle(tester, 10);
-          final loupes = find.byIcon(Icons.search_rounded).hitTestable().evaluate().toList()
-            ..sort((a, b) => (a.renderObject! as RenderBox).localToGlobal(Offset.zero).dx.compareTo((b.renderObject! as RenderBox).localToGlobal(Offset.zero).dx));
-          await tester.tapAt(tester.getCenter(find.byElementPredicate((e) => e == loupes.first)));
+          // À la télécommande : l'onglet Recherche du menu, puis OK
+          FocusManager.instance.rootScope.descendants.firstWhere((n) => n.debugLabel == 'menu-5').requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 300));
+          FocusManager.instance.rootScope.descendants.firstWhere((n) => n.debugLabel == 'menu-5').requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.sendKeyEvent(LogicalKeyboardKey.select);
           await settle(tester, 10);
           FocusNode f() => FocusManager.instance.primaryFocus!;
           bool champ() => f().context!.findAncestorStateOfType<EditableTextState>() != null;
-          expect(champ(), isTrue, reason: 'ouverture');
+          expect(champ(), isTrue, reason: 'ouverture : ${f()} ${f().context!.widget} ${(f().context as Element).debugGetCreatorChain(14)}');
           Future<void> touche(LogicalKeyboardKey k) async {
             await tester.sendKeyEvent(k);
             await tester.pump(const Duration(milliseconds: 700));
