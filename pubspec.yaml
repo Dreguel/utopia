@@ -50,6 +50,8 @@ flutter:
     - assets/intro_3d.mp4
     - assets/intro_pelli.mp4
     - assets/intro_pelli_debout.mp4
+    - assets/intro_nouvelan.mp4
+    - assets/intro_nouvelan_debout.mp4
     - assets/intro_biblio.mp4
     - assets/intro_biblio_debout.mp4
     - assets/intro_biblio_mur.jpg

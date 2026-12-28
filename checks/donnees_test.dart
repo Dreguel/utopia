@@ -54,6 +54,31 @@ void main() {
     expect(s.introStyle, 'eclipse');
     await s.applyLook(const Look());
   });
+  test('l’intro du Nouvel An passe toute seule le 31 et le 1er, et seulement ces jours-là', () async {
+    final s = AppState.I;
+    addTearDown(() => AppState.clock = null);
+    setupCatalog();
+    void le(int a, int m, int j, [int h = 12, int min = 0]) {
+      AppState.clock = () => DateTime(a, m, j, h, min);
+      s.checkSeason();
+    }
+
+    le(2026, 12, 30, 23, 59);
+    await s.setOpt('introStyle', '3d');
+    expect(s.introStyle, '3d');
+    le(2026, 12, 31, 0, 0);
+    expect(s.introStyle, 'nouvelan', reason: 'même si une autre intro est choisie');
+    le(2027, 1, 1, 23, 59);
+    expect(s.introStyle, 'nouvelan');
+    await s.setOpt(s.introKey, 'eclipse'); // on peut quand même en changer ce jour-là
+    expect(s.introStyle, 'eclipse');
+    le(2027, 1, 2, 0, 0);
+    expect(s.introStyle, '3d', reason: 'son choix habituel revient');
+    await s.setOpt('introStyle', 'auto');
+    expect(s.introStyle, 'eclipse');
+    le(2027, 12, 31);
+    expect(s.introStyle, 'eclipse', reason: 'le film montre 2027 : pas pour une autre année');
+  });
   test('emoji coupés en deux par le serveur', () {
     expect(asStr('Film \ud83d'), 'Film ');
     expect(asStr('\udcfa Télé'), ' Télé');
