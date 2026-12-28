@@ -342,6 +342,29 @@ void main() {
     Bedtime.off();
     expect(Bedtime.on, isFalse);
   });
+  test('fêtes : les bonnes dates, et l’apparence revient après', () async {
+    expect([for (final y in [2026, 2027, 2028, 2030]) AppState.easter(y)], [DateTime(2026, 4, 5), DateTime(2027, 3, 28), DateTime(2028, 4, 16), DateTime(2030, 4, 21)]);
+    String? f(int m, int d) => AppState.feteOf(DateTime(2027, m, d, 23, 30));
+    expect([f(2, 13), f(2, 14), f(2, 15), f(3, 27), f(3, 28), f(3, 29), f(3, 30), f(6, 21), f(6, 23), f(10, 29), f(10, 31), f(11, 1), f(12, 25)],
+        [null, 'valentin', null, null, 'paques', 'paques', null, 'ete', null, null, 'halloween', null, 'noel']);
+    setupCatalog();
+    final s = AppState.I;
+    addTearDown(() => AppState.clock = null);
+    AppState.clock = () => DateTime(2027, 10, 29, 12);
+    s.checkSeason();
+    await s.applyLook(const Look(uiSize: 2));
+    AppState.clock = () => DateTime(2027, 10, 31, 12);
+    s.checkSeason();
+    expect((s.look.fall, s.look.uiSize, s.lookName, s.introStyle), ('halloween', 2, 'UTOPIA HALLOWEEN', 'halloween'));
+    await s.setOpt('seasonThemes', false);
+    s.checkSeason();
+    expect((s.look.fall, s.introStyle), ('', 'eclipse'));
+    await s.setOpt('seasonThemes', true);
+    AppState.clock = () => DateTime(2027, 11, 1, 0, 5);
+    s.checkSeason();
+    expect(s.look.sameAs(const Look(uiSize: 2)), isTrue);
+    await s.applyLook(const Look());
+  });
   test('Noël se met tout seul les 24 et 25, puis l’apparence habituelle revient', () async {
     final s = AppState.I;
     addTearDown(() => AppState.clock = null);

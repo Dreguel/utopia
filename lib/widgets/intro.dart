@@ -14,6 +14,7 @@ import 'intro_biblio.dart';
 import 'intro_films.dart';
 import 'intro_sync.dart';
 import 'sleigh.dart';
+import 'snow.dart';
 
 /// Ouverture de l'appli, menée par le son (secondes) :
 /// 0,00 → 1,30  le noir ; la lumière est aspirée vers le centre et trace le « U » ;
@@ -29,6 +30,7 @@ import 'sleigh.dart';
 /// Bibliothèque : film 3D de 27 s, avec un plan dessiné en direct (intro_biblio.dart).
 /// Pellicule : film 3D de 20 s, du projecteur aux lettres d'acier.
 /// Nouvel An : 2026 devient 2027 sous un feu d'artifice, film de 11 s (tool/nouvelan/).
+/// Saint-Valentin, Pâques, été, Halloween : l'éclipse aux couleurs de la fête, avec ses cœurs, ses fleurs…
 /// Noël : d'abord la lune et le traîneau du père Noël ([UtopiaIntro.prelude] secondes), puis la même en rouge et or. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
@@ -95,6 +97,9 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
         c.duration = Duration(milliseconds: (_length * 1000).round());
       }
     }
+    final party = _Party.of[_style];
+    if (party != null) await Snow.I.loadSeason(party.fall);
+    if (!mounted) return;
     final chosen = AppState.I.introSound;
     // Noël et « Mes films » ont leur propre son, sauf si l'intro est réglée sans son
     final own = _wall != null ? 'cinema' : (_style == 'noel' ? 'noel' : chosen);
@@ -106,11 +111,12 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
       _shot = shot;
       if (shot != null) _followVideo();
     }
-    final cinema = const {'3d': 3.88, 'biblio': BiblioShot.end, 'pelli': 19.9, 'nouvelan': 10.6}[_style]; // fin des films rendus d'avance dans Blender (tool/), en large et en hauteur
+    final cinema = const {'3d': 3.88, 'biblio': BiblioShot.end, 'pelli': 19.9, 'nouvelan': 10.6}[_style];
+    final film = party != null && Native.isTv ? _style : null; // fêtes : sur TV, le film fait avec cette même animation // fin des films rendus d'avance dans Blender (tool/), en large et en hauteur
     if (cinema != null || Native.isTv && _wall == null) {
       setState(() => _video = true);
       final screen = View.of(context).physicalSize;
-      final name = cinema != null ? '$_style${screen.height > screen.width ? '_debout' : ''}' : (own.isEmpty ? 'eclipse' : own);
+      final name = cinema != null ? '$_style${screen.height > screen.width ? '_debout' : ''}' : film ?? (own.isEmpty ? 'eclipse' : own);
       final ok = await Native.introVideo(name, sound: sound.isNotEmpty, end: cinema ?? _length - 0.05,
           gap: _shot == null ? null : (BiblioShot.from, BiblioShot.to));
       _live?.stop();
@@ -202,12 +208,12 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
               child: _video && _shot != null
                   ? RepaintBoundary(child: CustomPaint(painter: BiblioShotPainter(_live!, _shot!), size: Size.infinite))
                   : _video
-                  ? ColoredBox(color: _style == 'noel' ? _IntroPainter.redNight : _IntroPainter.night)
+                  ? ColoredBox(color: _style == 'noel' ? _IntroPainter.redNight : _Party.of[_style]?.bg ?? _IntroPainter.night)
                   : RepaintBoundary(
                 child: CustomPaint(
                     painter: _wall != null
                         ? FilmWallPainter(c, _wall!)
-                        : _IntroPainter(c, introEnergy[_style == 'noel' ? 'noel' : AppState.I.introSound] ?? introEnergy['eclipse']!, noel: _style == 'noel'),
+                        : _IntroPainter(c, introEnergy[_style == 'noel' ? 'noel' : AppState.I.introSound] ?? introEnergy['eclipse']!, noel: _style == 'noel', party: _Party.of[_style]),
                     size: Size.infinite,
                   ),
               ),
@@ -218,20 +224,36 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
   }
 }
 
+/// Couleurs et dessins d'une fête.
+class _Party {
+  final String fall;
+  final Color bg, violet, glow, warm, planet;
+  final List<Color> brand;
+  const _Party(this.fall, this.bg, this.brand, this.violet, this.glow, this.warm, this.planet);
+
+  static const of = {
+    'valentin': _Party('coeurs', Color(0xFF1E0510), [Color(0xFFFFB3C8), Color(0xFFFF4D80), Color(0xFFD81B60)], Color(0xFFE11D62), Color(0xFFFFA9C1), Color(0xFFFFF0F4), Color(0xFFFF5C8A)),
+    'paques': _Party('fleurs', Color(0xFF0A1C13), [Color(0xFFFFE58F), Color(0xFF8FE0AC), Color(0xFFF7B2CF)], Color(0xFF3FAE7A), Color(0xFFFFF0B8), Color(0xFFFFFDF0), Color(0xFF7ED6A5)),
+    'ete': _Party('ete', Color(0xFF061B2E), [Color(0xFFFFE07A), Color(0xFFFF9A3D), Color(0xFFFF6F61)], Color(0xFFFF7A3D), Color(0xFFFFD58A), Color(0xFFFFF6DC), Color(0xFFFFB24A)),
+    'halloween': _Party('halloween', Color(0xFF0A0510), [Color(0xFFFFC46B), Color(0xFFFF7A1A), Color(0xFF9B5CFF)], Color(0xFF7B2FF2), Color(0xFFFF9A3D), Color(0xFFFFEBD0), Color(0xFFFF8A1E)),
+  };
+}
+
 class _IntroPainter extends CustomPainter {
   final Animation<double> clock;
   final List<String> energy;
   final bool noel;
-  _IntroPainter(this.clock, this.energy, {this.noel = false}) : super(repaint: clock);
+  final _Party? party;
+  _IntroPainter(this.clock, this.energy, {this.noel = false, this.party}) : super(repaint: clock);
 
   static const night = Color(0xFF08080E), redNight = Color(0xFF2A050B);
-  late final bg = noel ? redNight : night;
-  late final brand = noel
+  late final bg = party?.bg ?? (noel ? redNight : night);
+  late final List<Color> brand = party?.brand ?? (noel
       ? const [Color(0xFFFFE3A0), Color(0xFFFFF8EA), Color(0xFFFFC861)]
-      : const [Color(0xFF5BA0E0), Color(0xFF8B5CF6), Color(0xFFC056D0)];
-  late final violet = noel ? const Color(0xFFD4182E) : const Color(0xFF8B5CF6);
-  late final glow = noel ? const Color(0xFFFFC27A) : const Color(0xFFB79CFF);
-  late final warm = noel ? const Color(0xFFFFF4DC) : const Color(0xFFF3E9FF);
+      : const [Color(0xFF5BA0E0), Color(0xFF8B5CF6), Color(0xFFC056D0)]);
+  late final violet = party?.violet ?? (noel ? const Color(0xFFD4182E) : const Color(0xFF8B5CF6));
+  late final glow = party?.glow ?? (noel ? const Color(0xFFFFC27A) : const Color(0xFFB79CFF));
+  late final warm = party?.warm ?? (noel ? const Color(0xFFFFF4DC) : const Color(0xFFF3E9FF));
   static const hit = 1.30, bell = 1.89, word = 'TOPIA';
 
   /// Particules : direction, distance, vitesse, taille (toujours les mêmes).
@@ -309,6 +331,11 @@ class _IntroPainter extends CustomPainter {
     if (noel) {
       _moon(canvas, size, now, t);
       _snowfall(canvas, size, now, u, k);
+    }
+
+    // Les dessins de la fête : discrets avant le coup, soufflés par lui, puis ils retombent autour du mot
+    if (party != null) {
+      SeasonSwarm.paint(canvas, size, party!.fall, 6 + now * (after ? 2.2 : 1.2), (after ? 1.0 : .35 * _seg(t, .2, 1.1)) * k, gust: after ? .55 * x * math.exp(-x / .32) : 0);
     }
 
     // ---- L'éclipse : disque noir, couronne de lumière qui respire avec le chœur
@@ -630,7 +657,7 @@ class _IntroPainter extends CustomPainter {
       }
     }
     if (planet > 0) {
-      final col = Color.lerp(noel ? const Color(0xFFE8394C) : const Color(0xFF7E6CF2), warm, 0.5 * light)!.withValues(alpha: alpha);
+      final col = Color.lerp(party?.planet ?? (noel ? const Color(0xFFE8394C) : const Color(0xFF7E6CF2)), warm, 0.5 * light)!.withValues(alpha: alpha);
       canvas.translate(0.5 * b, 0.32 * b);
       canvas.scale(planet.clamp(0.0, 1.3));
       canvas.drawCircle(Offset.zero, 0.06 * b, Paint()..color = col);

@@ -217,32 +217,57 @@ class AppState extends ChangeNotifier {
 
   /// Les 24 et 25 décembre, le thème de Noël se met tout seul. Il a son propre rangement : ce qu'on
   /// change ces jours-là n'abîme pas l'apparence habituelle, qui revient d'elle-même le 26.
-  int? _noel;
+  String? _fete; // « noel2026 », « valentin2027 »…
   static DateTime Function()? clock; // pour les tests
 
   static int? noelOf(DateTime d) => d.month == 12 && (d.day == 24 || d.day == 25) ? d.year : null;
 
-  static int? _noelNow() {
-    if (clock == null && Platform.environment.containsKey('FLUTTER_TEST')) return null;
-    return noelOf((clock ?? DateTime.now)());
+  /// Dimanche de Pâques.
+  static DateTime easter(int y) {
+    final a = y % 19, b = y ~/ 100, c = y % 100, d = b ~/ 4, e = b % 4, g = (8 * b + 13) ~/ 25;
+    final h = (19 * a + b - d - g + 15) % 30, i = c ~/ 4, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 19 * l) ~/ 433;
+    final n = h + l - 7 * m + 90, month = n ~/ 25;
+    return DateTime(y, month, (n + 33 * month + 19) % 32);
   }
 
-  String get _season => _noel == null ? '' : '.noel$_noel';
+  /// La fête du jour : identifiant du thème, ou rien.
+  static String? feteOf(DateTime d) {
+    if (noelOf(d) != null) return 'noel';
+    if (d.month == 2 && d.day == 14) return 'valentin';
+    if (d.month == 10 && d.day >= 30) return 'halloween';
+    if (d.month == 6 && (d.day == 21 || d.day == 22)) return 'ete';
+    final days = DateTime(d.year, d.month, d.day, 12).difference(DateTime(easter(d.year).year, easter(d.year).month, easter(d.year).day, 12)).inDays;
+    return days == 0 || days == 1 ? 'paques' : null;
+  }
+
+  /// Les thèmes de fête arrivent tout seuls (Réglages > Apparence).
+  bool get seasonThemes => opt('seasonThemes', true);
+
+  String? _feteNow() {
+    if (clock == null && Platform.environment.containsKey('FLUTTER_TEST') || !seasonThemes) return null;
+    final d = (clock ?? DateTime.now)(), f = feteOf(d);
+    return f == null ? null : '$f${d.year}';
+  }
+
+  /// « noel », « valentin »… pendant la fête.
+  String get fete => (_fete ?? '').replaceAll(RegExp(r'\d+$'), '');
+
+  String get _season => _fete == null ? '' : '.$_fete';
   String get _lookKey => 'look2$_season#${profile.id}';
   String get _lookNameKey => 'look2.name$_season#${profile.id}';
 
   void _loadLook() {
-    _noel = null;
+    _fete = null;
     final raw = _prefs.getString(_lookKey);
     look = raw != null ? Look.decode(raw) : _legacyLook();
     lookName = _prefs.getString(_lookNameKey) ?? (raw == null && look.sameAs(const Look()) ? 'UTOPIA ORIGINAL' : 'Personnalisé');
-    _noel = _noelNow();
-    if (_noel != null) {
-      final mine = _prefs.getString(_lookKey), n = builtInThemes.firstWhere((t) => t.id == 'noel');
+    _fete = _feteNow();
+    if (_fete != null) {
+      final mine = _prefs.getString(_lookKey), n = builtInThemes.firstWhere((t) => t.id == fete);
       // Couleurs et neige de Noël, en gardant la taille, le menu et les réglages du profil
       look = mine != null
           ? Look.decode(mine)
-          : look.copyWith(colors: n.look.colors, bgType: n.look.bgType, bgDirection: n.look.bgDirection, bgIntensity: n.look.bgIntensity, snow: true);
+          : look.copyWith(colors: n.look.colors, bgType: n.look.bgType, bgDirection: n.look.bgDirection, bgIntensity: n.look.bgIntensity, snow: n.look.snow, fall: n.look.fall);
       lookName = _prefs.getString(_lookNameKey) ?? n.name;
     }
     C.apply(look);
@@ -255,7 +280,7 @@ class AppState extends ChangeNotifier {
 
   /// Minuit est passé pendant que l'appli était ouverte ou en veille.
   void checkSeason() {
-    if (current == null || _noelNow() == _noel) return;
+    if (current == null || _feteNow() == _fete) return;
     _loadLook();
     notifyListeners();
     rebuildEverything();
@@ -340,12 +365,16 @@ class AppState extends ChangeNotifier {
     MapEntry('biblio', 'Bibliothèque'),
     MapEntry('noel', 'Noël'),
     MapEntry('nouvelan', 'Nouvel An'),
+    MapEntry('valentin', 'Saint-Valentin'),
+    MapEntry('paques', 'Pâques'),
+    MapEntry('ete', 'Été'),
+    MapEntry('halloween', 'Halloween'),
     MapEntry('films', 'Mes films'),
   ];
   /// Ces jours-là, le choix est rangé à part : l'intro de la fête passe même si une autre est choisie
   /// le reste de l'année, et on peut quand même en changer ces jours-là.
   String get introKey => _newYear ? 'introStyle.an$newYearFilm' : 'introStyle$_season';
-  String get introStyle => switch (optStr(introKey, 'auto')) { 'auto' => _newYear ? 'nouvelan' : look.snow || _noel != null ? 'noel' : 'eclipse', final v => v };
+  String get introStyle => switch (optStr(introKey, 'auto')) { 'auto' => _newYear ? 'nouvelan' : fete.isNotEmpty ? fete : look.snow ? 'noel' : 'eclipse', final v => v };
   /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit, 3 = léger
   static const voiceModes = [
     MapEntry(3, 'Léger'),

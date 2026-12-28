@@ -631,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return Stack(
             children: [
               if (banner) Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
-              Positioned.fill(child: banner && Look.cur.snow ? const SnowLayer(front: true) : const SizedBox.shrink()),
+              Positioned.fill(child: banner && Look.cur.falling ? const SnowLayer(front: true) : const SizedBox.shrink()),
               Column(
                 children: [
                   if (banner)

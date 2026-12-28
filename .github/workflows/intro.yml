@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
-      matrix: {son: [noel]}
+      matrix: {son: [valentin, paques, ete, halloween]}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           flutter test tool/intro_frames_test.dart --update-goldens --dart-define=SON=${{ matrix.son }}
           # Lumière diffusée autour des zones claires (impossible à calculer en direct sur une TV), grain très fin
-          ffmpeg -v error -y -framerate 60 -i tool/images/%03d.png -i assets/intro_${{ matrix.son }}.m4a -filter_complex \
+          ffmpeg -v error -y -framerate 60 -i tool/images/%03d.png -i assets/intro_eclipse.m4a -filter_complex \
             "[0:v]format=gbrp,split=3[a][b][c];[b]lutrgb=r=max(val-56\,0):g=max(val-56\,0):b=max(val-56\,0),gblur=sigma=14[b1];[c]lutrgb=r=max(val-56\,0):g=max(val-56\,0):b=max(val-56\,0),gblur=sigma=60:steps=2[c1];[a][b1]blend=all_mode=screen:all_opacity=0.55[d];[d][c1]blend=all_mode=screen:all_opacity=0.7,tpad=stop_mode=clone:stop_duration=1.2,noise=alls=2:allf=t,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[v]" \
             -map "[v]" -map 1:a -c:v libx264 -preset slow -profile:v high -level 4.2 -crf 21 -g 60 -aq-mode 3 -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
             -c:a copy -t ${{ matrix.son == 'noel' && 6.6 || 4.4 }} -movflags +faststart intro_${{ matrix.son }}.mp4

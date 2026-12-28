@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/widgets/intro.dart';
+import 'package:onde/widgets/snow.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../checks/fake_data.dart';
@@ -12,10 +13,13 @@ import '../checks/fake_data.dart';
 void main() {
   const son = String.fromEnvironment('SON', defaultValue: 'eclipse');
   testWidgets('images', timeout: const Timeout(Duration(minutes: 25)), (t) async {
-    SharedPreferences.setMockInitialValues({'opt.introSound': son, if (son == 'noel') 'opt.introStyle': 'noel'});
+    SharedPreferences.setMockInitialValues({'opt.introSound': const {'eclipse', 'impact', 'titan', 'pulsar'}.contains(son) ? son : 'eclipse', if (!const {'eclipse', 'impact', 'titan', 'pulsar'}.contains(son)) 'opt.introStyle': son});
     await t.runAsync(() async {
       await loadFonts();
       await AppState.I.init();
+      for (final f in const ['coeurs', 'fleurs', 'ete', 'halloween']) {
+        await Snow.I.loadSeason(f);
+      }
     });
     t.view.physicalSize = const Size(1920, 1080);
     t.view.devicePixelRatio = 2;

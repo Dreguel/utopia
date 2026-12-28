@@ -56,6 +56,10 @@ flutter:
     - assets/intro_biblio.mp4
     - assets/intro_biblio_debout.mp4
     - assets/intro_biblio_mur.jpg
+    - assets/saison_coeurs.png
+    - assets/saison_fleurs.png
+    - assets/saison_ete.png
+    - assets/saison_halloween.png
     - assets/neige_flocons.png
     - assets/neige_sol1.webp
     - assets/neige_sol2.webp

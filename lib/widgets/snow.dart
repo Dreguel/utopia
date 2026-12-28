@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/fluidity.dart';
+import '../core/look.dart';
 
 /// Neige du fond de Noël : des flocons tombent derrière la page et s'accumulent en bas tant qu'on
 /// se promène dans l'appli. Elle tombe sans jamais s'arrêter. Lancer une lecture fait tout fondre ([melt]).
@@ -44,6 +45,24 @@ class Snow extends ChangeNotifier {
   /// Part de la hauteur de l'écran couverte : vite visible, puis de plus en plus lente.
   double get depth => 0.13 * (1 - math.exp(-fallen / 420));
 
+  /// Dessins d'une saison (assets/saison_*.png), chargés quand on en a besoin.
+  static final _seasons = <String, ui.Image>{};
+  static final _asked = <String>{};
+  static ui.Image? season(String name) => _seasons[name];
+
+  Future<void> loadSeason(String name) async {
+    if (name.isEmpty || !_asked.add(name)) return;
+    try {
+      final b = await rootBundle.load('assets/saison_$name.png');
+      final codec = await ui.instantiateImageCodec(b.buffer.asUint8List(b.offsetInBytes, b.lengthInBytes));
+      _seasons[name] = (await codec.getNextFrame()).image;
+      codec.dispose();
+      notifyListeners();
+    } catch (_) {
+      _asked.remove(name);
+    }
+  }
+
   List<ui.Image>? _art; // flocons, congère du fond, congère de devant
   bool _loading = false;
 
@@ -67,7 +86,7 @@ class Snow extends ChangeNotifier {
   }
 
   void _attach() {
-    load();
+    Look.cur.fall.isEmpty ? load() : loadSeason(Look.cur.fall);
     if (_layers++ > 0) return;
     _next();
   }
@@ -117,9 +136,19 @@ class _SnowLayerState extends State<SnowLayer> {
   Widget build(BuildContext context) {
     // Page cachée derrière une autre (ou derrière le lecteur) : tout s'arrête
     _set(TickerMode.of(context));
+    if (Look.cur.fall.isNotEmpty) Snow.I.loadSeason(Look.cur.fall);
+    if (Look.cur.snow) Snow.I.load();
     return IgnorePointer(
       child: RepaintBoundary(child: CustomPaint(painter: _SnowPainter(widget.front), size: Size.infinite)),
     );
+  }
+}
+
+class SeasonSwarm {
+  /// Pour l'intro d'une fête.
+  static void paint(Canvas canvas, Size size, String kind, double t, double alpha, {double gust = 0}) {
+    final img = Snow.season(kind);
+    if (img != null && alpha > .01) _SnowPainter.swarm(canvas, size, img, kind, t, 44, alpha, FilterQuality.medium, gust: gust);
   }
 }
 
@@ -137,6 +166,7 @@ class _SnowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (!Look.cur.snow && Look.cur.fall.isNotEmpty) return _season(canvas, size, Look.cur.fall);
     final art = Snow.I._art;
     if (art == null || size.isEmpty || !front && Snow.I._fronts > 0) return;
     final t = Snow.I.time, w = size.width, h = size.height, deep = Snow.I.depth * h;
@@ -174,6 +204,54 @@ class _SnowPainter extends CustomPainter {
     canvas.drawRawAtlas(art[0], xf, src, col, BlendMode.modulate, null, Paint()..filterQuality = fine);
 
     if (deep > 1) _drift(canvas, size, art[1], deep, Paint()..filterQuality = fine);
+  }
+
+  void _season(Canvas canvas, Size size, String kind) {
+    final img = Snow.season(kind);
+    if (img == null || size.isEmpty || !front && Snow.I._fronts > 0) return;
+    swarm(canvas, size, img, kind, Snow.I.time, Snow.I._light ? 16 : (AppState.I.fades ? 34 : 24), 1, AppState.I.fades ? FilterQuality.medium : FilterQuality.low);
+  }
+
+  /// Cœurs et pétales tombent en se balançant, les lumières d'été montent, les chauves-souris traversent.
+  static void swarm(Canvas canvas, Size size, ui.Image img, String kind, double t, int n, double alpha, FilterQuality q, {double gust = 0}) {
+    final w = size.width, h = size.height, u = size.shortestSide / 540;
+    final xf = Float32List(n * 4), src = Float32List(n * 4), col = Int32List(n);
+    for (var i = 0; i < n; i++) {
+      final (x0, y0, z, r) = _flakes[i];
+      final near = i % 8 > 5; // les deux derniers dessins sont flous : tout près
+      var cell = i % 8, d = (near ? 46 + 30 * r : 15 + 24 * math.sqrt(z) + 6 * r) * u.clamp(.85, 1.7);
+      final span = h + 140, wide = w + 160, go = .55 + .45 * r + z;
+      var y = (y0 * span + t * 24 * go) % span - 70;
+      var x = (x0 * wide + 22 * math.sin(t * (.35 + .4 * r) + r * 40)) % wide - 80;
+      var a = math.sin(t * (.5 + .5 * r) + r * 30) * .55;
+      if (kind == 'ete') {
+        y = h - y;
+        a = 0;
+        d *= 1.25;
+      } else if (kind == 'halloween' && (cell == 0 || cell == 1 || cell == 3 || cell == 4 || cell == 6)) {
+        final dir = i.isEven ? 1 : -1, run = (x0 * wide + t * (46 + 70 * r)) % wide - 80;
+        x = dir > 0 ? run : w - run;
+        y = h * (.06 + .8 * y0) + 26 * u * math.sin(t * 1.3 + r * 20);
+        a = .22 * math.sin(t * 1.3 + r * 20 + 1.2) * dir;
+        // Les ailes battent : ouvertes, à demi, repliées
+        if (cell != 6) cell = const [0, 3, 1, 3][((t * (5 + 3 * r) + r * 9) % 4).floor()];
+        d *= 1.5;
+      }
+      x += gust * (x0 - .5) * w;
+      y += gust * (y0 - .5) * h * .6;
+      final s = d / (_cell * .72), c = math.cos(a) * s, k = math.sin(a) * s;
+      xf[i * 4] = c;
+      xf[i * 4 + 1] = k;
+      xf[i * 4 + 2] = x - c * _cell / 2 + k * _cell / 2;
+      xf[i * 4 + 3] = y - k * _cell / 2 - c * _cell / 2;
+      src[i * 4] = (cell % 4) * _cell;
+      src[i * 4 + 1] = (cell ~/ 4) * _cell;
+      src[i * 4 + 2] = src[i * 4] + _cell;
+      src[i * 4 + 3] = src[i * 4 + 1] + _cell;
+      final twinkle = kind == 'ete' ? .45 + .55 * (.5 + .5 * math.sin(t * (1 + r) + r * 50)) : 1.0;
+      col[i] = Color.fromRGBO(255, 255, 255, (near ? .38 : .5 + .35 * r) * twinkle * alpha).toARGB32();
+    }
+    canvas.drawRawAtlas(img, xf, src, col, BlendMode.modulate, null, Paint()..filterQuality = q);
   }
 
   /// Une congère dont la crête monte à [deep] du bas. L'image garde ses proportions, les côtés sont coupés.

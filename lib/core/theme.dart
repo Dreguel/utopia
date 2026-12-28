@@ -177,7 +177,7 @@ class FastPageTransitions extends PageTransitionsBuilder {
         ? child
         : DecoratedBox(
             decoration: BoxDecoration(gradient: g),
-            child: l.snow ? Stack(fit: StackFit.expand, children: [const SnowLayer(), child]) : child,
+            child: l.falling ? Stack(fit: StackFit.expand, children: [const SnowLayer(), child]) : child,
           );
     if (!l.animations) {
       return FadeTransition(

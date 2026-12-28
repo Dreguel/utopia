@@ -145,11 +145,11 @@ List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
           ),
       ],
     ),
-    const _Title('Neige'),
+    const _Title('Ce qui tombe en fond'),
     _Chips(
-      labels: const ['Sans', 'Flocons qui tombent'],
-      value: l.snow ? 1 : 0,
-      onTap: (i) => set(l.copyWith(snow: i == 1)),
+      labels: const ['Rien', 'Neige', 'Cœurs', 'Fleurs', 'Lumières d’été', 'Halloween'],
+      value: l.snow ? 1 : const ['', '-', 'coeurs', 'fleurs', 'ete', 'halloween'].indexOf(l.fall),
+      onTap: (i) => set(l.copyWith(snow: i == 1, fall: i < 2 ? '' : const ['', '', 'coeurs', 'fleurs', 'ete', 'halloween'][i])),
     ),
     const _Title("Taille de l'interface"),
     _Chips(

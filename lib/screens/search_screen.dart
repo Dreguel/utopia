@@ -165,15 +165,6 @@ class _SearchScreenState extends State<SearchScreen> {
             padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, wide ? 28 : 20, 8),
             // Recherche qui s'ouvre : la barre part d'une pastille loupe et s'étire à l'ouverture.
             child: Row(children: [
-              if (Native.canListen && Native.isTv)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Focusable(
-                    onTap: _speak,
-                    radius: 28,
-                    child: Container(width: 56, height: 56, color: C.surface2, child: const Icon(Icons.mic_rounded, semanticLabel: 'Parler')),
-                  ),
-                ),
               Expanded(child: LayoutBuilder(
               builder: (context, box) => TweenAnimationBuilder<double>(
                 tween: Tween(begin: Look.cur.animations ? 0 : 1, end: 1),
@@ -212,6 +203,15 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
               ),
             )),
+              if (Native.canListen && Native.isTv)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Focusable(
+                    onTap: _speak,
+                    radius: 28,
+                    child: Container(width: 56, height: 56, color: C.surface2, child: const Icon(Icons.mic_rounded, semanticLabel: 'Parler')),
+                  ),
+                ),
             ]),
           ),
           Expanded(

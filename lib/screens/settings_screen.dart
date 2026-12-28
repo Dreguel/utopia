@@ -854,6 +854,17 @@ class _SectionBody extends StatelessWidget {
       case 'apparence':
         return [
           ...lookPickers(context, autofocus: false),
+          const _Group('Fêtes'),
+          _Row(
+            icon: Icons.celebration_outlined,
+            title: 'Thèmes de fête automatiques',
+            subtitle: 'Noël, Saint-Valentin, Pâques, été et Halloween, le jour même. Ton apparence revient toute seule après.',
+            toggle: s.seasonThemes,
+            onTap: () async {
+              await s.setOpt('seasonThemes', !s.seasonThemes);
+              s.checkSeason();
+            },
+          ),
           if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
         ];
 
