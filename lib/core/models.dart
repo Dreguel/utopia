@@ -428,6 +428,7 @@ class PlayItem {
   final String image;
   final List<String> urls; // URL principale + secours
   final int? streamId; // pour l'EPG en live
+  final String plot; // résumé de l'épisode (infos en pause)
   final Map<String, dynamic> meta; // infos pour "continuer à regarder"
 
   PlayItem({
@@ -438,6 +439,7 @@ class PlayItem {
     this.image = '',
     required this.urls,
     this.streamId,
+    this.plot = '',
     this.meta = const {},
   });
 }

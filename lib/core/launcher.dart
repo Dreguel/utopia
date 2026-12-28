@@ -44,6 +44,7 @@ class Launcher {
 
   static PlayItem episodeItem(Series s, Episode e) => PlayItem(
         kind: MediaKind.episode,
+        plot: e.plot,
         key: 'ep:${e.id}',
         title: s.name,
         subtitle: episodeLabel(e),

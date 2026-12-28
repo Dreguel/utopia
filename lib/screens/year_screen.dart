@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/launcher.dart' show showToast;
-import '../core/theme.dart';
 import '../core/watch_log.dart';
 import '../widgets/common.dart';
 
