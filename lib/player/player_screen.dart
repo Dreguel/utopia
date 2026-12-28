@@ -1214,6 +1214,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _scheduleHide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_onTop) return;
+      if (fatalError != null) return _retryFocus.requestFocus();
       final target = focus ?? (_hasAction ? actionFocus : playFocus);
       if (!(FocusManager.instance.primaryFocus?.ancestors.contains(rootFocus) ?? false) ||
           FocusManager.instance.primaryFocus == rootFocus ||
@@ -1227,7 +1228,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool get _onTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
 
   void _hideControls() {
-    if (!_onTop) return;
+    if (!_onTop || fatalError != null) return; // « Réessayer » garde la sélection
     setState(() => controlsVisible = false);
     rootFocus.requestFocus();
   }
