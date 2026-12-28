@@ -22,7 +22,7 @@ class Matches {
       r'magazine|r[eé]sum[eé]|highlights|rediff|\breplay\b|best of|meilleur|d[eé]brief|after|avant-match|pr[eé]sentation|conf[eé]rence de presse|documentaire|classique|legend|hist[oó]ri|resumo|repeti|zapping|multiplex',
       caseSensitive: false);
   static final _live = RegExp(r'\b(en direct|direct|live|direto|directo|\(d\)|ao vivo)\b', caseSensitive: false);
-  static final _tail = RegExp(r'\s*(?:[,.(|·:].*|\b\d+(?:e|è|ère|ème|a|ª)\s.*)$', caseSensitive: false);
+  static final _tail = RegExp(r'\s*(?:[,.(|·:].*|\s[-–]\s.*|\b\d+(?:e|è|ère|ème|a|ª)\s.*)$', caseSensitive: false);
 
   static String _team(String s) => s.replaceAll(_live, '').replaceAll(RegExp(r'^[\s:,.|·()\-–]+|[\s:,.|·()\-–]+$'), '').trim();
 
