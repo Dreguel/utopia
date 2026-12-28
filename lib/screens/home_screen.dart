@@ -107,12 +107,31 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  String _shape = '';
+
+  /// Une ligne apparaît ou disparaît au-dessus (recommandations, listes…) : la vignette choisie reste à l'écran.
+  void _keepInView(List<String> ids) {
+    final shape = ids.join('|');
+    if (shape == _shape) return;
+    final first = _shape.isEmpty;
+    _shape = shape;
+    if (first) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final id = ids.where((i) => _railNodes[i]?.hasFocus ?? false).firstOrNull;
+      if (id == null) return;
+      _lastRail = DateTime.now(); // sans glisser : la page se remet en place d'un coup
+      _showRail(id);
+    });
+  }
+
   bool _moved = false; // la télécommande a déjà servi sur l'accueil
   String? _top;
 
   /// À l'ouverture, les lignes arrivent au fur et à mesure (Top 10 après les récents) : tant qu'on
   /// n'a pas bougé, la sélection reste en haut de la page.
   void _stayOnTop(List<Rail> rails, List<String> ids) {
+    _keepInView(ids);
     if (_moved || ids.isEmpty || ids.first == _top) return;
     _top = ids.first;
     WidgetsBinding.instance.addPostFrameCallback((_) {

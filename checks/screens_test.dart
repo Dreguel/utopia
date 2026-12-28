@@ -457,6 +457,27 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       });
 
+      if (d.tv) {
+        testWidgets('accueil : une ligne qui apparaît au-dessus ne chasse pas la sélection', (tester) async {
+          await setDevice(tester, d);
+          final s = AppState.I;
+          s.favorites.clear();
+          await pumpScreen(tester, const HomeScreen());
+          for (var i = 0; i < 4; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          final l = await s.addList('Nouvelle');
+          for (final m in s.movies.take(8)) {
+            await s.toggleInList(l, 'movie:${m.id}');
+          }
+          s.favorites.addAll({'live:1', 'live:4', 'movie:1001', 'series:5002'});
+          await s.setTaste('movie:1002', 1);
+          await settle(tester, 10);
+          expect(FocusManager.instance.primaryFocus!.rect.overlaps(Offset.zero & Size(d.w, d.h)), isTrue);
+        });
+      }
+
       testWidgets('avis et listes', (tester) async {
         await setDevice(tester, d);
         final s = AppState.I;
