@@ -20,9 +20,11 @@ import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/tv_link.dart';
+import '../core/watch_log.dart';
 import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
+import 'bedtime.dart';
 import 'relay.dart';
 import 'thumbs.dart';
 import 'voice.dart';
@@ -80,6 +82,8 @@ Map<String, IconData> _nativeIcons(IconData back, IconData forward) => {
       'next': Icons.skip_next_rounded,
       'check': Icons.check_rounded,
     };
+
+enum _Ask { sleep, still }
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
@@ -187,7 +191,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _focusRow(FocusNode row) {
     final last = _lastInRow[row];
-    if (last != null && last.context != null && last.canRequestFocus) {
+    // (toujours dans la ligne : un bouton redessiné entre-temps ne peut plus être sélectionné)
+    if (last != null && row.traversalDescendants.contains(last)) {
       last.requestFocus();
       return;
     }
@@ -313,18 +318,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
           : item.meta['type'] == 'replay' && pos > const Duration(minutes: 1);
       if (!reallyEnded) {
         _recover('Lecture interrompue');
+      } else if (Bedtime.afterThis) {
+        _saveProgress(notify: true);
+        _sleepNow();
       } else if (hasNext && AppState.I.autoNext) {
-        _playNext();
+        _autoNext();
       } else {
         _saveProgress(notify: true);
         if (mounted && _loaded) Navigator.of(context).maybePop();
       }
     }));
 
-    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) => _checkStall());
+    _watchdog = Timer.periodic(const Duration(seconds: 2), (_) {
+      _checkBedtime();
+      _checkStall();
+    });
     _thumbTimer = Timer.periodic(const Duration(seconds: 4), (_) => _fillThumbs());
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       casting ? _saveCast() : _saveProgress();
+      if (casting ? CastController.I.isPlaying : player.state.playing && _loadedOrLive && !player.state.buffering) {
+        unawaited(WatchLog.I.watched(item.key, item.title, item.image, item.meta, 10));
+      }
       _refreshEpg();
     });
 
@@ -737,7 +751,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       final c = (_countdown ?? 0) - 1;
       if (c <= 0) {
         t.cancel();
-        if (_loaded) _playNext();
+        if (_loaded) Bedtime.afterThis ? _sleepNow() : _autoNext();
       } else {
         setState(() => _countdown = c);
       }
@@ -849,6 +863,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       t?.onShot = (s) => Native.sendThumb(s.width, s.height, s.pixels);
       t?.want(Duration(milliseconds: ms));
     };
+    final since = Stopwatch()..start();
     final r = await Native.play(url,
         title: item.title,
         start: at,
@@ -866,6 +881,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _inNative = false;
     Native.onThumb = null;
     _dropThumbs();
+    if (r != null && r.seen) {
+      unawaited(WatchLog.I.watched(item.key, item.title, item.image, item.meta, math.min(since.elapsed.inSeconds, math.max(r.dur.inSeconds, 1))));
+    }
     if (r != null && r.seen) _store(r.pos, r.dur, notify: true, ended: r.ended);
     if (!mounted) return;
     if (r == null || r.error != null) {
@@ -874,7 +892,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return _focusError();
     }
     if (r.next && hasNext) return _playNext();
-    if (r.ended && hasNext && AppState.I.autoNext) return _playNext();
+    if (r.ended && Bedtime.afterThis || Bedtime.due()) {
+      Bedtime.off();
+      Navigator.of(context).maybePop();
+      return;
+    }
+    if (r.ended && hasNext && AppState.I.autoNext) return _autoNext();
     Navigator.of(context).maybePop();
   }
 
@@ -1199,12 +1222,145 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _showControls();
   }
 
+  bool get _loadedOrLive => isLive ? player.state.position > Duration.zero : _loaded;
+
+  // ---------- Minuterie et « tu regardes toujours ? » ----------
+  _Ask? _ask;
+  int _askLeft = 0;
+  Timer? _askTimer;
+  int _autoRow = 0; // épisodes enchaînés sans toucher à rien
+  DateTime _lastTouch = DateTime.now();
+
+  void _touched() {
+    _autoRow = 0;
+    _lastTouch = DateTime.now();
+  }
+
+  /// Suivant tout seul. Séries seulement : au bout de 8 épisodes et 5 h sans un geste, on demande d'abord.
+  void _autoNext() {
+    if (AppState.I.stillThere && _isEpisode && ++_autoRow > 8 && DateTime.now().difference(_lastTouch) > const Duration(hours: 5)) {
+      _saveProgress(ended: true);
+      player.pause();
+      return _askUser(_Ask.still, 600);
+    }
+    _playNext();
+  }
+
+  void _checkBedtime() {
+    if (!Bedtime.on || _ask != null || _inNative) return;
+    if (controlsVisible) setState(() {}); // « Arrêt dans 12 min » reste juste
+    final left = Bedtime.left();
+    if (left != null && left <= const Duration(seconds: 60)) _askUser(_Ask.sleep, math.max(left.inSeconds, 5));
+  }
+
+  void _askUser(_Ask what, int seconds) {
+    _askTimer?.cancel();
+    setState(() {
+      _ask = what;
+      _askLeft = seconds;
+      showChannels = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _ask != null) _askFocus.requestFocus();
+    });
+    _askTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      if (--_askLeft <= 0) {
+        t.cancel();
+        return _sleepNow();
+      }
+      setState(() {});
+    });
+  }
+
+  /// Une réponse : on continue. La minuterie repart pour une demi-heure.
+  void _stay() {
+    final was = _ask;
+    _askTimer?.cancel();
+    _touched();
+    setState(() => _ask = null);
+    if (was == _Ask.sleep) {
+      Bedtime.minutes(30);
+      _flash('Minuterie repoussée de 30 min', secs: 2.4);
+    }
+    _showControls(focus: playFocus);
+    if (was == _Ask.still && hasNext) _playNext();
+  }
+
+  void _sleepNow() {
+    _askTimer?.cancel();
+    Bedtime.off();
+    if (!mounted) return;
+    if (!casting) player.pause();
+    _saveProgress(notify: true);
+    Navigator.of(context).popUntil((r) => r is! PopupRoute);
+    if (casting) CastController.I.stop();
+    Navigator.of(context).pop();
+  }
+
+  final _askFocus = FocusNode(debugLabel: 'je regarde');
+
+  Future<void> _openBedtime() async {
+    _hideTimer?.cancel();
+    PanelOption opt(String label, IconData icon, bool sel, VoidCallback f) => PanelOption(label: label, icon: icon, selected: sel, onTap: f);
+    await showPanel(context, title: "Minuterie d'arrêt", subtitle: 'La lecture se coupe toute seule', sections: [
+      PanelSection('', [
+        opt('Désactivée', Icons.timer_off_outlined, !Bedtime.on, Bedtime.off),
+        for (final m in const [15, 30, 45, 60, 90, 120])
+          opt(m < 60 ? 'Dans $m minutes' : m == 60 ? 'Dans 1 heure' : m == 90 ? 'Dans 1 h 30' : 'Dans 2 heures', Icons.bedtime_outlined, false, () {
+            Bedtime.minutes(m);
+            _flash('Arrêt à ${fmtHour(Bedtime.at!)}', secs: 2.4);
+          }),
+        if (!isLive) opt(_isEpisode ? "À la fin de l'épisode" : 'À la fin du film', Icons.last_page_rounded, Bedtime.afterThis, Bedtime.afterCurrent),
+      ]),
+    ]);
+    if (mounted) _showControls();
+  }
+
+  Widget _buildAsk() {
+    final still = _ask == _Ask.still;
+    return Positioned.fill(
+      child: ColoredBox(
+        color: const Color(0xE6000000),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(still ? Icons.weekend_rounded : Icons.bedtime_rounded, size: 52, color: C.accent),
+                  const SizedBox(height: 16),
+                  Text(still ? 'Tu regardes toujours ?' : 'Bonne nuit dans $_askLeft s',
+                      textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  Text(still ? item.title : 'La lecture va se couper, ta place est gardée.',
+                      textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted, fontSize: 15)),
+                  const SizedBox(height: 26),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      PillButton(label: still ? 'Oui, épisode suivant' : 'Encore 30 minutes', icon: Icons.play_arrow_rounded, primary: true, focusNode: _askFocus, onTap: _stay),
+                      PillButton(label: 'Arrêter', icon: Icons.stop_rounded, onTap: _sleepNow),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // ---------- Contrôles ----------
   void _scheduleHide() {
     _hideTimer?.cancel();
     // TV : plus long, le temps d'aller jusqu'au bouton voulu à la télécommande
     _hideTimer = Timer(Duration(seconds: Native.isTv ? 6 : 4), () {
-      if (!mounted || !player.state.playing || showChannels) return;
+      if (!mounted || !player.state.playing || showChannels || _ask != null) return;
       _hideControls();
     });
   }
@@ -1214,6 +1370,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _scheduleHide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_onTop) return;
+      if (_ask != null) return _askFocus.requestFocus();
       if (fatalError != null) return _retryFocus.requestFocus();
       final target = focus ?? (_hasAction ? actionFocus : playFocus);
       if (!(FocusManager.instance.primaryFocus?.ancestors.contains(rootFocus) ?? false) ||
@@ -1231,6 +1388,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!_onTop || fatalError != null) return; // « Réessayer » garde la sélection
     setState(() => controlsVisible = false);
     rootFocus.requestFocus();
+  }
+
+  void _tapped() {
+    _touched();
+    _toggleControls();
   }
 
   void _toggleControls() => controlsVisible ? _hideControls() : _showControls();
@@ -1340,6 +1502,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    if (_ask != null) return KeyEventResult.ignored; // la question d'abord
+    _touched();
     final k = e.logicalKey;
     final isOk = k == LogicalKeyboardKey.select ||
         k == LogicalKeyboardKey.enter ||
@@ -1644,6 +1808,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _rowSeek.dispose();
     _rowChips.dispose();
     actionFocus.dispose();
+    _askTimer?.cancel();
+    _askFocus.dispose();
+    unawaited(WatchLog.I.flush());
     _retryFocus.dispose();
     _channelFocus.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1672,7 +1839,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               // Gestes tactiles : tap = contrôles, double-tap = ±10 s, pincer = zoom
               GestureDetector(
                 behavior: HitTestBehavior.translucent,
-                onTap: _toggleControls,
+                onTap: _tapped,
                 onDoubleTapDown: (d) => _tapDownX = d.localPosition.dx,
                 onDoubleTap: _onDoubleTap,
                 onScaleUpdate: (d) {
@@ -1714,9 +1881,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               // Contrôles
               IgnorePointer(
-                ignoring: !controlsVisible || showChannels || fatalError != null,
+                ignoring: !controlsVisible || showChannels || fatalError != null || _ask != null,
                 child: ExcludeFocus(
-                  excluding: !controlsVisible || showChannels || fatalError != null,
+                  excluding: !controlsVisible || showChannels || fatalError != null || _ask != null,
                   child: AnimatedOpacity(
                     opacity: controlsVisible && !showChannels && fatalError == null ? 1 : 0,
                     duration: const Duration(milliseconds: 220),
@@ -1744,6 +1911,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               if (fatalError != null) _buildError(),
               if (casting) _buildCastOverlay(),
+              if (_ask != null) _buildAsk(),
             ],
           ),
         ),
@@ -2165,6 +2333,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
+        if (!isLive && !casting) _buildPauseInfo(wide),
         // Centre : lecture / pause (+ ±10 s)
         Center(
           child: _row(
@@ -2279,6 +2448,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (Native.airPlaySupported)
                         _CtrlChip(icon: Icons.airplay_rounded, label: 'AirPlay', onTap: _airPlay),
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
+                      _CtrlChip(icon: Bedtime.on ? Icons.bedtime_rounded : Icons.bedtime_outlined, label: Bedtime.label, onTap: _openBedtime),
                       if (hasNext && !(_hasAction && _activeSeg == null))
                         _CtrlChip(icon: Icons.skip_next_rounded, label: 'Épisode suivant', onTap: _playNext),
                     ],
@@ -2292,6 +2462,79 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ],
     );
   }
+
+  // ---------- Infos en pause ----------
+  String _about = '', _with = '', _extra = '';
+  String? _aboutKey;
+
+  /// Résumé, acteurs et note : demandés à la première pause seulement.
+  Future<void> _loadAbout() async {
+    final key = item.key, meta = item.meta, s = AppState.I;
+    if (_aboutKey == key) return;
+    _aboutKey = key;
+    _about = _with = _extra = '';
+    if (meta['type'] == 'movie') {
+      final i = await s.movieInfoCached(asInt(meta['id']));
+      if (!mounted || i == null || item.key != key) return;
+      setState(() {
+        _about = i.plot;
+        _with = i.cast;
+        _extra = [yearOf(i.releaseDate), if (i.rating > 0) '★ ${i.rating.toStringAsFixed(1)}', i.genre].where((e) => e.isNotEmpty).join('  ·  ');
+      });
+    } else if (meta['type'] == 'episode') {
+      final x = s.seriesById[asInt(meta['seriesId'])];
+      if (x == null) return;
+      setState(() {
+        _about = item.plot.isNotEmpty ? item.plot : x.plot;
+        _extra = [yearOf(x.year), if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', x.genre].where((e) => e.isNotEmpty).join('  ·  ');
+      });
+    }
+  }
+
+  Widget _buildPauseInfo(bool wide) => StreamBuilder<bool>(
+        stream: player.stream.playing,
+        initialData: player.state.playing,
+        builder: (context, snap) {
+          final dur = player.state.duration;
+          if ((snap.data ?? true) || !_loaded || dur <= Duration.zero || seekPreview.value != null) return const SizedBox.shrink();
+          if (_aboutKey != item.key) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _loadAbout() : null);
+          final end = DateTime.now().add((dur - player.state.position) * (1 / player.state.rate));
+          final h = MediaQuery.sizeOf(context).height;
+          final w = math.min(420.0, MediaQuery.sizeOf(context).width * .30);
+          return Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: w * 1.6 + 60,
+            child: IgnorePointer(
+              child: Container(
+                // Le texte reste lisible sur une image claire
+                decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xC8000000), Color(0x8C000000), Color(0x00000000)], stops: [0, .55, 1])),
+                padding: EdgeInsets.only(left: wide ? 44 : 60, top: h * (h < 460 ? .20 : .17)),
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: w, child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Fin à ${fmtHour(end)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                  if (_extra.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(_extra, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
+                  ],
+                  if (_about.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(_about, maxLines: h < 460 ? 4 : 7, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.4)),
+                  ],
+                  if (_with.isNotEmpty && h >= 460) ...[
+                    const SizedBox(height: 8),
+                    Text('Avec $_with', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                  ],
+                ],
+              )),
+              ),
+            ),
+          );
+        },
+      );
 
   Widget _buildNextCard() {
     final next = widget.playlist[index + 1];

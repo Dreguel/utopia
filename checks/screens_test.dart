@@ -28,6 +28,8 @@ import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:onde/screens/surprise_screen.dart';
+import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_data.dart';
@@ -222,6 +224,18 @@ void main() {
         expect(find.text('Continuer à regarder'), findsOneWidget);
       });
 
+      testWidgets('accueil fin décembre : carte « Ton année »', (tester) async {
+        addTearDown(() => AppState.clock = null);
+        AppState.clock = () => DateTime(2026, 12, 28, 20);
+        for (var i = 1001; i < 1006; i++) {
+          AppState.I.progress['movie:$i'] = {'type': 'movie', 'id': i, 'title': 'Film $i', 'image': '', 'pos': 0, 'dur': 7200, 'done': true, 'at': DateTime(2026, 3, i - 1000).millisecondsSinceEpoch};
+        }
+        await setDevice(tester, d);
+        await pumpScreen(tester, const HomeScreen());
+        await tester.scrollUntilVisible(find.byType(YearCard, skipOffstage: false), 150, scrollable: find.byType(Scrollable).first);
+        expect(find.byType(YearCard, skipOffstage: false), findsOneWidget);
+      });
+
       testWidgets('direct', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const LiveScreen());
@@ -276,6 +290,55 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.search);
         await settle(tester);
         expect(find.textContaining('Films ('), findsOneWidget);
+      });
+
+      testWidgets('ton année', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, YearScreen(stats: fakeYear()));
+        var pages = 0;
+        while (find.text('Revoir').evaluate().isEmpty && pages++ < 12) {
+          await tester.tapAt(Offset(d.w * .7, d.h * .6));
+          await settle(tester, 8);
+        }
+        expect(find.text('Ton année 2026'), findsOneWidget);
+        await tester.tap(find.text('Revoir'));
+        await settle(tester, 2);
+        expect(find.text('Revoir'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('surprends-moi', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const SurpriseScreen());
+        await settle(tester, 10);
+        expect(find.text('Regarder'), findsOneWidget);
+        await tester.ensureVisible(find.text('Un autre'));
+        await tester.tap(find.text('Un autre'));
+        await settle(tester, 10);
+        expect(find.text('Regarder'), findsOneWidget);
+        await tester.ensureVisible(find.text('Film'));
+        await tester.tap(find.text('Film'));
+        await settle(tester, 10);
+        expect(find.text('Voir la série'), findsOneWidget);
+      });
+
+      testWidgets('trier et filtrer', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+        await tester.tap(find.text('Trier'));
+        await settle(tester);
+        await tester.tap(find.text('De A à Z'));
+        await settle(tester);
+        expect(find.text('Tous les films'), findsOneWidget);
+        await tester.tap(find.text('Filtrer'));
+        await settle(tester);
+        await tester.tap(find.text('Note'));
+        await settle(tester);
+        await tester.tap(find.text('8 et plus'));
+        await settle(tester);
+        await tester.tap(find.text('Voir le résultat'));
+        await settle(tester);
+        expect(find.text('Filtrer (1)'), findsOneWidget);
       });
 
       testWidgets('réglages', (tester) async {
@@ -434,6 +497,30 @@ void main() {
           await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
           await settle(tester);
           expect(find.text('Infos', skipOffstage: false), findsOneWidget);
+        });
+
+        testWidgets('télécommande : catégories → affiches → Trier → affiches', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+          Future<void> key(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+
+          Rect at() => FocusManager.instance.primaryFocus!.rect;
+          for (var i = 0; i < 3; i++) {
+            await key(LogicalKeyboardKey.arrowLeft);
+          }
+          expect(at().left, lessThan(200));
+          await key(LogicalKeyboardKey.arrowRight);
+          expect(at().height, greaterThan(100), reason: 'une affiche, pas un bouton');
+          for (var i = 0; i < 8 && FocusManager.instance.primaryFocus?.debugLabel != 'trier'; i++) {
+            await key(LogicalKeyboardKey.arrowUp);
+          }
+          expect(FocusManager.instance.primaryFocus?.debugLabel, 'trier');
+          await key(LogicalKeyboardKey.arrowRight);
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(at().height, greaterThan(100));
         });
       }
 

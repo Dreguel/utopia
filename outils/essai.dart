@@ -18,6 +18,10 @@ import 'package:onde/core/models.dart';
 import 'package:onde/main.dart' as appli;
 import 'package:onde/player/player_screen.dart';
 import 'package:onde/widgets/look_panel.dart';
+import 'package:onde/player/bedtime.dart';
+import 'package:onde/screens/catalog_screen.dart';
+import 'package:onde/screens/surprise_screen.dart';
+import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const serveur = String.fromEnvironment('SERVEUR', defaultValue: 'http://10.0.2.2:8099');
@@ -144,6 +148,23 @@ Future<void> _obeit(String ordre) async {
       await s.setOpt(s.introKey, p.length > 1 ? p[1] : 'biblio'); // la clé change pendant Noël
       UtopiaIntro.force = true;
       if (ctx.mounted) Navigator.of(ctx).push(PageRouteBuilder(pageBuilder: (c, a, b) => const UtopiaIntro(child: SizedBox.expand(child: ColoredBox(color: Color(0xFF00FF00))))));
+    case 'annee': // une année entière inventée, pour voir l'écran
+      final films = s.movies.take(40).toList(), series = s.series.take(6).toList(), an = yearToTell();
+      for (final (i, m) in films.indexed) {
+        s.progress['movie:${m.id}'] = {'type': 'movie', 'id': m.id, 'title': m.name, 'image': m.poster, 'pos': 6600, 'dur': 6600, 'done': true, 'at': DateTime(an, 1 + i % 11, 1 + i % 27, 21).millisecondsSinceEpoch};
+      }
+      for (var i = 0; i < 120; i++) {
+        final x = series[i % 5 == 0 ? i % series.length : 0];
+        s.progress['ep:9$i'] = {'type': 'episode', 'seriesId': x.id, 'epId': '9$i', 'title': x.name, 'poster': x.poster, 'image': '', 'pos': 2700, 'dur': 2700, 'done': true, 'at': DateTime(an, 3 + i ~/ 20, 1 + i ~/ 8, 20 + i % 3).millisecondsSinceEpoch};
+      }
+      await s.saveProgress('movie:9999', const Duration(minutes: 9), const Duration(hours: 2), {'type': 'movie', 'id': 9999, 'title': 'x'}); // gardé sur l'appareil
+      if (ctx.mounted) openYear(ctx);
+    case 'surprise':
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SurpriseScreen()));
+    case 'catalogue':
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const Scaffold(body: CatalogScreen(kind: CatalogKind.movies))));
+    case 'minuterie': // en secondes
+      Bedtime.at = DateTime.now().add(Duration(seconds: n(1)));
     case 'profil':
       await s.addProfile(p[1], 1, false);
     case 'apparence':

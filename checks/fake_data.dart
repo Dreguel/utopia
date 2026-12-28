@@ -8,6 +8,7 @@ import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/segments.dart';
 import 'package:onde/core/tmdb.dart';
+import 'package:onde/core/watch_log.dart';
 import 'package:onde/core/xtream_api.dart';
 class Device {
   final String name;
@@ -236,3 +237,20 @@ void grosCatalogue() {
     ],
   );
 }
+
+/// Une année bien remplie, avec des titres trop longs.
+YearStats fakeYear() => YearStats(
+      year: 2026,
+      seconds: 1284 * 3600 + 1500,
+      days: 287,
+      movies: [for (var i = 0; i < 5; i++) YearTitle('movie:$i', i == 1 ? longTitle : 'Film $i', 'test://$i', 9000 - i * 900)],
+      series: [for (var i = 0; i < 5; i++) YearTitle('series:$i', i == 0 ? longTitle : 'Série $i', 'test://$i', 190000 - i * 9000)],
+      channels: const [YearTitle('live:1', 'FR | CANAL+ SPORT 360 FHD', '', 50000)],
+      moviesDone: 143,
+      episodesDone: 1012,
+      genres: const [('Science-fiction', 500000), ('Documentaire', 200000), ('Comédie', 90000), ('Policier', 30000), ('Drame', 900)],
+      bestDay: (DateTime(2026, 9, 23), 52000),
+      marathon: (DateTime(2026, 9, 23), longTitle, 14),
+      hour: 23,
+      weekday: 3,
+    );

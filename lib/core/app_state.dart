@@ -14,6 +14,7 @@ import 'native.dart';
 import 'look.dart';
 import 'theme.dart';
 import 'models.dart';
+import 'watch_log.dart';
 import 'xtream_api.dart';
 
 /// User-Agents proposés dans les réglages. Certains serveurs refusent
@@ -361,6 +362,9 @@ class AppState extends ChangeNotifier {
   bool get badges => Look.cur.showBadges;
   bool get autoNext => opt('autoNext', true);
 
+  /// « Tu regardes toujours ? » après plusieurs épisodes sans toucher à rien.
+  bool get stillThere => opt('stillThere', true);
+
   /// Petite image de l'endroit visé quand on avance ou recule.
   bool get seekThumbs => opt('seekThumbs', true);
 
@@ -438,6 +442,7 @@ class AppState extends ChangeNotifier {
     }
     _art = null;
     _seen = null;
+    WatchLog.I.forget();
     await init();
     _clearCatalog();
     notifyListeners();
@@ -503,6 +508,7 @@ class AppState extends ChangeNotifier {
   }
 
   // Le profil principal (p0) garde les données d'avant les profils
+  String get scope => _scope;
   String get _scope => '${current?.id ?? 'none'}${profile.id == 'p0' ? '' : '#${profile.id}'}';
 
   void _loadProfiles() {
@@ -522,6 +528,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> selectProfile(Profile p) async {
     final lookChanged = p.id != profile.id, kidsChanged = p.kids != profile.kids;
+    if (p.id != profile.id) unawaited(WatchLog.I.flush());
     profile = p;
     profileChosen = true;
     await _prefs.setString('currentProfile', p.id);
@@ -560,6 +567,7 @@ class AppState extends ChangeNotifier {
   Future<void> deleteProfile(Profile p) async {
     if (profiles.length <= 1) return;
     profiles.removeWhere((x) => x.id == p.id);
+    WatchLog.I.forget();
     // Efface ses données sur tous les comptes
     for (final k in _prefs.getKeys().toList()) {
       if (k.endsWith('#${p.id}')) await _prefs.remove(k);
@@ -1016,6 +1024,7 @@ class AppState extends ChangeNotifier {
     if (dur.inSeconds < 60) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (ended || isFinished(pos, dur, episode: meta['type'] == 'episode')) {
+      if (progress[key]?['done'] != true) unawaited(WatchLog.I.finished(key, meta));
       progress[key] = {...meta, 'pos': 0, 'dur': dur.inSeconds, 'done': true, 'at': now};
     } else if (pos.inSeconds > 20) {
       progress[key] = {...meta, 'pos': pos.inSeconds, 'dur': dur.inSeconds, 'done': false, 'at': now};
