@@ -78,7 +78,7 @@ class _MatchScreenState extends State<MatchScreen> with SingleTickerProviderStat
   MatchCard? hit;
   Timer? _poll;
   bool _sending = false, _dirty = false;
-  final _keys = FocusNode(debugLabel: 'cartes'), _launch = FocusNode(debugLabel: 'lancer');
+  final _keys = FocusNode(debugLabel: 'cartes', skipTraversal: true), _launch = FocusNode(debugLabel: 'lancer');
 
   Offset _drag = Offset.zero;
   late final _fly = AnimationController(vsync: this, duration: const Duration(milliseconds: 230));
