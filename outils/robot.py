@@ -225,6 +225,20 @@ def e_direct():
     ordre('chaine:0'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(5)
     if TV: touche('bas'); attendre('le zapping', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30)
     photo('direct'); mode('panne'); time.sleep(16); photo('direct_coupe'); mode('normal'); attendre('le retour après la coupure', lambda e: joue(e) and not e['lecteur']['reconnexion'] and not e['lecteur']['erreur'], 90); fermer()
+def e_erreur():
+    """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
+    mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()
+    if TV: verifie('Réessayer' in o, f'sélection sur {o}'); touche('droite'); r = ou(); verifie('Retour' in r, f'→ mène à {r}'); touche('gauche')
+    mode('normal')
+    if TV: touche('ok')
+    else:
+        b = next(t for t in etat()['textes'] if t['t'] == 'Réessayer'); sh(f"input tap {b['x']} {b['y']}")
+    attendre('la reprise', lambda e: joue(e, 2), 60); fermer(); return o
+def e_chaines():
+    """Liste des chaînes ouverte pendant le direct : la chaîne en cours est sélectionnée, on en change"""
+    if not TV: return 'à la télécommande seulement'
+    ordre('chaine:3'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(8); touche('gauche', pause=1.5); o = ou(); photo('chaines'); verifie(a[:12] in o, f'chaîne {a}, sélection sur {o}')
+    touche('bas', 'ok', pause=.8); e = attendre('la chaîne suivante', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30); b = e['lecteur']['titre']; fermer(); return f'{a} > {b}'
 def e_une_connexion():
     """Serveur à une seule connexion : la reprise marche"""
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); ordre('aller:900'); attendre('le saut', lambda e: joue(e, 904), 30); time.sleep(4); fermer()
