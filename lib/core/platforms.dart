@@ -78,8 +78,10 @@ class Platforms extends ChangeNotifier {
       for (final p in platforms) {
         final mIds = <int>{}, sIds = <int>{};
         final movies = <Movie>[], series = <Series>[];
-        final mCats = {for (final c in s.vodCats) if (p.cat.hasMatch(c.name)) c.id};
-        final sCats = {for (final c in s.seriesCats) if (p.cat.hasMatch(c.name)) c.id};
+        // « Action (Netflix | Prime | Disney…) » range tout ensemble : elle ne dit pas d'où vient chaque titre
+        bool only(String n) => p.cat.hasMatch(n) && platforms.where((x) => x.cat.hasMatch(n)).length == 1;
+        final mCats = {for (final c in s.vodCats) if (only(c.name)) c.id};
+        final sCats = {for (final c in s.seriesCats) if (only(c.name)) c.id};
         if (Tmdb.available) {
           for (final (i, it) in (await Tmdb.provider('movie', p.tmdb)).indexed) {
             await TitleIndex.breathe(i);

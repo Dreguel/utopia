@@ -149,7 +149,7 @@ void main() {
       final m = Matches.parse(t, d);
       expect((m?.$1, m?.$2), (a, b), reason: t);
     }
-    for (final t in ['Journal de 20 heures', 'Fast & Furious - Tokyo Drift', 'Ligue 1 : le magazine PSG - OM', 'Résumé : Porto - Benfica', 'Le Seigneur des anneaux - Les deux tours', '19:00 - 20:00', '', 'Football : multiplex Ligue 1']) {
+    for (final t in ['Triathlon : T100 World Tour 2026 - Spain', 'Journal de 20 heures', 'Fast & Furious - Tokyo Drift', 'Ligue 1 : le magazine PSG - OM', 'Résumé : Porto - Benfica', 'Le Seigneur des anneaux - Les deux tours', '19:00 - 20:00', '', 'Football : multiplex Ligue 1']) {
       expect(Matches.parse(t, 'Un film avec des gens - et des choses'), isNull, reason: t);
     }
     LiveChannel ch(int i) => LiveChannel(id: i, name: 'C$i', logo: '', categoryId: '1', epgId: '', num: i, hasArchive: false, archiveDays: 0);
@@ -320,7 +320,7 @@ void main() {
       expect(await y.link('7KQ2MX9FTP'), contains('n’existe pas'));
       expect(await y.link('7KQ2MX9FTP', create: true), isNull);
       expect(y.on, isTrue);
-      final salle = await Room.open('7KQ2MX9FTP', s.current!.id);
+      final salle = await Room.open('7KQ2MX9FTP', 'synchro 2');
       var (rev, data) = await salle.read();
       expect((data['p'] as Map).containsKey('movie:1007'), isTrue);
       expect(jsonEncode(data), isNot(contains(s.current!.password)));
@@ -348,6 +348,26 @@ void main() {
       await y.sync();
       (rev, data) = await salle.read();
       expect(data['f'], contains('movie:1060'));
+      // La même adresse de serveur écrite autrement sur l'autre appareil : le code marche quand même
+      final ici = s.current!;
+      s.current = Account(name: ici.name, server: '${ici.server.replaceFirst('http:', 'https:')}:8443', username: ici.username, password: ici.password);
+      expect(await y.link('7kq2m-x9ftp'), isNull);
+      expect(y.on, isTrue);
+      s.current = ici;
+      await y.open();
+      expect(y.on, isTrue);
+      // Un autre abonnement, avec d'autres films : refusé, avec la raison
+      final autre = await Room.open('ZZZZZZZZZZ', 'synchro 2');
+      await autre.write(0, {'k': {for (var i = 0; i < 40; i++) '${1000 + i}': 'autrefilm$i'}});
+      expect(await y.link('ZZZZZZZZZZ'), contains('abonnement différent'));
+      expect(Sync.sameCatalogue(Sync.catalogue()), isTrue);
+      // Relié avec l'ancienne version : même code, l'appareil rejoint la nouvelle adresse tout seul
+      final p = await SharedPreferences.getInstance(), vieux = await Room.open('7KQ2MX9FTP', ici.id);
+      await p.setString('sync|${s.scope}', jsonEncode({'code': '7KQ2MX9FTP', 'id': vieux.id, 'key': base64.encode(vieux.secret)}));
+      await y.open();
+      await s.toggleFav('movie:1070');
+      await y.sync();
+      expect((await salle.read()).$2['f'], contains('movie:1070'));
       // Effacé depuis l'autre appareil : on garde tout ici
       final n = s.progress.length;
       await salle.erase();

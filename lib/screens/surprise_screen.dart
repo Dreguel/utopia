@@ -65,7 +65,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
     final got = <Object>[], ids = <int>{};
     if (Tmdb.available) {
       await TitleIndex.ensure();
-      final found = await Tmdb.discover(movies ? 'movie' : 'tv', {...sift.tmdb(movie: movies), 'vote_average.gte': '6.3', 'vote_count.gte': '200', if (genre != 'Animation') 'without_original_language': 'ja'}, pages: 12);
+      final found = await Tmdb.discover(movies ? 'movie' : 'tv', {...sift.tmdb(movie: movies), 'vote_average.gte': '6.3', 'vote_count.gte': '200', if (genre != 'Animation') 'without_original_language': 'ja'}, pages: 5);
       for (final (i, it) in found.indexed) {
         await TitleIndex.breathe(i);
         final Object? o = movies ? TitleIndex.movie(it, strict: true) : TitleIndex.series(it, strict: true);
