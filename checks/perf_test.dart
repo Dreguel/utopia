@@ -145,6 +145,10 @@ void main() {
           await mesure('recherche « $q »', () => tester.enterText(find.byType(EditableText).first, q), images: 60);
         }
       }
+      if (!televiseur) {
+        tester.state<NavigatorState>(find.byType(Navigator)).popUntil((r) => r.isFirst);
+        await tester.pump(const Duration(seconds: 1));
+      }
       await onglet('Accueil');
       await mesure('masquer une catégorie', () => AppState.I.setCatHidden('vod:v3', true), images: 60);
       await mesure('film ajouté à ma liste', () => AppState.I.toggleFav('movie:1009'));

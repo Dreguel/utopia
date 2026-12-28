@@ -167,7 +167,18 @@ class _TvKeyboardState extends State<TvKeyboard> {
     Navigator.of(context).pop();
     final action = widget.editable.widget.textInputAction ?? TextInputAction.done;
     Future.delayed(const Duration(milliseconds: 120), () {
-      if (widget.editable.mounted) widget.editable.performAction(action);
+      final champ = widget.editable;
+      if (!champ.mounted) return;
+      champ.performAction(action);
+      // Rien de sélectionné ensuite (recherche sans résultat) : la sélection reste sur le champ
+      Future.delayed(const Duration(milliseconds: 120), () {
+        if (!champ.mounted || !(ModalRoute.of(champ.context)?.isCurrent ?? true)) return;
+        final f = FocusManager.instance.primaryFocus;
+        final ecran = MediaQuery.sizeOf(champ.context);
+        if (f == null || f is FocusScopeNode || f.context == null || f.rect.width * f.rect.height > ecran.width * ecran.height * .5) {
+          champ.widget.focusNode.requestFocus();
+        }
+      });
     });
   }
 
