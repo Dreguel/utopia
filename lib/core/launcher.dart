@@ -4,6 +4,7 @@ import '../player/player_screen.dart';
 import '../screens/details_screens.dart';
 import '../screens/my_videos_screen.dart';
 import '../widgets/item_menu.dart';
+import '../widgets/list_menu.dart';
 import 'app_state.dart';
 import 'models.dart';
 import 'theme.dart';
@@ -140,6 +141,15 @@ class Menus {
   static void openSeries(BuildContext context, Series s) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeriesDetailScreen(series: s)));
 
+  static List<MenuEntry> _more(BuildContext context, String key, String name) {
+    final v = _s.taste(key);
+    return [
+      MenuEntry(Icons.playlist_add_rounded, 'Ajouter à une de mes listes…', () => pickLists(context, key, name)),
+      MenuEntry(v > 0 ? Icons.thumb_up_alt_rounded : Icons.thumb_up_alt_outlined, v > 0 ? 'Ne plus aimer' : 'J’aime', () => _s.setTaste(key, v > 0 ? 0 : 1)),
+      MenuEntry(v < 0 ? Icons.thumb_down_alt_rounded : Icons.thumb_down_alt_outlined, v < 0 ? 'Finalement si' : 'Pas pour moi', () => _s.setTaste(key, v < 0 ? 0 : -1)),
+    ];
+  }
+
   static Future<void> movie(BuildContext context, Movie m) {
     final key = 'movie:${m.id}';
     final fav = _s.isFav(key);
@@ -150,6 +160,7 @@ class Menus {
       MenuEntry(Icons.info_outline_rounded, 'Infos', () => openMovie(context, m)),
       MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
           () => _s.toggleFav(key)),
+      ..._more(context, key, m.name),
       MenuEntry(watched ? Icons.visibility_off_outlined : Icons.check_circle_outline_rounded,
           watched ? 'Marquer comme non vu' : 'Marquer comme vu',
           () => _s.markWatched(key, Launcher.movieItem(m).meta, !watched)),
@@ -167,6 +178,7 @@ class Menus {
       MenuEntry(Icons.info_outline_rounded, 'Voir les épisodes', () => openSeries(context, x)),
       MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
           () => _s.toggleFav(key)),
+      ..._more(context, key, x.name),
       if (inProgress)
         MenuEntry(Icons.remove_circle_outline_rounded, 'Retirer de « Continuer à regarder »',
             () => _s.removeFromContinue('', {'seriesId': x.id}), danger: true),

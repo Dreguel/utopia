@@ -45,6 +45,7 @@ def patch_android():
         '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n'
         '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n'
+        '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
         '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>\n'
         '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
         '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
@@ -133,6 +134,8 @@ def patch_android():
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"/>
     </application>''', 1)
+    if ".RappelReceiver" not in m:
+        m = m.replace("</application>", '        <receiver android:name=".RappelReceiver" android:exported="false"/>\n    </application>', 1)
     # Le lecteur gère lui-même l'orientation ; on évite que l'activité redémarre
     write(manifest_p, m)
     print("AndroidManifest.xml OK")
@@ -289,6 +292,30 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+
+/** Rappel d'un programme : la notification s'affiche même si l'appli est fermée. */
+class RappelReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+            android.app.NotificationChannel("rappels", "Rappels", android.app.NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        @Suppress("DEPRECATION")
+        val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, "rappels") else android.app.Notification.Builder(c)
+        try {
+            nm.notify(i.getIntExtra("id", 0), b.setSmallIcon(android.R.drawable.ic_media_play).setContentTitle(i.getStringExtra("title"))
+                .setContentText(i.getStringExtra("body")).setContentIntent(open).setAutoCancel(true).build())
+        } catch (e: Exception) {
+        }
+    }
+
+    companion object {
+        fun intent(c: Context, id: Int, title: String?, body: String?): PendingIntent = PendingIntent.getBroadcast(c, id,
+            Intent(c, RappelReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("body", body),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+}
 
 class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
@@ -692,6 +719,20 @@ class MainActivity : FlutterActivity() {
                         hideIntroVideo()
                         fadeIntroVideo(1f)
                     } else if (introBox != null) closeIntroVideo(true)
+                    result.success(true)
+                }
+                "notifyAt" -> {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 4344)
+                    val alarms = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+                    val id = call.argument<Int>("id") ?: 0
+                    val at = (call.argument<Number>("at") ?: 0).toLong()
+                    alarms.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at,
+                        RappelReceiver.intent(this, id, call.argument<String>("title"), call.argument<String>("body")))
+                    result.success(true)
+                }
+                "notifyCancel" -> {
+                    (getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).cancel(RappelReceiver.intent(this, call.argument<Int>("id") ?: 0, null, null))
                     result.success(true)
                 }
                 "exit" -> {

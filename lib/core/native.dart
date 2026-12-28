@@ -38,6 +38,25 @@ class Native {
     } catch (_) {}
   }
 
+  /// Téléphone : notification à une heure précise, même appli fermée. (Les TV n'en affichent pas.)
+  static bool get canNotify => (_isAndroid && !isTv) || _isIOS;
+
+  static Future<bool> notifyAt(int id, String title, String body, DateTime at) async {
+    if (!canNotify || !at.isAfter(DateTime.now())) return false;
+    try {
+      return await _ch.invokeMethod<bool>('notifyAt', {'id': id, 'title': title, 'body': body, 'at': at.millisecondsSinceEpoch}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> cancelNotify(int id) async {
+    if (!canNotify) return;
+    try {
+      await _ch.invokeMethod('notifyCancel', {'id': id});
+    } catch (_) {}
+  }
+
   /// Ferme complètement l'appli (Android). Sans animation : pas de flash à la fermeture.
   static Future<void> exitApp() async {
     if (_isAndroid) {

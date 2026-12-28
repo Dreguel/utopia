@@ -362,6 +362,9 @@ class AppState extends ChangeNotifier {
   bool get badges => Look.cur.showBadges;
   bool get autoNext => opt('autoNext', true);
 
+  /// Chaîne en panne : une autre version de la même chaîne prend le relais.
+  bool get spareChannel => opt('spareChannel', true);
+
   /// « Tu regardes toujours ? » après plusieurs épisodes sans toucher à rien.
   bool get stillThere => opt('stillThere', true);
 
@@ -473,6 +476,13 @@ class AppState extends ChangeNotifier {
 
   /// Incrémenté à chaque nouveau catalogue (les écrans recalculent leurs listes).
   int catalogVersion = 0;
+
+  /// Un film ordinaire et récent, pour mesurer le débit du serveur.
+  Movie? get recentMovieForTest {
+    final heavy = RegExp(r'\b(4k|uhd|2160|3d)\b', caseSensitive: false);
+    final l = topBy(movies, 30, (m) => m.added);
+    return l.where((m) => !heavy.hasMatch(m.name)).firstOrNull ?? l.firstOrNull;
+  }
 
   /// Dernière mise à jour réussie depuis le serveur.
   DateTime? lastRefresh;
@@ -592,6 +602,15 @@ class AppState extends ChangeNotifier {
   }
 
   void _loadScoped() {
+    tastes = {};
+    lists = [];
+    try {
+      final t = jsonDecode(_prefs.getString('taste|$_scope') ?? '{}') as Map;
+      tastes = {for (final e in t.entries) '${e.key}': asInt(e.value).clamp(-1, 1)};
+      lists = [for (final l in jsonDecode(_prefs.getString('lists|$_scope') ?? '[]') as List) UserList.fromJson(l as Map)];
+    } catch (e, st) {
+      ErrorLog.add(e, st, where: 'listes');
+    }
     favorites = (_prefs.getStringList('fav|$_scope') ?? []).toSet();
     recentChannels =
         (_prefs.getStringList('recent|$_scope') ?? []).map(int.tryParse).whereType<int>().toList();
@@ -886,6 +905,48 @@ class AppState extends ChangeNotifier {
     if (!favorites.remove(key)) favorites.add(key);
     await _prefs.setStringList('fav|$_scope', favorites.toList());
     notifyListeners();
+  }
+
+  // ---------------- J'aime / pas pour moi ----------------
+  Map<String, int> tastes = {}; // « movie:12 » -> 1 ou -1
+
+  int taste(String key) => tastes[key] ?? 0;
+
+  Future<void> setTaste(String key, int v) async {
+    v == 0 ? tastes.remove(key) : tastes[key] = v;
+    await _prefs.setString('taste|$_scope', jsonEncode(tastes));
+    notifyListeners();
+  }
+
+  // ---------------- Listes à soi ----------------
+  List<UserList> lists = [];
+
+  Future<void> _saveLists() async {
+    await _prefs.setString('lists|$_scope', jsonEncode([for (final l in lists) l.toJson()]));
+    notifyListeners();
+  }
+
+  Future<UserList> addList(String name) async {
+    final l = UserList('l${DateTime.now().microsecondsSinceEpoch}', name.trim().isEmpty ? 'Ma liste ${lists.length + 2}' : name.trim(), []);
+    lists.add(l);
+    await _saveLists();
+    return l;
+  }
+
+  Future<void> renameList(UserList l, String name) async {
+    if (name.trim().isEmpty) return;
+    l.name = name.trim();
+    await _saveLists();
+  }
+
+  Future<void> removeList(UserList l) async {
+    lists.removeWhere((x) => x.id == l.id);
+    await _saveLists();
+  }
+
+  Future<void> toggleInList(UserList l, String key) async {
+    if (!l.keys.remove(key)) l.keys.insert(0, key);
+    await _saveLists();
   }
 
   // ---------------- Chaînes récentes ----------------

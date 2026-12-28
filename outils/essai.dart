@@ -18,11 +18,18 @@ import 'package:onde/core/models.dart';
 import 'package:onde/main.dart' as appli;
 import 'package:onde/player/player_screen.dart';
 import 'package:onde/widgets/look_panel.dart';
+import 'package:onde/core/reminders.dart';
 import 'package:onde/player/bedtime.dart';
+import 'package:onde/player/dual_screen.dart';
+import 'package:onde/screens/guide_screen.dart';
+import 'package:onde/screens/matches_screen.dart';
+import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/screens/catalog_screen.dart';
 import 'package:onde/screens/surprise_screen.dart';
 import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../checks/fake_tmdb.dart';
 
 const serveur = String.fromEnvironment('SERVEUR', defaultValue: 'http://10.0.2.2:8099');
 
@@ -139,6 +146,8 @@ Future<void> _obeit(String ordre) async {
       Launcher.playEpisode(ctx, serie, infos, infos.seasons[n(2)]!.firstWhere((e) => e.number == n(3)));
     case 'chaine':
       Launcher.playChannels(ctx, s.channelById.values.take(30).toList(), n(1));
+    case 'pause':
+      _lecteur?.player.pause();
     case 'aller':
       _lecteur?.player.seek(Duration(seconds: n(1)));
     case 'fermer':
@@ -159,6 +168,30 @@ Future<void> _obeit(String ordre) async {
       }
       await s.saveProgress('movie:9999', const Duration(minutes: 9), const Duration(hours: 2), {'type': 'movie', 'id': 9999, 'title': 'x'}); // gardé sur l'appareil
       if (ctx.mounted) openYear(ctx);
+    case 'tmdb': // réponses inventées : acteurs, sagas, recommandations
+      fauxTmdb();
+      await s.setTaste('movie:${s.movies[30].id}', 1);
+      final l = await s.addList('Avec maman');
+      for (final m in s.movies.skip(50).take(6)) {
+        await s.toggleInList(l, 'movie:${m.id}');
+      }
+    case 'fiche':
+      if (ctx.mounted) Menus.openMovie(ctx, s.movieById[n(1)]!);
+    case 'serie':
+      if (ctx.mounted) Menus.openSeries(ctx, s.seriesById[n(1)]!);
+    case 'guide':
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const GuideScreen()));
+    case 'matchs':
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const MatchesScreen()));
+    case 'debit':
+      SpeedTest.internet = Uri.parse('$serveur/movie/essai/essai/1.mp4');
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SpeedScreen()));
+    case 'deux':
+      final c = s.channels;
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => DualScreen(left: c[n(1)], right: c[n(2)])));
+    case 'rappel': // un programme qui commence dans une minute
+      final c = s.channels[3], t = DateTime.now().add(const Duration(seconds: 65));
+      await Reminders.I.toggle(c, EpgEntry('Le match de ce soir', '', t, t.add(const Duration(hours: 2))));
     case 'surprise':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SurpriseScreen()));
     case 'catalogue':

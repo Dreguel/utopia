@@ -15,6 +15,7 @@ import '../core/errors.dart';
 import '../core/fluidity.dart';
 import '../core/launcher.dart';
 import '../core/segments.dart';
+import '../core/spare.dart';
 import '../core/cast.dart';
 import '../core/native.dart';
 import '../core/models.dart';
@@ -25,6 +26,7 @@ import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
 import 'bedtime.dart';
+import 'dual_screen.dart';
 import 'relay.dart';
 import 'thumbs.dart';
 import 'voice.dart';
@@ -92,7 +94,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   final _subs = <StreamSubscription>[];
 
   late int index;
-  PlayItem get item => widget.playlist[index];
+  PlayItem get item => _spare ?? widget.playlist[index];
+
+  /// Autre version de la chaîne quand celle demandée ne répond pas.
+  PlayItem? _spare;
+  final _spareTried = <int>{};
   bool get isLive => item.kind == MediaKind.live;
   bool get hasNext => !isLive && index < widget.playlist.length - 1;
 
@@ -572,9 +578,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// [force] : lecteur UTOPIA, sans rien proposer.
-  Future<void> _openCurrent({bool force = false}) async {
+  Future<void> _openCurrent({bool force = false, PlayItem? instead}) async {
     await _configured;
     if (!mounted) return;
+    _spare = instead;
+    if (instead == null) _spareTried.clear();
     _gen++;
     _retrying = false;
     urlIndex = 0;
@@ -966,6 +974,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// Deux autres versions au plus : si elles échouent aussi, c'est le serveur ou internet.
+  Future<bool> _useSpare() async {
+    if (!AppState.I.spareChannel || _spareTried.length > 2) return false;
+    final now = AppState.I.channelById[item.streamId];
+    if (now == null) return false;
+    _spareTried.add(now.id);
+    final next = Spare.of(now).where((c) => !_spareTried.contains(c.id)).firstOrNull;
+    if (next == null || _spareTried.length > 2) return false;
+    // Tout le serveur est tombé : changer de chaîne n'y ferait rien
+    final gen = _gen;
+    try {
+      await AppState.I.api!.authenticate().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      _spareTried.remove(now.id);
+      return false;
+    }
+    if (!mounted || gen != _gen) return true;
+    ErrorLog.add('« ${now.name} » ne répond pas, « ${next.name} » prend le relais', null, where: 'lecteur');
+    _openCurrent(instead: Launcher.liveItem(next));
+    _flash('${now.name} ne répond pas : voici ${next.name}', secs: 5);
+    return true;
+  }
+
   /// Reconnexion automatique : on relance, puis on alterne les formats (TS / HLS).
   Future<void> _recover(String reason) async {
     if (!mounted || _retrying || fatalError != null || casting || _inNative) return;
@@ -974,6 +1005,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     retries++;
     debugPrint('[UTOPIA] reconnexion #$retries : ${sansSecrets(reason)}');
     if (!isLive) ErrorLog.add('Lecture « ${item.title} » : reconnexion n°$retries ($reason)', null, where: 'lecteur');
+    if (isLive && retries > 3 && await _useSpare()) return;
+    if (!mounted || gen != _gen) return;
     if (retries > 6) {
       setState(() {
         fatalError = sansSecrets(reason);
@@ -1194,6 +1227,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _zapTimer = Timer(const Duration(milliseconds: 2200), () {
       if (mounted) setState(() => _zapIndex = null);
     });
+  }
+
+  Future<void> _openDual() async {
+    _hideTimer?.cancel();
+    final c = AppState.I.channelById[item.streamId];
+    if (c != null) await DualScreen.start(context, c);
+    if (mounted) _showControls();
   }
 
   void _openChannels() {
@@ -2259,6 +2299,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
+        if (!isLive && !casting) _buildPauseInfo(wide),
         // Haut : retour + titre
         Positioned(
           left: 0,
@@ -2333,7 +2374,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
-        if (!isLive && !casting) _buildPauseInfo(wide),
         // Centre : lecture / pause (+ ±10 s)
         Center(
           child: _row(
@@ -2432,6 +2472,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           label: 'Chaînes',
                           onTap: () => _openChannels(),
                         ),
+                      if (isLive && item.streamId != null)
+                        _CtrlChip(icon: Icons.view_column_rounded, label: '2 chaînes', onTap: _openDual),
                       if (isLive)
                         _CtrlChip(
                           icon: AppState.I.isFav(item.key) ? Icons.star_rounded : Icons.star_outline_rounded,

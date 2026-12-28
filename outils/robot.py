@@ -114,6 +114,22 @@ def e_annee():
     attendre('le résumé', lambda e: 'Revoir' in textes(e), 12); time.sleep(2); photo('annee_fin')
     if TV: verifie('Fermer' in ou(), f'sélection : {ou()}')
     touche('ok') if TV else touche('retour'); attendre('la fermeture', lambda e: 'Revoir' not in textes(e), 8)
+def e_fiche():
+    """Fiche d'un film : avis, listes, saga, acteurs, page d'un acteur ; fiche série : « où j'en étais »"""
+    ordre('tmdb'); time.sleep(3); ordre('fiche:1'); attendre('la fiche', lambda e: 'Ton avis' in textes(e), 20); time.sleep(3); photo('fiche')
+    if TV:
+        touche('bas', pause=1); touche('droite', pause=1); verifie('Ton avis' in ou(), f'sélection : {ou()}'); touche('ok', pause=1.5); photo('fiche_avis'); touche('ok', pause=1.5); verifie('J’aime' in ou(), f'après le choix : {ou()}')
+        for _ in range(8):
+            if any(t.startswith('Acteur Num') for t in etat()['focus'].get('textes', [])) or 'AN' in ou(): break
+            touche('bas', pause=1); photo('fiche_saga') if 'fiche_saga' not in vus_photos else None; vus_photos.add('fiche_saga')
+        photo('fiche_acteurs'); touche('ok', pause=4); photo('acteur'); attendre('la page acteur', lambda e: any('dans ton abonnement' in t for t in textes(e)), 15); touche('retour', pause=1.5)
+    else:
+        for i in range(3): sh('input swipe 500 1700 500 700 400'); time.sleep(1.5); photo(f'fiche_bas_{i}')
+    ordre('fermer'); time.sleep(1); ordre('serie:3'); attendre('la série', lambda e: any(t.startswith(('Lecture', 'Reprendre')) for t in textes(e)), 20); time.sleep(2); photo('serie')
+    t = [x for x in etat()['textes'] if x['t'] == 'Où j’en étais ?']
+    if t: sh(f"input tap {t[0]['x']} {t[0]['y']}"); time.sleep(3); photo('recap')
+    ordre('fermer'); return 'avec « où j’en étais »' if t else 'série jamais commencée'
+vus_photos = set()
 def e_surprise():
     """Surprends-moi : un titre sort, un autre au second tirage"""
     ordre('surprise'); attendre('un titre', lambda e: 'Regarder' in textes(e), 40); time.sleep(2); photo('surprise'); a = textes()
@@ -145,7 +161,9 @@ def e_pause():
     """En pause : résumé, acteurs, heure de fin"""
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); time.sleep(6)
     if TV: touche('pause')
-    else: sh('input tap 1200 850'); time.sleep(1.2); sh('input tap 1200 540')
+    else:
+        ordre('pause'); time.sleep(3)
+        if not etat()['lecteur']['commandes']: sh('input tap 1200 850')
     time.sleep(4); photo('pause')
     attendre("l'heure de fin", lambda e: any(t.startswith('Fin à') for t in textes(e)), 8); fermer()
 def e_neige():
@@ -274,6 +292,28 @@ def e_direct():
     ordre('chaine:0'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(5)
     if TV: touche('bas'); attendre('le zapping', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30)
     photo('direct'); mode('panne'); time.sleep(16); photo('direct_coupe'); mode('normal'); attendre('le retour après la coupure', lambda e: joue(e) and not e['lecteur']['reconnexion'] and not e['lecteur']['erreur'], 90); fermer()
+def e_guide():
+    """Guide TV en grille, matchs du jour, rappel qui s'affiche pendant un film"""
+    ordre('guide'); time.sleep(9); photo('guide_0')
+    if TV:
+        touche('bas', 'bas', 'droite', 'droite', 'bas', pause=1); time.sleep(3); photo('guide_1'); touche('ok', pause=2); photo('guide_panneau'); verifie(any('Me le rappeler' in t for t in textes()), 'panneau du rappel absent'); touche('ok', pause=2); photo('guide_rappel')
+    else: sh('input swipe 900 1200 300 1200 300'); time.sleep(2); photo('guide_1')
+    ordre('fermer'); time.sleep(1); ordre('matchs'); attendre('des matchs', lambda e: 'Matchs du jour' in textes(e) and any(' – ' in t and 'SG' in t or ' – Porto' in t or 'Benfica' in t for t in textes(e)), 60); time.sleep(4); photo('matchs')
+    ordre('fermer'); time.sleep(1); ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); ordre('rappel')
+    attendre('le bandeau', lambda e: 'Le match de ce soir' in textes(e), 45); time.sleep(1); photo('rappel')
+    if TV: verifie('Non merci' in ou(), f'sélection : {ou()}'); touche('ok', pause=2); verifie('lecteur' in etat(), 'le film a été coupé')
+    fermer()
+def e_secours():
+    """Une chaîne morte : son autre version prend le relais toute seule"""
+    mode('morte'); ordre('chaine:1'); attendre('le relais', lambda e: joue(e, 1) and 'Télé Une HD' in e['lecteur']['titre'], 90); photo('secours'); mode('normal'); fermer()
+def e_debit():
+    """Test de connexion"""
+    ordre('debit'); attendre('le verdict', lambda e: 'Recommencer' in textes(e), 90); time.sleep(1); photo('debit'); t = [x for x in textes() if 'Mb/s' in x or 'ms' in x]; ordre('fermer'); return ' · '.join(t)
+def e_deux():
+    """Deux chaînes côte à côte : les deux images, le son suit la sélection, plein écran"""
+    ordre('deux:3:4'); time.sleep(16); photo('deux')
+    if TV: touche('droite', pause=2); photo('deux_droite'); touche('bas', pause=8); photo('deux_zap'); touche('ok'); attendre('le plein écran', lambda e: joue(e, 1), 45); touche('retour', 'retour', 'retour', pause=1.5) if 'lecteur' in etat() else None
+    ordre('fermer'); time.sleep(2); verifie(vivant(), "l'appli tourne encore")
 def e_erreur():
     """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
     mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()

@@ -464,3 +464,15 @@ class Profile {
         kids: j['kids'] == true,
       );
 }
+
+/// Une liste créée par le profil (« Avec maman », « Horreur »…).
+class UserList {
+  final String id;
+  String name;
+  final List<String> keys;
+  UserList(this.id, this.name, this.keys);
+  factory UserList.fromJson(Map j) => UserList(asStr(j['id']), asStr(j['name']), [
+        for (final k in j['keys'] is List ? j['keys'] as List : const []) '$k'
+      ]);
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'keys': keys};
+}

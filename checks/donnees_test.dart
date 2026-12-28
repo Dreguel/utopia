@@ -10,7 +10,13 @@ import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
 import 'package:onde/core/genre_tags.dart';
+import 'package:onde/core/matches.dart';
+import 'package:onde/core/reco.dart';
+import 'package:onde/core/reminders.dart';
+import 'package:onde/core/spare.dart';
+import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/core/shelf.dart';
+import 'package:onde/core/tmdb.dart';
 import 'package:onde/core/watch_log.dart';
 import 'package:onde/player/bedtime.dart';
 import 'package:onde/widgets/common.dart';
@@ -18,6 +24,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'donnees_tordues.dart';
 import 'fake_data.dart';
+import 'fake_tmdb.dart';
 
 void main() {
   setUpAll(() async {
@@ -74,6 +81,114 @@ void main() {
     expect(Sift.inDecade('1975', 1) && Sift.inDecade('1999', 1990) && !Sift.inDecade('', 1), isTrue);
     expect(GenreTags.of('FR| POLICIER / THRILLER'), ['Policier', 'Thriller']);
     expect(GenreTags.of('Comédie, Action & Adventure'), ['Action', 'Aventure', 'Comédie']);
+  });
+  test('recommandé pour toi : ses goûts, jamais ce qu’il a déjà vu ou refusé', () async {
+    setupCatalog();
+    fauxTmdb();
+    addTearDown(() => Tmdb.debugGet = null);
+    final s = AppState.I;
+    await s.setTaste('movie:1002', 1);
+    var r = await Reco.load();
+    expect(r.titles.length, greaterThan(8));
+    expect(r.titles.whereType<Movie>(), isNotEmpty);
+    expect(r.because, 'Parce que tu as aimé Film numéro 2');
+    bool propose(int id) => r.titles.any((o) => o is Movie && o.id == id);
+    for (final non in [1002, 1003, 1007, 1001]) {
+      expect(propose(non), isFalse, reason: '$non déjà connu');
+    }
+    final refus = (r.titles.firstWhere((o) => o is Movie) as Movie).id;
+    await s.setTaste('movie:$refus', -1);
+    r = await Reco.load();
+    expect(propose(refus), isFalse);
+    // Sans internet : les genres qu'il aime
+    Tmdb.debugGet = null;
+    Tmdb.debugTrending = null;
+    await s.setTaste('movie:1004', 1);
+    expect(() => Reco.load(), returnsNormally);
+  });
+  test('listes à soi et avis : gardés par profil', () async {
+    setupCatalog();
+    final s = AppState.I;
+    final l = await s.addList('  Avec maman ');
+    await s.toggleInList(l, 'movie:1001');
+    await s.toggleInList(l, 'series:5001');
+    await s.toggleInList(l, 'movie:1001');
+    await s.setTaste('series:5001', -1);
+    await s.renameList(l, 'Dimanche');
+    final p = await SharedPreferences.getInstance();
+    expect(p.getString('lists|${s.scope}'), contains('Dimanche'));
+    expect(UserList.fromJson(jsonDecode(p.getString('lists|${s.scope}')!)[0] as Map).keys, ['series:5001']);
+    expect(p.getString('taste|${s.scope}'), '{"series:5001":-1}');
+    await s.removeList(l);
+    expect(s.lists, isEmpty);
+    expect(UserList.fromJson({'keys': 3}).keys, isEmpty);
+  });
+  test('matchs : reconnus dans le guide, le reste non', () {
+    for (final (t, d, a, b) in [
+      ('Football : Ligue 1. Paris SG - Marseille', '', 'Paris SG', 'Marseille'),
+      ('PSG / OM (Ligue 1, 17e journée)', 'Football', 'PSG', 'OM'),
+      ('Football - Champions League: Real Madrid vs FC Barcelona', '', 'Real Madrid', 'FC Barcelona'),
+      ('Futebol: FC Porto x Benfica - Liga Portugal', '', 'FC Porto', 'Benfica'),
+      ('Rugby : Top 14', 'Toulouse - La Rochelle. Match de la 12e journée.', 'Toulouse', 'La Rochelle'),
+      ('EN DIRECT : Ligue 2 | Bordeaux – Saint-Étienne', '', 'Bordeaux', 'Saint-Étienne'),
+      ('Tennis : ATP Masters 1000. Sinner contre Alcaraz', '', 'Sinner', 'Alcaraz'),
+    ]) {
+      final m = Matches.parse(t, d);
+      expect((m?.$1, m?.$2), (a, b), reason: t);
+    }
+    for (final t in ['Journal de 20 heures', 'Fast & Furious - Tokyo Drift', 'Ligue 1 : le magazine PSG - OM', 'Résumé : Porto - Benfica', 'Le Seigneur des anneaux - Les deux tours', '19:00 - 20:00', '', 'Football : multiplex Ligue 1']) {
+      expect(Matches.parse(t, 'Un film avec des gens - et des choses'), isNull, reason: t);
+    }
+    LiveChannel ch(int i) => LiveChannel(id: i, name: 'C$i', logo: '', categoryId: '1', epgId: '', num: i, hasArchive: false, archiveDays: 0);
+    final h = DateTime(2026, 12, 28, 21);
+    EpgEntry p(String t, int min) => EpgEntry(t, '', h.add(Duration(minutes: min)), h.add(Duration(minutes: min + 120)));
+    final g = Matches.group([(ch(1), p('Football : Ligue 1. PSG - OM', 0)), (ch(2), p('Ligue 1 : OM / PSG', -15)), (ch(3), p('Football : Lens - Lille', 5)), (ch(1), p('Football : Ligue 1. PSG - OM', 0))], from: h, to: h.add(const Duration(hours: 6)));
+    expect(g.length, 2);
+    expect(g.first.on.map((x) => x.$1.id), [1, 2]);
+  });
+  test('chaîne de secours : même chaîne, autre qualité, même pays', () {
+    setupCatalog();
+    expect(Spare.base('FR| TF1 FHD'), Spare.base('FR| TF1 HD ᴴᴰ'));
+    expect(Spare.base('FR| TF1 HEVC 50fps'), Spare.base('FR| TF1'));
+    expect(Spare.base('Canal+ Sport'), isNot(Spare.base('Canal+')));
+    expect(Spare.base('France 2 HD'), isNot(Spare.base('France 3 HD')));
+    expect(Spare.of(AppState.I.channels.first), isA<List<LiveChannel>>());
+  });
+  test('rappels : une fois, à l’heure, gardés', () async {
+    setupCatalog();
+    final r = Reminders.I, c = AppState.I.channels.first, vus = <String>[];
+    r.onDue = (x) => vus.add(x.title);
+    addTearDown(() => r.onDue = null);
+    final t = DateTime.now().add(const Duration(hours: 1)), e = EpgEntry('Le match', '', t, t.add(const Duration(hours: 2)));
+    expect(await r.toggle(c, e), isTrue);
+    expect(r.has(c.id, t), isTrue);
+    r.tick(t.subtract(const Duration(minutes: 5)));
+    expect(vus, isEmpty);
+    r.tick(t.subtract(const Duration(seconds: 40)));
+    r.tick(t.add(const Duration(minutes: 1)));
+    expect(vus, ['Le match']);
+    r.tick(t.add(const Duration(minutes: 11)));
+    expect(r.list, isEmpty);
+    await r.toggle(c, e);
+    expect(await r.toggle(c, e), isFalse);
+    expect(Reminders.when(DateTime(2026, 12, 29, 21), DateTime(2026, 12, 28, 23)), 'demain à 21:00');
+  });
+  test('test de connexion : la bonne conclusion', () {
+    SpeedTest t(bool? n, bool? s, bool? f, bool? c, {double net = 50, double srv = 200, double film = 20}) => SpeedTest()
+      ..net.ok = n
+      ..net.value = net
+      ..server.ok = s
+      ..server.value = srv
+      ..film.ok = f
+      ..film.value = film
+      ..channel.ok = c;
+    expect(t(true, true, true, true).verdict, 'Tout va bien.');
+    expect(t(false, false, false, false, net: 0, srv: 0, film: 0).verdict, contains('Pas d’internet'));
+    expect(t(false, true, true, true, net: 3).verdict, contains('ta connexion qui est lente'));
+    expect(t(true, false, false, false, srv: 0, film: 0).verdict, contains('ne répond pas'));
+    expect(t(true, true, false, true, film: 2).verdict, contains('envoie lentement'));
+    expect(t(true, true, false, false, film: 0).verdict, contains('refuse'));
+    expect(t(true, true, true, false).verdict, contains('sauf cette chaîne'));
   });
   test('minuterie', () {
     final t = DateTime(2026, 12, 28, 23);

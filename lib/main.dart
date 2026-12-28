@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'widgets/due_banner.dart';
 import 'widgets/intro.dart';
 import 'core/my_videos.dart';
 import 'core/app_state.dart';
@@ -12,6 +13,7 @@ import 'core/look.dart';
 import 'core/errors.dart';
 import 'core/fluidity.dart';
 import 'core/native.dart';
+import 'core/reminders.dart';
 import 'core/theme.dart';
 import 'core/tv_link.dart';
 import 'screens/login_screen.dart';
@@ -58,6 +60,9 @@ Future<void> main() async {
       systemNavigationBarColor: C.bg,
     ));
     Fluidity.start();
+    Reminders.I
+      ..onDue = showDue
+      ..start();
     if (Native.isTv) TvLink.listen(); // films envoyés depuis le téléphone
     // Thème de Noël : arrive et repart tout seul, même si l'appli reste ouverte à minuit
     Timer.periodic(const Duration(minutes: 5), (_) => AppState.I.checkSeason());
