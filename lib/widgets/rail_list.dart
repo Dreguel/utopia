@@ -99,6 +99,14 @@ class RailListState extends State<RailList> {
     return true;
   }
 
+  /// Revient dans les lignes : sur la dernière visitée.
+  bool enter() {
+    final k = _ids.indexOf(_lastRow);
+    return (k > 0 && go(k)) || go(0);
+  }
+
+  String _lastRow = '';
+
   KeyEventResult _key(int i, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     _moved = true;
@@ -149,7 +157,9 @@ class RailListState extends State<RailList> {
             focusNode: _node(_ids[i]),
             onKeyEvent: (_, e) => _key(i, e),
             onFocusChange: (f) {
-              if (f) _show(_ids[i]);
+              if (!f) return;
+              _lastRow = _ids[i];
+              _show(_ids[i]);
             },
             child: isWide(context) ? NearestScrollOnly(child: _rails[i]) : _rails[i],
           ),

@@ -140,12 +140,10 @@ def e_tri():
     ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Nouveautés' in textes(), 'lignes absentes')
     if TV:
         touche('gauche', pause=1); verifie('Tout voir' in ou(), f'à gauche de la première affiche : {ou()}'); touche('ok', pause=3); photo('rayon')
-        for _ in range(4):
-            if 'Trier' in ou() or 'Filtrer' in ou() or 'Surprends' in ou(): break
-            touche('haut', pause=1)
+        touche('haut', pause=1)
         for _ in range(4):
             if 'Trier' in ou(): break
-            touche('gauche', pause=1)
+            touche('droite', pause=1)
         verifie('Trier' in ou(), f'bouton Trier inaccessible : {ou()}'); touche('ok', pause=2); photo('tri_panneau'); touche('bas', 'bas', 'bas', 'bas', pause=.5); touche('ok', pause=5)
         attendre('le titre « Tous les films »', lambda e: 'Tous les films' in textes(e), 15); photo('tri_az')
     ordre('fermer')

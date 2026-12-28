@@ -19,6 +19,7 @@ import 'catalog_screen.dart';
 import 'home_screen.dart';
 import 'live_screen.dart';
 import 'profiles_screen.dart';
+import 'remote_screen.dart';
 import 'replay_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
@@ -263,6 +264,12 @@ class _ShellState extends State<Shell> {
                   const Padding(
                     padding: EdgeInsets.only(right: 4),
                     child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+                if (isHome)
+                  IconButton(
+                    tooltip: 'Télécommande de la TV',
+                    icon: const Icon(Icons.settings_remote_rounded),
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RemoteScreen())),
                   ),
                 IconButton(
                   tooltip: 'Changer de profil',

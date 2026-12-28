@@ -13,7 +13,10 @@ class Zones extends StatefulWidget {
 
   /// ↑ depuis le premier étage ; vrai si quelque chose a pris la sélection (le menu).
   final bool Function()? onTop;
-  const Zones({super.key, required this.bars, required this.body, this.onTop});
+
+  /// Arrivée dans le corps de la page quand il gère lui-même sa sélection (lignes d'affiches).
+  final bool Function()? enter;
+  const Zones({super.key, required this.bars, required this.body, this.onTop, this.enter});
 
   @override
   State<Zones> createState() => ZonesState();
@@ -44,6 +47,7 @@ class ZonesState extends State<Zones> {
   bool go(int i) {
     if (i < 0) return widget.onTop?.call() ?? false;
     if (i > widget.bars.length) return false;
+    if (i == widget.bars.length && widget.enter != null) return widget.enter!();
     final a = _area(i);
     if (a.context == null) return false;
     final all = a.traversalDescendants.toList(), seen = [for (final n in all) if (_seen(n, a.rect)) n];

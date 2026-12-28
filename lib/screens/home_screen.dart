@@ -12,6 +12,7 @@ import '../core/genres.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/reco.dart';
+import '../core/shelves.dart';
 import '../core/models.dart';
 import '../core/platforms.dart';
 import 'details_screens.dart' show BlendedImage;
@@ -328,15 +329,15 @@ class _HomeScreenState extends State<HomeScreen> {
             : null;
 
         final align = wide ? 0.26 : 0.5;
-        Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
+        Widget moviePoster(Movie m, {bool autofocus = false, bool tag = true}) => PosterCard(
               width: pw,
               autofocus: autofocus,
               scrollAlignment: align,
               title: m.name,
               image: m.poster,
-              badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
+              sub: [if (m.year.isNotEmpty) m.year, if (m.rating > 0 && Look.cur.showRatings) '★ ${m.rating.toStringAsFixed(1)}'].join('  ·  '),
               watched: s.isWatched('movie:${m.id}'),
-              tag: movieTag(m),
+              tag: tag ? movieTag(m) : null,
               onTap: () => Menus.openMovie(context, m),
               onLongPress: () => Menus.movie(context, m),
               onFocus: movieSpot(m),
@@ -347,6 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
               scrollAlignment: align,
               title: x.name,
               image: x.poster,
+              sub: [if (yearOf(x.year).isNotEmpty) yearOf(x.year), if (x.rating > 0 && Look.cur.showRatings) '★ ${x.rating.toStringAsFixed(1)}'].join('  ·  '),
               tag: seriesTag(x),
               onTap: () => Menus.openSeries(context, x),
               onLongPress: () => Menus.series(context, x),
@@ -442,7 +444,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     autofocus: first(id, i),
                     scrollAlignment: align,
                     onFocus: spotOn(() => _Spot.channel(row[i])),
-                    title: row[i].name,
+                    title: LiveShelves.cleanName(row[i].name),
                     image: row[i].logo,
                     fit: BoxFit.contain,
                     onTap: () => Launcher.playChannels(context, row, i),
@@ -554,7 +556,7 @@ class _HomeScreenState extends State<HomeScreen> {
               count: show('newmovies') ? recentMovies.length : 0,
               itemWidth: pw,
               height: posterH,
-              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i)),
+              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i), tag: false),
             ),
             Rail(
               title: 'Séries mises à jour',
@@ -736,14 +738,25 @@ class _Spot {
       );
 
   factory _Spot.resume(String key, Map<String, dynamic> m) {
-    final film = m['type'] == 'movie' ? Launcher.findMovie(asInt(m['id'])) : null, serie = m['type'] == 'episode' ? Launcher.findSeries(asInt(m['seriesId'])) : null;
     final pos = asInt(m['pos']);
     final dur = math.max(1, asInt(m['dur']));
     final art = continueArt(m);
     return _Spot(
       play: (c) => Launcher.resume(c, key, m),
       playLabel: 'Reprendre',
-      info: film != null ? (c) => Menus.openMovie(c, film) : serie != null ? (c) => Menus.openSeries(c, serie) : null,
+      // Cherché au moment d'appuyer : à l'ouverture, le catalogue n'est pas encore là
+      info: m['type'] == 'drive'
+          ? null
+          : (c) {
+              final film = m['type'] == 'movie' ? Launcher.findMovie(asInt(m['id'])) : null, serie = film == null ? Launcher.findSeries(asInt(m['seriesId'])) : null;
+              if (film != null) {
+                Menus.openMovie(c, film);
+              } else if (serie != null) {
+                Menus.openSeries(c, serie);
+              } else {
+                showToast(c, "Ce titre n'est plus dans ton abonnement", icon: Icons.info_outline_rounded);
+              }
+            },
       kicker: 'REPRENDRE',
       title: showTitle(asStr(m['title'])),
       image: art.$1,
@@ -754,7 +767,7 @@ class _Spot {
     );
   }
 
-  factory _Spot.channel(LiveChannel c) => _Spot(kicker: 'EN DIRECT', title: c.name, image: c.logo, meta: c.num > 0 ? 'Chaîne ${c.num}' : '');
+  factory _Spot.channel(LiveChannel c) => _Spot(play: (x) => Launcher.playChannels(x, [c], 0), kicker: 'EN DIRECT', title: LiveShelves.cleanName(c.name), image: c.logo, meta: c.num > 0 ? 'Chaîne ${c.num}' : '');
 }
 
 /// Image d'un titre en cours : image paysage si on en a une, sinon l'affiche (portrait = vrai).

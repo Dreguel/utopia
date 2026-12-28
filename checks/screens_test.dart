@@ -701,7 +701,7 @@ void main() {
           expect(label(), 'lecture');
           await key(LogicalKeyboardKey.arrowRight);
           expect(label(), 'ma-liste');
-          for (var i = 0; i < 2 && !label()!.startsWith('saison-'); i++) {
+          for (var i = 0; i < 2 && !'${label()}'.startsWith('saison-'); i++) {
             await key(LogicalKeyboardKey.arrowDown); // (deux rangées de boutons si l'écran est étroit)
           }
           expect(label(), startsWith('saison-'));

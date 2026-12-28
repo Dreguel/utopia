@@ -833,9 +833,10 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                         _metaLine([
                           yearOf(s.year.isNotEmpty ? s.year : (i?.releaseDate ?? '')),
                           if (seasons.isNotEmpty) '${seasons.length} saison${seasons.length > 1 ? 's' : ''}',
+                          if (wide) (i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre,
                           if (s.rating > 0) '★ ${s.rating.toStringAsFixed(1)}',
                         ]),
-                        if (((i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre).isNotEmpty) ...[
+                        if (!wide && ((i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre).isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Text((i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre,
                               style: TextStyle(color: C.muted, fontSize: 13)),

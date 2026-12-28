@@ -141,6 +141,9 @@ class _LiveScreenState extends State<LiveScreen> {
                 autofocus: wide && list.isEmpty,
                 items: [
                   if (mine) const ChipItem('mine', 'Mes chaînes'),
+                  const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
+                  if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
+                  if (!wide) const ChipItem('replay', 'Replay', Icons.history_rounded),
                   for (final x in shelves)
                     if (!x.id.startsWith('l:') && !(x.id == 't:autres' && shelves.length > 1)) ChipItem(x.id, x.title),
                   if (sport && !shelves.any((x) => x.id == 't:sport')) const ChipItem('t:sport', 'Sport'),
@@ -148,9 +151,6 @@ class _LiveScreenState extends State<LiveScreen> {
                   if (shown.length < lands.length) const ChipItem('pays', 'Autres pays', Icons.public_rounded),
                   for (final x in shelves)
                     if (x.id == 't:autres' && shelves.length > 1) ChipItem(x.id, x.title),
-                  const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
-                  if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
-                  if (!wide) const ChipItem('replay', 'Replay', Icons.history_rounded),
                 ],
               ),
               if (packs.length > 1)

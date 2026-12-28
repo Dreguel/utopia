@@ -290,14 +290,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   bool get _hasSagas => isMovies && Tmdb.available && !AppState.I.profile.kids;
 
-  /// « 2024 », ce qui aide à reconnaître un titre sans charger la fiche.
-  static final _inName = RegExp(r'\(((?:19|20)\d{2})\)');
-  static String _sub(String name, String year) => yearOf(year).isNotEmpty ? yearOf(year) : _inName.firstMatch(name)?.group(1) ?? '';
-
   _Entry _movieEntry(Movie m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m), () => Menus.movie(context, m),
-      watchedOf: () => AppState.I.isWatched('movie:${m.id}'), tagOf: () => movieTag(m), sub: _sub(m.name, ''));
+      watchedOf: () => AppState.I.isWatched('movie:${m.id}'), tagOf: () => movieTag(m), sub: m.year);
   _Entry _seriesEntry(Series x) =>
-      _Entry(x.name, x.poster, x.rating, () => Menus.openSeries(context, x), () => Menus.series(context, x), tagOf: () => seriesTag(x), sub: _sub(x.name, x.year));
+      _Entry(x.name, x.poster, x.rating, () => Menus.openSeries(context, x), () => Menus.series(context, x), tagOf: () => seriesTag(x), sub: yearOf(x.year));
 
   List<_Entry> _computeItems() {
     final s = AppState.I;
@@ -326,11 +322,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
         autofocus: autofocus,
         title: e.title,
         image: e.image,
-        sub: e.sub,
+        sub: [if (e.sub.isNotEmpty) e.sub, if (e.rating > 0 && Look.cur.showRatings) '★ ${e.rating.toStringAsFixed(1)}'].join('  ·  '),
         bare: bare,
-        badge: e.badge.isNotEmpty ? e.badge : e.rating > 0 ? '★ ${e.rating.toStringAsFixed(1)}' : '',
+        badge: e.badge,
         watched: e.watchedOf?.call() ?? false,
-        tag: e.tagOf?.call(),
+        // Les nouveautés le sont toutes, et les lignes restent sobres
+        tag: bare || selected == '__recent' ? null : e.tagOf?.call(),
         onTap: e.onTap,
         onLongPress: e.onMenu,
       );
@@ -405,6 +402,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           return Zones(
             key: _zones,
             onTop: wide ? Shell.toMenu : null,
+            enter: () => _rows.currentState?.enter() ?? false,
             bars: [
               ChipRow(
                 selected: group,
