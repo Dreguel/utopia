@@ -115,8 +115,8 @@ class Reco {
       }
       double fit(List<String> l) => l.fold(0.0, (a, n) => a + (g[n] ?? 0));
       final pool = <Object>[
-        ...topBy(s.movies.where((m) => m.rating >= 6), 400, (m) => m.rating),
-        ...topBy(s.series.where((x) => x.rating >= 6), 200, (x) => x.rating),
+        ...topBy<Movie>(s.movies.where((m) => m.rating >= 6), 400, (m) => m.rating),
+        ...topBy<Series>(s.series.where((x) => x.rating >= 6), 200, (x) => x.rating),
       ];
       for (final o in topBy(pool.where((o) => !skip(keyOf(o))), 24, (o) => fit(o is Movie ? GenreTags.ofMovie(o) : GenreTags.ofSeries(o as Series)))) {
         if (fit(o is Movie ? GenreTags.ofMovie(o) : GenreTags.ofSeries(o as Series)) > 0) score.putIfAbsent(keyOf(o), () => .001);
