@@ -32,7 +32,10 @@ jobs:
       - name: Tests de tous les écrans à toutes les tailles
         env:
           SPA_PLUGIN_DIR: /inexistant # PipeWire (audio de Linux) se bloque parfois à l'arrêt : absent des TV et téléphones
-        run: flutter test checks/ --reporter expanded --dart-define=CLE_TMDB=${{ secrets.TMDB_KEY }}
+        # la mesure de fluidité tourne seule : à côté des autres essais, elle mesurait surtout la machine de GitHub
+        run: |
+          flutter test checks/perf_test.dart --reporter expanded
+          flutter test $(ls checks/*_test.dart | grep -v perf_test) --reporter expanded --dart-define=CLE_TMDB=${{ secrets.TMDB_KEY }}
 
   shots:
     name: Captures d'écran

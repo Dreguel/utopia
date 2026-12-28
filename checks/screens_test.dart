@@ -52,6 +52,7 @@ Future<void> settle(WidgetTester tester, [int steps = 6]) async {
 Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
   addTearDown(AppState.I.flushArt);
   await tester.pumpWidget(MaterialApp(
+    key: UniqueKey(), // un second écran dans le même test remplace vraiment le premier
     theme: buildTheme(),
     shortcuts: tvShortcuts,
     home: Scaffold(body: screen),
