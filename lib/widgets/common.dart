@@ -539,6 +539,10 @@ Widget _touch(VoidCallback onTap, VoidCallback? onLongPress, Widget child) => Na
     ? child
     : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, onLongPress: onLongPress, child: child);
 
+/// Petite ligne sous une affiche : « 2024  ·  ★ 7.5 ».
+String posterNote(String year, double rating) =>
+    [if (yearOf(year).isNotEmpty) yearOf(year), if (rating > 0 && Look.cur.showRatings) '★ ${rating.toStringAsFixed(1)}'].join('  ·  ');
+
 final Map<String, String> _short = {};
 
 /// Nom à montrer sous une affiche, sans les étiquettes du serveur (« (MULTI) FHD »). Retenu : ces noms sont relus sans arrêt.

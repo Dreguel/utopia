@@ -1282,7 +1282,7 @@ class _SimilarRailState extends State<SimilarRail> {
             width: pw,
             title: f.name,
             image: f.poster,
-            badge: f.rating > 0 ? '★ ${f.rating.toStringAsFixed(1)}' : '',
+            sub: posterNote(f.year, f.rating),
             onTap: () => Menus.openMovie(context, f),
             onLongPress: () => Menus.movie(context, f),
           );
@@ -1292,7 +1292,7 @@ class _SimilarRailState extends State<SimilarRail> {
           width: pw,
           title: f.name,
           image: f.poster,
-          badge: f.rating > 0 ? '★ ${f.rating.toStringAsFixed(1)}' : '',
+          sub: posterNote(f.year, f.rating),
           onTap: () => Menus.openSeries(context, f),
           onLongPress: () => Menus.series(context, f),
         );

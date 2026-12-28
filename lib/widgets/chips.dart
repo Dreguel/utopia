@@ -11,34 +11,57 @@ class ChipItem {
 }
 
 /// Rangée de pastilles (rayons, groupes de chaînes, jours…) qui défile si elle est longue.
-class ChipRow extends StatelessWidget {
+class ChipRow extends StatefulWidget {
   final List<ChipItem> items;
   final String selected;
   final ValueChanged<String> onTap;
-  final EdgeInsets? padding;
 
   /// La pastille choisie prend la sélection en arrivant sur la page (rien d'autre à sélectionner).
   final bool autofocus;
-  const ChipRow({super.key, required this.items, required this.selected, required this.onTap, this.padding, this.autofocus = false});
+  const ChipRow({super.key, required this.items, required this.selected, required this.onTap, this.autofocus = false});
+
+  @override
+  State<ChipRow> createState() => _ChipRowState();
+}
+
+class _ChipRowState extends State<ChipRow> {
+  final Map<String, GlobalKey> _keys = {}; // une clé par pastille : la sélection de la télécommande reste dessus
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal(Duration.zero);
+  }
+
+  @override
+  void didUpdateWidget(ChipRow old) {
+    super.didUpdateWidget(old);
+    if (old.selected != widget.selected) _reveal(const Duration(milliseconds: 200));
+  }
+
+  /// La pastille choisie est toujours à l'écran.
+  void _reveal(Duration d) => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _keys[widget.selected]?.currentContext;
+        if (mounted && c != null) Scrollable.ensureVisible(c, alignment: .5, duration: d, curve: Curves.easeOutCubic);
+      });
 
   @override
   Widget build(BuildContext context) {
-    final side = pageSide(context);
+    final w = widget;
     return SizedBox(
       height: 50,
-      child: ListView.separated(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,
-        padding: padding ?? EdgeInsets.fromLTRB(side, 6, side, 6),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) => PillChip(
-          key: ValueKey('pastille-${items[i].id}'),
-          item: items[i],
-          on: items[i].id == selected,
-          autofocus: autofocus && items[i].id == selected,
-          onTap: () => onTap(items[i].id),
-        ),
+        padding: EdgeInsets.symmetric(horizontal: pageSide(context), vertical: 6),
+        child: Row(children: [
+          for (final (i, x) in w.items.indexed)
+            Padding(
+              key: ValueKey('pastille-${x.id}'),
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 8),
+              child: PillChip(key: _keys.putIfAbsent(x.id, GlobalKey.new), item: x, on: x.id == w.selected, autofocus: w.autofocus && x.id == w.selected, onTap: () => w.onTap(x.id)),
+            ),
+        ]),
       ),
     );
   }

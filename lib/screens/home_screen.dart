@@ -335,7 +335,7 @@ class _HomeScreenState extends State<HomeScreen> {
               scrollAlignment: align,
               title: m.name,
               image: m.poster,
-              sub: [if (m.year.isNotEmpty) m.year, if (m.rating > 0 && Look.cur.showRatings) '★ ${m.rating.toStringAsFixed(1)}'].join('  ·  '),
+              sub: posterNote(m.year, m.rating),
               watched: s.isWatched('movie:${m.id}'),
               tag: tag ? movieTag(m) : null,
               onTap: () => Menus.openMovie(context, m),
@@ -348,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
               scrollAlignment: align,
               title: x.name,
               image: x.poster,
-              sub: [if (yearOf(x.year).isNotEmpty) yearOf(x.year), if (x.rating > 0 && Look.cur.showRatings) '★ ${x.rating.toStringAsFixed(1)}'].join('  ·  '),
+              sub: posterNote(x.year, x.rating),
               tag: seriesTag(x),
               onTap: () => Menus.openSeries(context, x),
               onLongPress: () => Menus.series(context, x),
@@ -732,7 +732,7 @@ class _Spot {
         title: showTitle(x.name),
         image: x.backdrop.isNotEmpty ? x.backdrop : x.poster,
         landscape: x.backdrop.isNotEmpty,
-        meta: [if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', if (x.year.isNotEmpty) x.year, if (x.genre.isNotEmpty) x.genre]
+        meta: [if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', if (yearOf(x.year).isNotEmpty) yearOf(x.year), if (x.genre.isNotEmpty) x.genre]
             .join('   ·   '),
         plot: x.plot,
       );
@@ -1257,7 +1257,7 @@ class _Hero extends StatelessWidget {
       final s = item as Series;
       title = showTitle(s.name);
       image = s.backdrop.isNotEmpty ? s.backdrop : s.poster;
-      meta = ['Série', if (s.year.isNotEmpty) s.year, if (s.genre.isNotEmpty) s.genre].join('  ·  ');
+      meta = ['Série', if (yearOf(s.year).isNotEmpty) yearOf(s.year), if (s.genre.isNotEmpty) s.genre].join('  ·  ');
     }
 
       // Téléphone : grande carte-affiche arrondie sur fond d'ambiance (façon Netflix mobile)

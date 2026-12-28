@@ -140,14 +140,15 @@ class _LiveScreenState extends State<LiveScreen> {
                 onTap: _select,
                 autofocus: wide && list.isEmpty,
                 items: [
-                  if (mine) const ChipItem('mine', 'Mes chaînes'),
+                  if (mine) const ChipItem('mine', 'Mes chaînes') else if (shelves.isNotEmpty) ChipItem(shelves.first.id, shelves.first.title),
                   const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
                   if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
                   if (!wide) const ChipItem('replay', 'Replay', Icons.history_rounded),
                   for (final x in shelves)
-                    if (!x.id.startsWith('l:') && !(x.id == 't:autres' && shelves.length > 1)) ChipItem(x.id, x.title),
+                    if ((mine || x != shelves.first) && !x.id.startsWith('l:') && !(x.id == 't:autres' && shelves.length > 1)) ChipItem(x.id, x.title),
                   if (sport && !shelves.any((x) => x.id == 't:sport')) const ChipItem('t:sport', 'Sport'),
-                  for (final x in shown) ChipItem(x.id, x.title),
+                  for (final x in shown)
+                    if (mine || x != shelves.first) ChipItem(x.id, x.title),
                   if (shown.length < lands.length) const ChipItem('pays', 'Autres pays', Icons.public_rounded),
                   for (final x in shelves)
                     if (x.id == 't:autres' && shelves.length > 1) ChipItem(x.id, x.title),

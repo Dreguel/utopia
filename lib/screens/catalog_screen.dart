@@ -322,7 +322,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
         autofocus: autofocus,
         title: e.title,
         image: e.image,
-        sub: [if (e.sub.isNotEmpty) e.sub, if (e.rating > 0 && Look.cur.showRatings) '★ ${e.rating.toStringAsFixed(1)}'].join('  ·  '),
+        sub: posterNote(e.sub, e.rating),
         bare: bare,
         badge: e.badge,
         watched: e.watchedOf?.call() ?? false,
@@ -334,7 +334,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   /// Les rayons, une ligne chacun.
   Widget _lines() {
-    final wide = isWide(context), pw = posterWidth(context) * (wide ? .9 : 1);
+    final wide = isWide(context), pw = posterWidth(context) * (wide ? .8 : 1);
     final shown = _shown;
     return RailList(
       key: _rows,
@@ -425,7 +425,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           );
         }
 
-        final items = _items(), pw = posterWidth(context), side = pageSide(context);
+        final items = _items(), pw = posterWidth(context) * (wide ? .88 : 1), side = pageSide(context);
         final grid = _sorting && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty
