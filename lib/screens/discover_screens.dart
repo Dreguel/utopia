@@ -172,7 +172,7 @@ class _PersonScreenState extends State<PersonScreen> {
   @override
   Widget build(BuildContext context) {
     final wide = isWide(context), pw = posterWidth(context), a = actor;
-    final side = wide ? 40.0 : 16.0, face = wide ? 170.0 : 108.0;
+    final side = wide ? 40.0 : 16.0, face = wide ? 130.0 : 108.0;
     return Scaffold(
       backgroundColor: C.scaffold,
       appBar: wide ? null : AppBar(backgroundColor: C.scaffold, title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -181,7 +181,7 @@ class _PersonScreenState extends State<PersonScreen> {
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(side, wide ? 34 : 10, side, 10),
+                padding: EdgeInsets.fromLTRB(side, wide ? 26 : 10, side, 10),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SizedBox(width: face, height: face, child: ClipOval(child: _Face(a?.photo.isNotEmpty ?? false ? a!.photo : widget.photo, widget.name))),
                   SizedBox(width: wide ? 30 : 16),
@@ -190,7 +190,7 @@ class _PersonScreenState extends State<PersonScreen> {
                       if (wide) Text(widget.name, style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900, letterSpacing: -.6)),
                       if (_facts.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(_facts, style: TextStyle(color: C.muted, fontWeight: FontWeight.w600))),
                       if ((a?.bio ?? '').isNotEmpty)
-                        Padding(padding: const EdgeInsets.only(top: 10), child: Text(a!.bio, maxLines: wide ? 5 : 7, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.45))),
+                        Padding(padding: const EdgeInsets.only(top: 10), child: Text(a!.bio, maxLines: wide ? 3 : 7, overflow: TextOverflow.ellipsis, style: const TextStyle(height: 1.45))),
                     ]),
                   ),
                 ]),
@@ -249,6 +249,7 @@ class TitleGrid extends StatelessWidget {
             return PosterCard(
               width: width,
               autofocus: i == focusAt && isWide(context),
+              scrollAlignment: .92, // le haut de la page reste visible sur la première rangée
               title: m?.name ?? x!.name,
               image: m?.poster ?? x!.poster,
               badge: badge != null ? badge!(i) : r > 0 ? '★ ${r.toStringAsFixed(1)}' : '',
@@ -290,7 +291,7 @@ class _SagaRailState extends State<SagaRail> {
       title: s == null ? '' : 'Saga ${s.name}, dans l’ordre',
       count: s?.films.length ?? 0,
       itemWidth: pw,
-      height: pw * 1.5 + (Look.cur.showTitles ? 46 : 14),
+      height: pw * 1.5 + (Look.cur.showTitles ? 60 : 14),
       actionLabel: 'Tout voir',
       actionIcon: Icons.playlist_play_rounded,
       onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SagaScreen(saga: s!))),

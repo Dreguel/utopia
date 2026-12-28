@@ -13,6 +13,7 @@ import '../core/launcher.dart';
 import '../core/look.dart';
 import '../core/models.dart';
 import '../core/native.dart';
+import '../core/reminders.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
@@ -23,6 +24,7 @@ import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
+import 'speed_screen.dart';
 import 'year_screen.dart';
 
 /// Une rubrique des réglages.
@@ -700,6 +702,31 @@ class _SectionBody extends StatelessWidget {
             onTap: s.zapping ? () => s.setOpt('zapInvert', !s.zapInvert) : null,
           ),
           _Row(
+            icon: Icons.published_with_changes_rounded,
+            title: 'Chaîne de secours',
+            subtitle: 'Une chaîne ne répond pas : son autre version (HD, FHD…) prend le relais',
+            toggle: s.spareChannel,
+            onTap: () => s.setOpt('spareChannel', !s.spareChannel),
+          ),
+          _Row(
+            icon: Icons.notifications_active_outlined,
+            title: 'Mes rappels',
+            subtitle: 'Se posent depuis le Guide TV ou les Matchs du jour',
+            chevron: true,
+            onTap: () async {
+              await Reminders.I.load();
+              if (!context.mounted) return;
+              final l = Reminders.I.list;
+              if (l.isEmpty) return showToast(context, 'Aucun rappel posé', icon: Icons.notifications_none_rounded);
+              showPanel(context, title: 'Mes rappels', subtitle: 'Appuie sur un rappel pour l’enlever', sections: [
+                PanelSection('', [
+                  for (final r in l)
+                    PanelOption(label: r.title, sublabel: '${r.channelName} · ${Reminders.when(r.start)}', icon: Icons.notifications_active_outlined, onTap: () => Reminders.I.remove(r)),
+                ]),
+              ]);
+            },
+          ),
+          _Row(
             icon: Icons.sort_rounded,
             title: 'Ordre des chaînes',
             value: _label(sorts, s.channelSort),
@@ -954,6 +981,13 @@ class _SectionBody extends StatelessWidget {
               await s.setOpt('perf', v);
               rebuildEverything();
             }),
+          ),
+          _Row(
+            icon: Icons.network_check_rounded,
+            title: 'Test de connexion',
+            subtitle: 'Dit si un problème vient de ton Wi-Fi, du serveur ou de la chaîne',
+            chevron: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SpeedScreen())),
           ),
           _Row(
             icon: Icons.monitor_heart_rounded,

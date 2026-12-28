@@ -92,15 +92,20 @@ SPECIAUX = {1: 'film', 2: 'langues', 3: 'hevc4k', 4: 'sansimage', 5: 'abime'}
 NOMS = {1: 'Essai film normal', 2: 'Essai langues et sous-titres', 3: 'Essai 4K HEVC', 4: 'Essai sans image', 5: 'Essai image abimee'}
 def films(b): return [{'num': i, 'name': NOMS.get(i) or f'{titre()} ({rnd.randint(1980, 2026)})', 'stream_type': 'movie', 'stream_id': i, 'stream_icon': f'{b}/affiche/{i % 60}.jpg', 'rating': str(round(rnd.uniform(3, 9.5), 1)), 'added': str(MAINT - i * 3600), 'category_id': '90' if i in NOMS else str(rnd.randint(1, 10)), 'container_extension': VIDEOS[SPECIAUX.get(i, 'film')][0]} for i in range(1, O.films + 1)]
 def series(b): return [{'num': i, 'name': {1: 'Essai épisodes courts', 2: "Je s'appelle Groot"}.get(i) or titre(), 'series_id': i, 'cover': f'{b}/affiche/{i % 60}.jpg', 'plot': 'Une histoire inventée pour les essais.', 'genre': rnd.choice(GENRES), 'releaseDate': f'{rnd.randint(1990, 2026)}-01-01', 'last_modified': str(MAINT - i * 5000), 'rating': str(round(rnd.uniform(4, 9.5), 1)), 'backdrop_path': [f'{b}/fond/{i % 20}.jpg'], 'category_id': str(rnd.randint(1, 10))} for i in range(1, O.series + 1)]
-def chaines(b): return [{'num': i, 'name': f'FR: Chaîne {i}' + (' FHD' if i % 3 else ' HD'), 'stream_type': 'live', 'stream_id': 100000 + i, 'stream_icon': f'{b}/logo/{i % 30}.png', 'epg_channel_id': f'c{i}', 'added': str(MAINT), 'category_id': str(i % 6 + 1), 'tv_archive': int(i % 5 == 0), 'tv_archive_duration': 3 if i % 5 == 0 else 0} for i in range(1, O.chaines + 1)]
+def chaines(b): return [{'num': i, 'name': {1: 'FR: beIN SPORTS 1 FHD', 7: 'FR: beIN SPORTS 2 HD', 13: 'FR: CANAL+ SPORT', 2: 'FR: Télé Une FHD', 8: 'FR: Télé Une HD'}.get(i) or f'FR: Chaîne {i}' + (' FHD' if i % 3 else ' HD'), 'stream_type': 'live', 'stream_id': 100000 + i, 'stream_icon': f'{b}/logo/{i % 30}.png', 'epg_channel_id': f'c{i}', 'added': str(MAINT), 'category_id': str(i % 6 + 1), 'tv_archive': int(i % 5 == 0), 'tv_archive_duration': 3 if i % 5 == 0 else 0} for i in range(1, O.chaines + 1)]
 def infos_serie(b, sid):
     eps = {str(s): [{'id': str(sid * 1000 + s * 100 + n), 'episode_num': n, 'title': f'Essai - S{s:02d}E{n:02d} - Partie {n}', 'container_extension': 'mp4', 'season': s, 'info': {'plot': 'Résumé inventé.', 'duration_secs': 240, 'movie_image': f'{b}/fond/{n}.jpg'}} for n in range(1, 6)] for s in (1, 2)}
     return {'info': {'name': 'Essai', 'plot': 'Une histoire inventée pour les essais.', 'genre': 'Drame', 'backdrop_path': [f'{b}/fond/{sid % 20}.jpg']}, 'episodes': eps, 'seasons': []}
-def guide(sid, passe=False):
-    out, t = [], MAINT - MAINT % 1800 - (6 * 3600 if passe else 1800)
-    for i in range(20 if passe else 6):
+EQUIPES = ['Paris SG', 'Marseille', 'Lyon', 'Bordeaux', 'Porto', 'Benfica', 'Sporting', 'Lille', 'Nantes', 'Rennes']
+PROGS = ['Le grand journal', 'Météo', 'Enquête à la une', 'La cuisine de Zoé', 'Film : Le dernier train pour nulle part', 'Dessins animés', 'Questions pour tous', 'Série : Les disparus du lac']
+def guide(sid, passe=False, n=6):
+    out, t = [], MAINT - MAINT % 1800 - (6 * 3600 if passe else 1800); sport = (sid - 100000) % 6 == 1
+    for i in range(20 if passe else n):
         f = lambda x: time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(x))
-        out.append({'title': base64.b64encode(f'Émission {i + 1}'.encode()).decode(), 'description': base64.b64encode('Programme inventé.'.encode()).decode(), 'start': f(t), 'end': f(t + 1800), 'start_timestamp': str(t), 'stop_timestamp': str(t + 1800), 'has_archive': int(t < MAINT)}); t += 1800
+        d = 1800 if passe else 6300 if sport and i % 2 == 0 else [1800, 600, 3600, 5400, 2700][(sid + i) % 5]
+        h = (t // 3600 + (sid // 12)) % 10
+        titre_e = f'Football : Ligue 1. {EQUIPES[h]} - {EQUIPES[(h + 3) % 10]}' if sport and i % 2 == 0 else PROGS[(sid * 3 + i) % len(PROGS)]
+        out.append({'title': base64.b64encode(titre_e.encode()).decode(), 'description': base64.b64encode('Programme inventé, avec un résumé un peu long pour voir.'.encode()).decode(), 'start': f(t), 'end': f(t + d), 'start_timestamp': str(t), 'stop_timestamp': str(t + d), 'has_archive': int(t < MAINT)}); t += d
     return {'epg_listings': out}
 CACHE = {}
 def image(genre, n):
@@ -168,10 +173,11 @@ class S(BaseHTTPRequestHandler):
             return self.rep(CACHE[a])
         if a == 'get_vod_info': i = int(q.get('vod_id', 0)); return self.rep({'info': {'plot': f"Film inventé. {VIDEOS[SPECIAUX.get(i, 'film')][3]}.", 'genre': 'Essai', 'cast': 'Personne', 'duration': '00:25:00', 'releasedate': '2026-01-01', 'rating': '7.5', 'backdrop_path': [f'{base}/fond/{i % 20}.jpg']}, 'movie_data': {'stream_id': i}})
         if a == 'get_series_info': return self.rep(infos_serie(base, int(q.get('series_id', 0))))
-        if a in ('get_short_epg', 'get_simple_data_table'): return self.rep(guide(int(q.get('stream_id', 0)), a != 'get_short_epg'))
+        if a in ('get_short_epg', 'get_simple_data_table'): return self.rep(guide(int(q.get('stream_id', 0)), a != 'get_short_epg', int(q.get('limit', 6))))
         self.rep([])
     def video(self, genre, i, ext, base):
         k = {'movie': SPECIAUX.get(i, 'film'), 'series': 'episode'}.get(genre, 'chaine'); f = chemin(k)
+        if ETAT['mode'] == 'morte' and i == 100002: return self.rep({}, code=404)
         if ext == 'm3u8': return self.rep(('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:30\n#EXT-X-MEDIA-SEQUENCE:0\n' + f'#EXTINF:30,\n{base}/live/essai/essai/{i}.ts\n' * 3).encode(), 'application/vnd.apple.mpegurl')
         if not os.path.exists(f): return self.rep({}, code=404)
         with VERROU:

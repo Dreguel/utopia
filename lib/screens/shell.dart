@@ -84,6 +84,7 @@ class _ShellState extends State<Shell> {
     if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
     _daily = Timer(next.difference(now), () {
       EpgCache.I.clear();
+      EpgCache.day.clear();
       Tmdb.reset(); // Top 10 et tendances du jour (la TV peut rester allumée des semaines)
       AppState.I.loadCatalog();
       Backup.autoSave();

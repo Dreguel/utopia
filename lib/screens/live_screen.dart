@@ -10,6 +10,8 @@ import '../core/models.dart';
 import '../core/sports.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import 'guide_screen.dart';
+import 'matches_screen.dart';
 import 'shell.dart';
 
 class LiveScreen extends StatefulWidget {
@@ -86,6 +88,8 @@ class _LiveScreenState extends State<LiveScreen> {
     _catsKey = key;
     final used = s.channels.map((c) => c.categoryId).toSet();
     return _cats = [
+      const MapEntry('__guide', 'Guide TV'),
+      if (sport) const MapEntry('__matchs', 'Matchs du jour'),
       const MapEntry('__all', 'Toutes les chaînes'),
       const MapEntry('__fav', 'Favoris'),
       const MapEntry('__recent', 'Récentes'),
@@ -132,6 +136,14 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   void _select(String id) {
+    if (id == '__guide') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => GuideScreen(category: selected)));
+      return;
+    }
+    if (id == '__matchs') {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MatchesScreen()));
+      return;
+    }
     setState(() {
       selected = id;
       _pack = null;
@@ -300,11 +312,27 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
-              child: Text(
+              child: Row(children: [Expanded(child: Text(
                   packs != null && packs.isNotEmpty
                       ? '${packs.length} paquet${packs.length > 1 ? 's' : ''} de chaînes'
                       : '${list.length} chaîne${list.length > 1 ? 's' : ''}  ·  appui long = favori',
-                  style: TextStyle(color: C.muted, fontSize: 12)),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: C.muted, fontSize: 12))),
+                for (final (id, label, icon) in [('__guide', 'Guide', Icons.calendar_view_day_rounded), if (Sports.of(AppState.I).isNotEmpty) ('__matchs', 'Matchs', Icons.sports_soccer_rounded)])
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: Focusable(
+                      onTap: () => _select(id),
+                      radius: 16,
+                      child: Container(
+                        color: C.surface2,
+                        padding: const EdgeInsets.fromLTRB(10, 7, 13, 7),
+                        child: Row(children: [Icon(icon, size: 16), const SizedBox(width: 6), Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))]),
+                      ),
+                    ),
+                  ),
+              ]),
             ),
             Expanded(child: shown),
           ],

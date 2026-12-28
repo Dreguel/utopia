@@ -20,7 +20,10 @@ import 'package:media_kit/media_kit.dart' show AudioTrack;
 import 'package:onde/main.dart';
 import 'package:onde/core/sagas.dart';
 import 'package:onde/screens/catalog_screen.dart';
+import 'package:onde/core/reminders.dart';
 import 'package:onde/screens/discover_screens.dart';
+import 'package:onde/screens/guide_screen.dart';
+import 'package:onde/screens/matches_screen.dart';
 import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/home_screen.dart';
 import 'package:onde/screens/live_screen.dart';
@@ -334,6 +337,31 @@ void main() {
           await settle(tester, 10);
           expect(find.text('Les Aventuriers du vendredi'), findsWidgets);
         }
+      });
+
+      testWidgets('guide TV et matchs du jour', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const GuideScreen());
+        await settle(tester, 6);
+        expect(find.textContaining('Journal de 20 heures'), findsWidgets);
+        for (final k in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight]) {
+          await tester.sendKeyEvent(k);
+          await tester.pump(const Duration(milliseconds: 250));
+        }
+        expect(find.textContaining('Film du soir'), findsWidgets);
+        await tester.sendKeyEvent(LogicalKeyboardKey.select);
+        await settle(tester);
+        expect(find.text('Me le rappeler'), findsOneWidget);
+        await tester.tap(find.text('Me le rappeler'));
+        await settle(tester);
+        expect(Reminders.I.list, isNotEmpty);
+        await Reminders.I.remove(Reminders.I.list.first);
+        await tester.drag(find.byType(ListView).last, const Offset(-300, 0));
+        await settle(tester);
+        await pumpScreen(tester, const MatchesScreen());
+        await settle(tester, 8);
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 12); // le petit message s'efface
       });
 
       testWidgets('avis et listes', (tester) async {

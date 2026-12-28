@@ -190,13 +190,16 @@ class Tmdb {
         0;
   }
 
+  static String _sagaName(String s) => s.replaceAll(RegExp(r'\s*[-–:(]?\s*(saga|collection)\s*\)?$', caseSensitive: false), '').trim();
+
   static Future<int?> findCollection(String name) async {
     final j = await _get('/search/collection', {'query': name.replaceAll('’', "'"), 'language': 'fr-FR'});
     final r = ((j?['results'] as List?) ?? const []).whereType<Map>().toList();
     if (r.isEmpty) return null;
     // Le nom qui commence vraiment par celui demandé, sinon le premier trouvé
     final n = fold(name.replaceAll('’', "'")).toLowerCase();
-    final m = r.where((c) => fold(asStr(c['name'])).toLowerCase().startsWith(n)).firstOrNull ?? r.first;
+    final starts = r.where((c) => fold(asStr(c['name'])).startsWith(n));
+    final m = starts.where((c) => fold(_sagaName(asStr(c['name']))) == n).firstOrNull ?? starts.firstOrNull ?? r.first;
     return asInt(m['id']);
   }
 
@@ -207,8 +210,7 @@ class Tmdb {
         final today = DateTime.now().toIso8601String().substring(0, 10);
         final parts = ((j['parts'] as List?) ?? const []).whereType<Map>().where((p) => asStr(p['release_date']).isNotEmpty && asStr(p['release_date']).compareTo(today) <= 0).toList()
           ..sort((a, b) => asStr(a['release_date']).compareTo(asStr(b['release_date'])));
-        final name = asStr(j['name']).replaceAll(RegExp(r'\s*[-–:(]?\s*(saga|collection)\s*\)?$', caseSensitive: false), '').trim();
-        return TmdbSaga(name, img(j['poster_path'], 342), _items({'results': parts}));
+        return TmdbSaga(_sagaName(asStr(j['name'])), img(j['poster_path'], 342), _items({'results': parts}));
       });
 
   /// Résumés en français des épisodes d'une saison : (résumé de la saison, numéro -> (titre, résumé)).

@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import Flutter
 import UIKit
+import UserNotifications
 
 public class OndeNativePlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -58,6 +59,25 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
         introPlayer?.pause()
         closeIntroVideo(true)
       }
+      result(true)
+    case "notifyAt":
+      let a = call.arguments as? [String: Any]
+      let id = "utopia-\(a?["id"] as? Int ?? 0)"
+      let center = UNUserNotificationCenter.current()
+      center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+        guard ok else { return DispatchQueue.main.async { result(false) } }
+        let c = UNMutableNotificationContent()
+        c.title = a?["title"] as? String ?? "UTOPIA"
+        c.body = a?["body"] as? String ?? ""
+        c.sound = .default
+        let wait = max(1, Double(a?["at"] as? Int ?? 0) / 1000 - Date().timeIntervalSince1970)
+        center.add(UNNotificationRequest(identifier: id, content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false))) { e in
+          DispatchQueue.main.async { result(e == nil) }
+        }
+      }
+    case "notifyCancel":
+      let id = "utopia-\((call.arguments as? [String: Any])?["id"] as? Int ?? 0)"
+      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
       result(true)
     case "getIcon":
       result(UIApplication.shared.alternateIconName != nil)

@@ -292,6 +292,28 @@ def e_direct():
     ordre('chaine:0'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(5)
     if TV: touche('bas'); attendre('le zapping', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30)
     photo('direct'); mode('panne'); time.sleep(16); photo('direct_coupe'); mode('normal'); attendre('le retour après la coupure', lambda e: joue(e) and not e['lecteur']['reconnexion'] and not e['lecteur']['erreur'], 90); fermer()
+def e_guide():
+    """Guide TV en grille, matchs du jour, rappel qui s'affiche pendant un film"""
+    ordre('guide'); time.sleep(9); photo('guide_0')
+    if TV:
+        touche('bas', 'bas', 'droite', 'droite', 'bas', pause=1); time.sleep(3); photo('guide_1'); touche('ok', pause=2); photo('guide_panneau'); verifie(any('Me le rappeler' in t for t in textes()), 'panneau du rappel absent'); touche('ok', pause=2); photo('guide_rappel')
+    else: sh('input swipe 900 1200 300 1200 300'); time.sleep(2); photo('guide_1')
+    ordre('fermer'); time.sleep(1); ordre('matchs'); attendre('des matchs', lambda e: any(' – ' in t for t in textes(e)), 60); time.sleep(4); photo('matchs')
+    ordre('fermer'); time.sleep(1); ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); ordre('rappel')
+    attendre('le bandeau', lambda e: 'Le match de ce soir' in textes(e), 45); time.sleep(1); photo('rappel')
+    if TV: verifie('Non merci' in ou(), f'sélection : {ou()}'); touche('ok', pause=2); verifie('lecteur' in etat(), 'le film a été coupé')
+    fermer()
+def e_secours():
+    """Une chaîne morte : son autre version prend le relais toute seule"""
+    mode('morte'); ordre('chaine:1'); attendre('le relais', lambda e: joue(e, 1) and 'Télé Une HD' in e['lecteur']['titre'], 90); photo('secours'); mode('normal'); fermer()
+def e_debit():
+    """Test de connexion"""
+    ordre('debit'); attendre('le verdict', lambda e: 'Recommencer' in textes(e), 90); time.sleep(1); photo('debit'); t = [x for x in textes() if 'Mb/s' in x or 'ms' in x]; ordre('fermer'); return ' · '.join(t)
+def e_deux():
+    """Deux chaînes côte à côte : les deux images, le son suit la sélection, plein écran"""
+    ordre('deux:3:4'); time.sleep(16); photo('deux')
+    if TV: touche('droite', pause=2); photo('deux_droite'); touche('bas', pause=8); photo('deux_zap'); touche('ok'); attendre('le plein écran', lambda e: joue(e, 1), 45); touche('retour', 'retour', 'retour', pause=1.5) if 'lecteur' in etat() else None
+    ordre('fermer'); time.sleep(2); verifie(vivant(), "l'appli tourne encore")
 def e_erreur():
     """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
     mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()

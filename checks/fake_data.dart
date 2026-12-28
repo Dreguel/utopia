@@ -200,6 +200,7 @@ void setupCatalog() {
   );
   // Un peu de « Continuer à regarder », de favoris et de vus
   final s = AppState.I;
+  s.progress.clear();
   s.tastes = {};
   s.lists = [];
   s.progress['movie:1007'] = {

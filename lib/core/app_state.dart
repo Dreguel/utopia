@@ -362,6 +362,9 @@ class AppState extends ChangeNotifier {
   bool get badges => Look.cur.showBadges;
   bool get autoNext => opt('autoNext', true);
 
+  /// Chaîne en panne : une autre version de la même chaîne prend le relais.
+  bool get spareChannel => opt('spareChannel', true);
+
   /// « Tu regardes toujours ? » après plusieurs épisodes sans toucher à rien.
   bool get stillThere => opt('stillThere', true);
 
@@ -473,6 +476,13 @@ class AppState extends ChangeNotifier {
 
   /// Incrémenté à chaque nouveau catalogue (les écrans recalculent leurs listes).
   int catalogVersion = 0;
+
+  /// Un film ordinaire et récent, pour mesurer le débit du serveur.
+  Movie? get recentMovieForTest {
+    final heavy = RegExp(r'\b(4k|uhd|2160|3d)\b', caseSensitive: false);
+    final l = topBy(movies, 30, (m) => m.added);
+    return l.where((m) => !heavy.hasMatch(m.name)).firstOrNull ?? l.firstOrNull;
+  }
 
   /// Dernière mise à jour réussie depuis le serveur.
   DateTime? lastRefresh;

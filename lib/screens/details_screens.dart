@@ -1222,7 +1222,7 @@ class _SimilarRailState extends State<SimilarRail> {
   @override
   Widget build(BuildContext context) {
     final pw = posterWidth(context) * 0.9;
-    final h = pw * 1.5 + (Look.cur.showTitles ? 46 : 14);
+    final h = pw * 1.5 + (Look.cur.showTitles ? 60 : 14);
     final isMovie = widget.movie != null;
     final n = isMovie ? movies.length : series.length;
     return Rail(
