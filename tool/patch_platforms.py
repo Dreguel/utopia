@@ -379,6 +379,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        // TV : UTOPIA a son propre clavier. Celui de la TV (ou d'un autre launcher) s'ouvrait par-dessus,
+        // et la télécommande bougeait alors l'écran caché derrière.
+        if (isTv()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
         // Android dessine un cadre vert autour de toute l'image à la télécommande : l'appli a le sien
         if (Build.VERSION.SDK_INT >= 26) {
             fun plain(v: android.view.View) {

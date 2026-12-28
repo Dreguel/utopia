@@ -9,6 +9,7 @@ import 'errors.dart';
 import 'models.dart';
 import 'native.dart';
 import 'room.dart';
+import 'tmdb.dart' show showTitle;
 import 'watch_log.dart';
 
 /// Le même profil sur plusieurs appareils, relié par un code. Fusionne, n'efface jamais ce que l'autre a fait.
@@ -30,7 +31,27 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
   bool _again = false, _applying = false;
 
   bool get on => _room != null;
-  static String get _account => AppState.I.current?.id ?? '';
+
+  /// Le code suffit : l'adresse du serveur peut s'écrire autrement d'un appareil à l'autre (http, https, port…).
+  static const _salt = 'synchro 2';
+
+  /// Quelques films tirés du catalogue (numéro et début du titre) : deux abonnements sont compatibles si ce sont les mêmes.
+  static Map<String, String> catalogue([Iterable<Movie>? films]) {
+    final l = topBy<Movie>(films ?? AppState.I.movies, 80, (m) => (m.id * 2654435761) & 0xffffffff);
+    return {for (final m in l) '${m.id}': _short(m.name)};
+  }
+
+  static String _short(String s) {
+    final t = fold(showTitle(s)).replaceAll(RegExp('[^a-z0-9]'), '');
+    return t.length > 14 ? t.substring(0, 14) : t;
+  }
+
+  static bool sameCatalogue(Map? theirs) {
+    final s = AppState.I;
+    if (theirs == null || theirs.length < 10 || s.movies.length < 10) return true;
+    final n = theirs.entries.where((e) => s.movieById[int.tryParse('${e.key}')] case final m? when _short(m.name) == e.value).length;
+    return n * 2 >= theirs.length;
+  }
 
   void start() {
     WidgetsBinding.instance.addObserver(this);
@@ -84,6 +105,14 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
       if (asStr(j['id']).length == 64) {
         code = asStr(j['code']);
         _room = Room(asStr(j['id']), base64.decode(asStr(j['key'])));
+        // Relié avant : même code, nouvelle adresse, que tous les appareils trouvent
+        if (asInt(j['v']) < 2) {
+          final r = await Room.open(code, _salt);
+          if (s.scope != scope) return;
+          _room = r;
+          await p.remove('syncbase|$scope');
+          await _keep(p, scope, code, r);
+        }
         final b = p.getString('syncbase|$scope');
         if (b != null) _base = Map<String, dynamic>.from(jsonDecode(b) as Map);
       }
@@ -94,18 +123,22 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
     if (on) await sync();
   }
 
+  static Future<void> _keep(SharedPreferences p, String scope, String code, Room r) =>
+      p.setString('sync|$scope', jsonEncode({'v': 2, 'code': code, 'id': r.id, 'key': base64.encode(r.secret)}));
+
   /// Relie ce profil. [create] : nouveau code ; sinon le code doit déjà exister. Répond le message d'erreur, ou rien.
   Future<String?> link(String typed, {bool create = false}) async {
     final s = AppState.I, scope = s.scope, c = Room.clean(typed);
     if (c.length != 10) return 'Un code fait 10 lettres et chiffres.';
     try {
-      final room = await Room.open(c, _account);
-      final (rev, _) = await room.read();
-      if (!create && rev == 0) return 'Ce code n’existe pas pour cet abonnement. Vérifie les lettres, et que c’est bien le même compte IPTV.';
+      final room = await Room.open(c, _salt);
+      final (rev, data) = await room.read();
+      if (!create && rev == 0) return 'Ce code n’existe pas. Vérifie les lettres, et que l’autre appareil a bien la dernière version d’UTOPIA et affiche encore ce code.';
+      if (data is Map && !sameCatalogue(data['k'] as Map?)) return 'L’autre appareil a un abonnement différent : les films n’y sont pas les mêmes, on ne peut pas les relier.';
       if (scope != s.scope) return 'Le profil a changé, réessaie.';
       final p = await SharedPreferences.getInstance();
       await p.remove('syncbase|$scope');
-      await p.setString('sync|$scope', jsonEncode({'code': c, 'id': room.id, 'key': base64.encode(room.secret)}));
+      await _keep(p, scope, c, room);
       await open();
       return error.isEmpty ? null : error;
     } catch (e, st) {
@@ -200,6 +233,7 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
       'c': s.recentChannels.take(30).toList(),
       'w': {_device: await WatchLog.I.raw()},
       'd': <String, dynamic>{},
+      'k': catalogue(),
     };
   }
 
@@ -306,6 +340,7 @@ class SyncMerge {
       'c': (moved ? {...mc, ...tc} : tc.isEmpty ? {...mc} : {...tc}).take(30).toList(),
       'w': {..._m(theirs['w']), ..._m(mine['w'])},
       'd': {..._m(theirs['d']), ..._m(mine['d'])},
+      'k': _m(theirs['k']).isNotEmpty ? theirs['k'] : _m(mine['k']),
     };
   }
 }

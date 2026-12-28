@@ -15,7 +15,8 @@ class Fixture {
   /// Une course, une étape, une soirée : pas deux adversaires.
   bool get solo => away.isEmpty;
   String get title => solo ? home : '$home – $away';
-  bool isLive(DateTime now) => !now.isBefore(start) && now.isBefore(end);
+  /// Certaines chaînes annoncent un match qui dure toute la journée : au-delà de 4 h, il est fini.
+  bool isLive(DateTime now) => !now.isBefore(start) && now.isBefore(end) && now.difference(start) < const Duration(hours: 4);
 }
 
 class Matches {
@@ -54,6 +55,7 @@ class Matches {
       final a = _team(left), b = _team(right);
       if (a.length < 2 || b.length < 2 || a.length > 32 || b.length > 32 || a.split(' ').length > 5 || b.split(' ').length > 5) return null;
       if (_league.hasMatch(a) || _league.hasMatch(b)) return null;
+      if (RegExp(r'\b20\d\d\b').hasMatch('$a $b')) return null; // « T100 World Tour 2026 - Spain »
       if (RegExp(r'^\d').hasMatch(a) && RegExp(r'^\d').hasMatch(b)) return null;
       if (!_sport.hasMatch('$context $comp')) return null;
       return (a, b, _team(comp));
@@ -97,7 +99,7 @@ class Matches {
   static List<Fixture> group(Iterable<(LiveChannel, EpgEntry)> all, {required DateTime from, required DateTime to, List<Team> follow = const []}) {
     final out = <Fixture>[], keys = <Set<String>>[];
     for (final (c, e) in all) {
-      if (!e.end.isAfter(from) || !e.start.isBefore(to)) continue;
+      if (!e.end.isAfter(from) || !e.start.isBefore(to) || from.difference(e.start) >= const Duration(hours: 4)) continue;
       final m = parse(e.title, e.description) ?? _event(e, follow);
       if (m == null || e.end.difference(e.start) < const Duration(minutes: 45)) continue;
       final k = {_key(m.$1), _key(m.$2)};

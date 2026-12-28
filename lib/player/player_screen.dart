@@ -2711,11 +2711,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
             left: 0,
             top: 0,
             bottom: 0,
-            width: w * 1.6 + 60,
+            width: w * 1.7 + 90,
             child: IgnorePointer(
               child: Container(
                 // Le texte reste lisible sur une image claire
-                decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xC8000000), Color(0x8C000000), Color(0x00000000)], stops: [0, .55, 1])),
+                decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xF2000000), Color(0xEB000000), Color(0xB8000000), Color(0x00000000)], stops: [0, .5, .72, 1])),
                 padding: EdgeInsets.only(left: wide ? 44 : 60, top: h * (h < 460 ? .20 : .17)),
                 alignment: Alignment.topLeft,
                 child: SizedBox(width: w, child: Column(
