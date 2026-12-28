@@ -807,6 +807,7 @@ class Rail extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
   final FocusNode? actionNode;
+  final IconData actionIcon;
   /// Rubrique de l'accueil à laquelle appartient la ligne (pour l'ordre choisi par l'utilisateur).
   final String group;
 
@@ -820,6 +821,7 @@ class Rail extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.actionNode,
+    this.actionIcon = Icons.tune_rounded,
     this.group = '',
   });
 
@@ -851,7 +853,7 @@ class Rail extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.tune_rounded, size: 16, color: C.muted),
+                        Icon(actionIcon, size: 16, color: C.muted),
                         const SizedBox(width: 6),
                         Text(actionLabel!, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                       ],

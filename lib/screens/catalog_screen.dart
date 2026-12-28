@@ -8,11 +8,13 @@ import '../core/genre_tags.dart';
 import '../core/badges.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
+import '../core/sagas.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart' show Tmdb;
 import '../widgets/common.dart';
 import '../core/launcher.dart';
 import '../widgets/panels.dart';
+import 'discover_screens.dart';
 import 'surprise_screen.dart';
 
 enum CatalogKind { movies, series }
@@ -31,20 +33,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   bool get isMovies => widget.kind == CatalogKind.movies;
 
-  int _catsVersion = -1;
+  String _catsKey = '';
   List<MapEntry<String, String>> _cats = [];
 
   /// Mémorisé : ne reparcourt pas tout le catalogue à chaque reconstruction.
   List<MapEntry<String, String>> _categories() {
     final s = AppState.I;
-    if (_catsVersion == s.catalogVersion) return _cats;
-    _catsVersion = s.catalogVersion;
+    final lists = s.lists.where((l) => l.keys.any((k) => k.startsWith(isMovies ? 'movie:' : 'series:'))).toList();
+    final ck = '${s.catalogVersion}|${lists.map((l) => '${l.id}${l.name}').join()}';
+    if (_catsKey == ck) return _cats;
+    _catsKey = ck;
     final cats = isMovies ? s.vodCats : s.seriesCats;
     final items = isMovies ? s.movies.map((m) => m.categoryId) : s.series.map((x) => x.categoryId);
     final used = items.toSet();
     return _cats = [
       const MapEntry('__recent', 'Récents'),
       const MapEntry('__fav', 'Ma liste'),
+      for (final l in lists) MapEntry('__${l.id}', l.name),
+      if (isMovies && Tmdb.available && !s.profile.kids) const MapEntry('__sagas', 'Sagas'),
       for (final c in cats)
         if (used.contains(c.id)) MapEntry(c.id, c.name),
     ];
@@ -56,11 +62,46 @@ class _CatalogScreenState extends State<CatalogScreen> {
   /// Mémorisé : on ne retrie pas des dizaines de milliers de titres à chaque image.
   List<_Entry> _items() {
     final s = AppState.I;
-    if (_sift.active) return _sifted();
-    final key = '$selected|${s.catalogVersion}|${s.favorites.length}';
+    if (_sift.active && selected != '__sagas') return _sifted();
+    if (selected == '__sagas') return _sagaItems();
+    final key = '$selected|${s.catalogVersion}|${s.favorites.length}|${_listOf(selected)?.keys.length}';
     if (key == _memoKey) return _memo;
     _memoKey = key;
     return _memo = _computeItems();
+  }
+
+  UserList? _listOf(String id) => id.startsWith('__l') ? AppState.I.lists.where((l) => '__${l.id}' == id).firstOrNull : null;
+
+  /// Titres de la catégorie choisie, avant tri et filtres.
+  bool _inPick(String key, String category) {
+    if (selected == '__recent') return true;
+    if (selected == '__fav') return AppState.I.isFav(key);
+    final l = _listOf(selected);
+    return l != null ? l.keys.contains(key) : category == selected;
+  }
+
+  // ---------- Sagas ----------
+  List<Saga> _sagas = [];
+  int _sagasFor = -1;
+
+  List<_Entry> _sagaItems() {
+    final v = AppState.I.catalogVersion;
+    if (_sagasFor != v) {
+      _sagasFor = v;
+      _sorting = true;
+      void show(List<Saga> l) {
+        if (mounted && _sagasFor == v) setState(() => _sagas = l);
+      }
+      Sagas.all(onSome: show).then(show, onError: (Object e, StackTrace st) => ErrorLog.add(e, st, where: 'sagas')).whenComplete(() {
+        if (mounted && _sagasFor == v) setState(() => _sorting = false);
+      });
+    }
+    _memoKey = '';
+    return [
+      for (final g in _sagas)
+        _Entry(g.name, g.poster.isNotEmpty ? g.poster : g.films.first.$2.poster, 0, () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SagaScreen(saga: g))), () {},
+            badge: '${g.films.length} films'),
+    ];
   }
 
   // ---------- Télécommande : catégories, boutons du haut et grille ----------
@@ -87,6 +128,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
     final now = FocusManager.instance.primaryFocus?.rect;
     if (now == null || _gridArea.traversalDescendants.any((n) => n.rect.top < now.top - 8)) return KeyEventResult.ignored;
+    if (selected == '__sagas') return KeyEventResult.ignored;
     _sortNode.requestFocus(); // première rangée : les boutons, jamais une catégorie au hasard
     return KeyEventResult.handled;
   }
@@ -106,7 +148,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   /// Préparé en tâche de fond : l'ancienne grille reste affichée pendant ce temps.
   List<_Entry> _sifted() {
     final s = AppState.I;
-    final key = '$selected|${s.catalogVersion}|${selected == '__fav' ? s.favorites.length : 0}|${_sift.key}';
+    final key = '$selected|${s.catalogVersion}|${selected == '__fav' ? s.favorites.length : 0}|${_listOf(selected)?.keys.length}|${_sift.key}';
     if (key == _memoKey) return _memo;
     _memoKey = key;
     final run = ++_sortRun, sift = _sift;
@@ -115,10 +157,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
       var out = <_Entry>[];
       try {
         if (isMovies) {
-          final from = selected == '__recent' ? s.movies : s.movies.where((m) => selected == '__fav' ? s.isFav('movie:${m.id}') : m.categoryId == selected).toList();
+          final from = s.movies.where((m) => _inPick('movie:${m.id}', m.categoryId)).toList();
           out = [for (final m in await sift.movies(from)) _movieEntry(m)];
         } else {
-          final from = selected == '__recent' ? s.series : s.series.where((x) => selected == '__fav' ? s.isFav('series:${x.id}') : x.categoryId == selected).toList();
+          final from = s.series.where((x) => _inPick('series:${x.id}', x.categoryId)).toList();
           out = [for (final x in await sift.series(from)) _seriesEntry(x)];
         }
       } catch (e, st) {
@@ -228,7 +270,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       } else if (selected == '__recent') {
         list = topBy(s.movies, 300, (m) => m.added);
       } else {
-        list = list.where((m) => m.categoryId == selected);
+        list = list.where((m) => _inPick('movie:${m.id}', m.categoryId));
       }
       return list.map(_movieEntry).toList();
     }
@@ -238,7 +280,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } else if (selected == '__recent') {
       list = topBy(s.series, 300, (x) => x.lastModified);
     } else {
-      list = list.where((x) => x.categoryId == selected);
+      list = list.where((x) => _inPick('series:${x.id}', x.categoryId));
     }
     return list.map(_seriesEntry).toList();
   }
@@ -308,7 +350,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   autofocus: wide && i == 0,
                   title: items[i].title,
                   image: items[i].image,
-                  badge: items[i].rating > 0 ? '★ ${items[i].rating.toStringAsFixed(1)}' : '',
+                  badge: items[i].badge.isNotEmpty ? items[i].badge : items[i].rating > 0 ? '★ ${items[i].rating.toStringAsFixed(1)}' : '',
                   watched: items[i].watchedOf?.call() ?? false,
                   tag: items[i].tagOf?.call(),
                   onTap: items[i].onTap,
@@ -344,7 +386,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             ),
                           ),
                           if (_sorting) const Padding(padding: EdgeInsets.only(right: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
-                          ..._tools(),
+                          if (selected != '__sagas') ..._tools(),
                           const SizedBox(width: 8),
                           _tool(Icons.casino_outlined, 'Surprends-moi', _surprise),
                         ])),
@@ -399,7 +441,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   child: Text(_sorting ? 'Je trie…' : '${items.length} titre${items.length > 1 ? 's' : ''}',
                       maxLines: 1, style: TextStyle(color: C.muted, fontSize: 12)),
                 ),
-                ..._tools(),
+                if (selected != '__sagas') ..._tools(),
               ]),
             ),
             Expanded(child: grid),
@@ -418,7 +460,8 @@ class _Entry {
   final VoidCallback onMenu;
   final bool Function()? watchedOf;
   final Tag? Function()? tagOf; // calculé seulement pour les affiches visibles
-  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watchedOf, this.tagOf});
+  final String badge;
+  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watchedOf, this.tagOf, this.badge = ''});
 }
 
 class _MiniChip extends StatelessWidget {

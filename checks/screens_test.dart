@@ -13,12 +13,14 @@ import 'package:onde/core/models.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
-import 'package:onde/core/tmdb.dart' show normTitle, showTitle;
+import 'package:onde/core/tmdb.dart' show Tmdb, normTitle, showTitle;
 import 'package:onde/player/tracks.dart';
 import 'package:onde/core/my_videos.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack;
 import 'package:onde/main.dart';
+import 'package:onde/core/sagas.dart';
 import 'package:onde/screens/catalog_screen.dart';
+import 'package:onde/screens/discover_screens.dart';
 import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/home_screen.dart';
 import 'package:onde/screens/live_screen.dart';
@@ -33,6 +35,7 @@ import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_data.dart';
+import 'fake_tmdb.dart';
 
 Future<void> setDevice(WidgetTester tester, Device d) async {
   tester.view.physicalSize = Size(d.w * d.dpr, d.h * d.dpr);
@@ -290,6 +293,68 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.search);
         await settle(tester);
         expect(find.textContaining('Films ('), findsOneWidget);
+      });
+
+      testWidgets('fiche film : saga et acteurs', (tester) async {
+        addTearDown(() => Tmdb.debugGet = null);
+        await setDevice(tester, d);
+        fauxTmdb();
+        await pumpScreen(tester, MovieDetailScreen(movie: AppState.I.movieById[1001]!));
+        await settle(tester, 6);
+        final list = find.byType(Scrollable).first;
+        await tester.scrollUntilVisible(find.textContaining('Saga Les Aventuriers', skipOffstage: false), 200, scrollable: list);
+        await tester.scrollUntilVisible(find.text('Acteurs', skipOffstage: false), 200, scrollable: list);
+        await tester.ensureVisible(find.text('Acteur Numéro 1').first);
+        await settle(tester, 2);
+        await tester.tap(find.byType(ClipOval).last, warnIfMissed: false);
+        await settle(tester);
+      });
+
+      testWidgets('acteur, saga, sagas et « où j’en étais »', (tester) async {
+        addTearDown(() => Tmdb.debugGet = null);
+        await setDevice(tester, d);
+        fauxTmdb();
+        final s = AppState.I;
+        await pumpScreen(tester, const PersonScreen(id: 4, name: 'Actrice Numéro 4'));
+        await settle(tester);
+        expect(find.textContaining('dans ton abonnement'), findsOneWidget);
+        expect(find.textContaining('ans)'), findsOneWidget);
+        await pumpScreen(tester, SagaScreen(saga: Saga(1, longTitle, '', 9, [for (var i = 1; i < 8; i++) (i, s.movieById[1000 + i]!)])));
+        expect(find.text('Continuer : film 1'), findsOneWidget);
+        final info = await s.api!.seriesInfo(5001);
+        s.progress['ep:${info.seasons[2]![1].id}'] = {'type': 'episode', 'seriesId': 5001, 'pos': 0, 'dur': 2700, 'done': true, 'at': 5};
+        await pumpScreen(tester, RecapScreen(series: s.seriesById[5001]!, info: info));
+        await settle(tester);
+        expect(find.textContaining('saison 2, épisode 2'), findsOneWidget);
+        expect(find.textContaining('S2 · É3', skipOffstage: false), findsNothing);
+        await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+        if (d.tv) {
+          await tester.tap(find.text('Sagas'));
+          await settle(tester, 10);
+          expect(find.text('Les Aventuriers du vendredi'), findsWidgets);
+        }
+      });
+
+      testWidgets('avis et listes', (tester) async {
+        await setDevice(tester, d);
+        final s = AppState.I;
+        await pumpScreen(tester, MovieDetailScreen(movie: s.movieById[1001]!));
+        await tester.ensureVisible(find.text('Ton avis'));
+        await tester.tap(find.text('Ton avis'));
+        await settle(tester);
+        await tester.tap(find.text('J’aime'));
+        await settle(tester);
+        expect(s.taste('movie:1001'), 1);
+        await s.addList('Avec maman');
+        await settle(tester, 2);
+        await tester.tap(find.text('Mes listes'));
+        await settle(tester);
+        await tester.tap(find.text('Avec maman'));
+        await settle(tester);
+        expect(find.text('Dans 1 liste'), findsOneWidget);
+        await pumpScreen(tester, const HomeScreen());
+        await settle(tester, 6);
+        await tester.scrollUntilVisible(find.text('Avec maman', skipOffstage: false), 200, scrollable: find.byType(Scrollable).first);
       });
 
       testWidgets('ton année', (tester) async {

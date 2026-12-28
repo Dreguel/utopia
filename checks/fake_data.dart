@@ -200,6 +200,8 @@ void setupCatalog() {
   );
   // Un peu de « Continuer à regarder », de favoris et de vus
   final s = AppState.I;
+  s.tastes = {};
+  s.lists = [];
   s.progress['movie:1007'] = {
     'type': 'movie', 'id': 1007, 'ext': 'mkv', 'title': longTitle, 'image': 'test://backdrop/1', 'pos': 1200, 'dur': 7000,
     'done': false, 'at': 2,

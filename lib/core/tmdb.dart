@@ -20,6 +20,24 @@ class TmdbItem {
   factory TmdbItem.fromJson(Map<String, dynamic> j) => TmdbItem(asInt(j['id']), asStr(j['t']), asStr(j['o']), asStr(j['y']));
 }
 
+class TmdbPerson {
+  final int id;
+  final String name, role, photo;
+  const TmdbPerson(this.id, this.name, this.role, this.photo);
+}
+
+class TmdbActor {
+  final String name, bio, born, died, place, photo;
+  final List<TmdbItem> movies, series;
+  const TmdbActor(this.name, this.bio, this.born, this.died, this.place, this.photo, this.movies, this.series);
+}
+
+class TmdbSaga {
+  final String name, poster;
+  final List<TmdbItem> parts;
+  const TmdbSaga(this.name, this.poster, this.parts);
+}
+
 class TmdbMovie {
   final String title, year, poster, backdrop, plot;
   const TmdbMovie(this.title, this.year, this.poster, this.backdrop, this.plot);
@@ -30,14 +48,21 @@ class TmdbMovie {
 class Tmdb {
   static const _builtIn = String.fromEnvironment('TMDB_KEY');
   static bool get builtIn => _builtIn.isNotEmpty;
-  static String get key => AppState.I.tmdbKeyCustom.isNotEmpty ? AppState.I.tmdbKeyCustom : _builtIn;
-  static bool get available => key.isNotEmpty || debugTrending != null;
+  static String debugKey = '';
+  static String get key => debugKey.isNotEmpty ? debugKey : AppState.I.tmdbKeyCustom.isNotEmpty ? AppState.I.tmdbKeyCustom : _builtIn;
+  static bool get available => key.isNotEmpty || debugTrending != null || debugGet != null;
+
+  /// Tests : réponses inventées, par adresse.
+  static Map<String, dynamic>? Function(String path, Map<String, String> q)? debugGet;
 
   /// Tests / captures : tendances fournies sans réseau.
   static Map<String, List<TmdbItem>>? debugTrending;
 
   static final Map<String, List<TmdbItem>> _mem = {};
-  static void reset() => _mem.clear();
+  static void reset() {
+    _mem.clear();
+    _any.clear();
+  }
 
   static List<TmdbItem> _items(Map<String, dynamic>? j) => [
         for (final r in ((j?['results'] as List?) ?? const []).whereType<Map>())
@@ -76,6 +101,7 @@ class Tmdb {
   }
 
   static Future<Map<String, dynamic>?> _get(String path, [Map<String, String> q = const {}]) async {
+    if (debugGet != null) return debugGet!(path, q);
     final k = key.trim();
     if (k.isEmpty) return null;
     // Accepte la « clé d'API » (v3) comme le « jeton d'accès en lecture » (long, commence par eyJ)
@@ -107,6 +133,95 @@ class Tmdb {
     if (items.isNotEmpty) _mem[key] = items;
     return items;
   }
+
+  static String img(dynamic p, int w) => asStr(p).isEmpty ? '' : 'https://image.tmdb.org/t/p/w$w${asStr(p)}';
+  static final _any = <String, Object>{};
+
+  /// Une réponse gardée en mémoire (les échecs seront redemandés).
+  static Future<T?> _once<T extends Object>(String key, Future<T?> Function() get) async {
+    final hit = _any[key];
+    if (hit != null) return hit as T;
+    final v = await get();
+    if (v != null) {
+      _any[key] = v;
+      if (_any.length > 400) _any.remove(_any.keys.first);
+    }
+    return v;
+  }
+
+  /// Acteurs principaux, dans l'ordre du générique.
+  static Future<List<TmdbPerson>> cast(String type, int id) async =>
+      await _once('cast.$type.$id', () async {
+        final j = await _get('/$type/$id/${type == 'tv' ? 'aggregate_credits' : 'credits'}', {'language': 'fr-FR'});
+        if (j == null) return null;
+        return [
+          for (final p in ((j['cast'] as List?) ?? const []).whereType<Map>().take(20))
+            TmdbPerson(asInt(p['id']), asStr(p['name']), asStr(p['character']).isNotEmpty ? asStr(p['character']) : _role(p['roles']), img(p['profile_path'], 185))
+        ];
+      }) ??
+      const [];
+
+  static String _role(dynamic roles) => roles is List && roles.isNotEmpty && roles.first is Map ? asStr((roles.first as Map)['character']) : '';
+
+  /// Un acteur : sa vie en quelques lignes et tout ce qu'il a tourné, le plus connu d'abord.
+  static Future<TmdbActor?> person(int id) => _once('person.$id', () async {
+        final j = await _get('/person/$id', {'language': 'fr-FR', 'append_to_response': 'combined_credits'});
+        if (j == null) return null;
+        final credits = j['combined_credits'] is Map ? ((j['combined_credits'] as Map)['cast'] as List?) ?? const [] : const [];
+        final seen = <String>{};
+        final all = credits.whereType<Map>().where((c) => seen.add('${c['media_type']}${c['id']}')).toList()
+          ..sort((a, b) => ((b['vote_count'] as num?) ?? 0).compareTo((a['vote_count'] as num?) ?? 0));
+        // Émissions où il est seulement invité : jamais dans sa filmographie
+        final self = RegExp(r'self|lui-m[eê]me|elle-m[eê]me', caseSensitive: false);
+        List<TmdbItem> of(String t) => _items({
+              'results': [for (final c in all) if (c['media_type'] == t && !self.hasMatch(asStr(c['character']))) c]
+            });
+        return TmdbActor(asStr(j['name']), asStr(j['biography']), asStr(j['birthday']), asStr(j['deathday']), asStr(j['place_of_birth']), img(j['profile_path'], 500), of('movie'), of('tv'));
+      });
+
+  /// Saga d'un film (0 : aucune).
+  static Future<int> collectionOf(int movie) async {
+    if (movie <= 0) return 0;
+    return await _once('coll.$movie', () async {
+          final j = await _get('/movie/$movie', {'language': 'fr-FR'});
+          if (j == null) return null;
+          return j['belongs_to_collection'] is Map ? asInt((j['belongs_to_collection'] as Map)['id']) : 0;
+        }) ??
+        0;
+  }
+
+  static Future<int?> findCollection(String name) async {
+    final j = await _get('/search/collection', {'query': name.replaceAll('’', "'"), 'language': 'fr-FR'});
+    final r = ((j?['results'] as List?) ?? const []).whereType<Map>().toList();
+    if (r.isEmpty) return null;
+    // Le nom qui commence vraiment par celui demandé, sinon le premier trouvé
+    final n = fold(name.replaceAll('’', "'")).toLowerCase();
+    final m = r.where((c) => fold(asStr(c['name'])).toLowerCase().startsWith(n)).firstOrNull ?? r.first;
+    return asInt(m['id']);
+  }
+
+  /// Films déjà sortis d'une saga, dans l'ordre.
+  static Future<TmdbSaga?> collection(int id) => _once('saga.$id', () async {
+        final j = await _get('/collection/$id', {'language': 'fr-FR'});
+        if (j == null) return null;
+        final today = DateTime.now().toIso8601String().substring(0, 10);
+        final parts = ((j['parts'] as List?) ?? const []).whereType<Map>().where((p) => asStr(p['release_date']).isNotEmpty && asStr(p['release_date']).compareTo(today) <= 0).toList()
+          ..sort((a, b) => asStr(a['release_date']).compareTo(asStr(b['release_date'])));
+        final name = asStr(j['name']).replaceAll(RegExp(r'\s*[-–:(]?\s*(saga|collection)\s*\)?$', caseSensitive: false), '').trim();
+        return TmdbSaga(name, img(j['poster_path'], 342), _items({'results': parts}));
+      });
+
+  /// Résumés en français des épisodes d'une saison : (résumé de la saison, numéro -> (titre, résumé)).
+  static Future<(String, Map<int, (String, String)>)?> season(int tv, int n) => _once('season.$tv.$n', () async {
+        final j = await _get('/tv/$tv/season/$n', {'language': 'fr-FR'});
+        if (j == null) return null;
+        return (
+          asStr(j['overview']),
+          {
+            for (final e in ((j['episodes'] as List?) ?? const []).whereType<Map>()) asInt(e['episode_number']): (asStr(e['name']), asStr(e['overview'])),
+          }
+        );
+      });
 
   static Map<int, String>? _logos;
 

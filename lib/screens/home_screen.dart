@@ -11,6 +11,7 @@ import '../core/errors.dart';
 import '../core/genres.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
+import '../core/reco.dart';
 import '../core/models.dart';
 import '../core/platforms.dart';
 import 'details_screens.dart' show BlendedImage;
@@ -21,6 +22,7 @@ import '../core/theme.dart';
 import '../core/watch_log.dart';
 import 'year_screen.dart';
 import '../widgets/common.dart';
+import '../widgets/list_menu.dart';
 import '../widgets/snow.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -61,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _spotTimer?.cancel();
+    _recoTimer?.cancel();
     _spot.dispose();
     for (final n in [..._railNodes.values, ..._actionNodes.values]) {
       n.dispose();
@@ -155,6 +158,26 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Series> topSeries = [];
   int _topVersion = -1;
 
+  Reco _reco = const Reco([]);
+  String _recoFor = '';
+  Timer? _recoTimer;
+
+  /// Refait quand le catalogue ou les goûts changent, un peu après : jamais pendant qu'on navigue vers une ligne.
+  void _loadReco() {
+    final s = AppState.I;
+    if (s.movies.isEmpty && s.series.isEmpty || s.hiddenRails.contains('foryou')) return;
+    final key = '${s.scope}|${s.catalogVersion}|${s.tastes.length}|${s.favorites.length}|${s.progress.values.where((p) => p['done'] == true).length}';
+    if (key == _recoFor) return;
+    final scope = '${s.scope}|';
+    if (!_recoFor.startsWith(scope)) _reco = const Reco([]);
+    _recoFor = key;
+    _recoTimer?.cancel();
+    _recoTimer = Timer(const Duration(milliseconds: 1500), () async {
+      final r = await Reco.safe();
+      if (mounted && _recoFor == key && (r.titles.isNotEmpty || _reco.titles.isEmpty)) setState(() => _reco = r);
+    });
+  }
+
   YearStats? _year;
   String _yearFor = '';
 
@@ -231,6 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ...recentMovies.where((x) => x.poster.isNotEmpty).take(8),
     ];
     if (candidates.isEmpty) candidates.addAll(recentSeries.where((x) => x.poster.isNotEmpty).take(8));
+    candidates.removeWhere((o) => s.taste(Reco.keyOf(o)) < 0);
     candidates.shuffle(math.Random());
     heroes = candidates.take(6).toList();
   }
@@ -269,6 +293,10 @@ class _HomeScreenState extends State<HomeScreen> {
               if (c != null) favChannels.add(c);
           }
         }
+        final myLists = <(UserList, List<Object>)>[
+          for (final l in s.lists)
+            (l, [for (final k in l.keys) k.startsWith('movie:') ? _movieById[int.tryParse(k.substring(6))] : _seriesById[int.tryParse(k.substring(7))]].whereType<Object>().toList()),
+        ];
         final recentCh = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
         // Images paysage des films en cours (bannières nettes), chargées en fond
         final missingArt = [
@@ -281,7 +309,9 @@ class _HomeScreenState extends State<HomeScreen> {
           Future.microtask(() => _loadTop().whenComplete(_loadGenres));
         }
         _loadYear();
+        _loadReco();
         final year = _year;
+        final reco = _reco;
         final hidden = s.hiddenRails;
         bool show(String id) => !hidden.contains(id);
         // Séries suivies (en cours ou dans Ma liste) avec de nouveaux épisodes
@@ -299,6 +329,8 @@ class _HomeScreenState extends State<HomeScreen> {
         final order = <String, int>{
           'continue': show('continue') ? cont.length : 0,
           'year': year == null ? 0 : 1,
+          'foryou': show('foryou') && reco.titles.length >= 4 ? reco.titles.length : 0,
+          'because': show('foryou') && reco.becauseOf.length >= 4 ? reco.becauseOf.length : 0,
           'top10m': show('top10') ? topMovies.length : 0,
           'top10s': show('top10') ? topSeries.length : 0,
           'newepisodes': show('newepisodes') ? newEps.length : 0,
@@ -311,7 +343,7 @@ class _HomeScreenState extends State<HomeScreen> {
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
         // « Ton année » : juste sous « Continuer à regarder »
-        String groupOf(String id) => id.startsWith('top10') ? 'top10' : id == 'year' ? 'continue' : id;
+        String groupOf(String id) => id.startsWith('top10') ? 'top10' : id == 'year' ? 'continue' : id == 'because' ? 'foryou' : id;
         final orderedIds = order.keys.toList()
           ..sort((a, b) {
             final ra = Look.cur.railOrder.indexOf(groupOf(a)), rb = Look.cur.railOrder.indexOf(groupOf(b));
@@ -422,6 +454,15 @@ class _HomeScreenState extends State<HomeScreen> {
               height: wideH,
               builder: (_, i) => YearCard(stats: year!, width: wideW, autofocus: first('year', i), scrollAlignment: align),
             ),
+            for (final (title, list, id) in [('Recommandé pour toi', reco.titles, 'foryou'), (reco.because, reco.becauseOf, 'because')])
+              Rail(
+                title: title,
+                group: 'foryou',
+                count: show('foryou') && list.length >= 4 ? list.length : 0,
+                itemWidth: pw,
+                height: posterH,
+                builder: (_, i) => list[i] is Movie ? moviePoster(list[i] as Movie, autofocus: first(id, i)) : seriesPoster(list[i] as Series, autofocus: first(id, i)),
+              ),
             Rail(
               title: 'Top 10 des films cette semaine',
               group: 'top10',
@@ -520,6 +561,18 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? moviePoster(favMovies[i], autofocus: first('mylist', i))
                   : seriesPoster(favSeries[i - favMovies.length], autofocus: first('mylist', i)),
             ),
+            for (final (l, items) in myLists)
+              Rail(
+                title: l.name,
+                group: 'mylist',
+                actionNode: wide ? _actionNode('liste-${l.id}') : null,
+                actionLabel: 'Gérer',
+                onAction: () => manageList(context, l),
+                count: show('mylist') ? items.length : 0,
+                itemWidth: pw,
+                height: posterH,
+                builder: (_, i) => items[i] is Movie ? moviePoster(items[i] as Movie) : seriesPoster(items[i] as Series),
+              ),
             Rail(
               title: 'Films ajoutés récemment',
               group: 'newmovies',

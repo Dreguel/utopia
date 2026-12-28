@@ -24,6 +24,8 @@ import 'package:onde/screens/surprise_screen.dart';
 import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../checks/fake_tmdb.dart';
+
 const serveur = String.fromEnvironment('SERVEUR', defaultValue: 'http://10.0.2.2:8099');
 
 Future<void> main() async {
@@ -139,6 +141,8 @@ Future<void> _obeit(String ordre) async {
       Launcher.playEpisode(ctx, serie, infos, infos.seasons[n(2)]!.firstWhere((e) => e.number == n(3)));
     case 'chaine':
       Launcher.playChannels(ctx, s.channelById.values.take(30).toList(), n(1));
+    case 'pause':
+      _lecteur?.player.pause();
     case 'aller':
       _lecteur?.player.seek(Duration(seconds: n(1)));
     case 'fermer':
@@ -159,6 +163,17 @@ Future<void> _obeit(String ordre) async {
       }
       await s.saveProgress('movie:9999', const Duration(minutes: 9), const Duration(hours: 2), {'type': 'movie', 'id': 9999, 'title': 'x'}); // gardé sur l'appareil
       if (ctx.mounted) openYear(ctx);
+    case 'tmdb': // réponses inventées : acteurs, sagas, recommandations
+      fauxTmdb();
+      await s.setTaste('movie:${s.movies[30].id}', 1);
+      final l = await s.addList('Avec maman');
+      for (final m in s.movies.skip(50).take(6)) {
+        await s.toggleInList(l, 'movie:${m.id}');
+      }
+    case 'fiche':
+      if (ctx.mounted) Menus.openMovie(ctx, s.movieById[n(1)]!);
+    case 'serie':
+      if (ctx.mounted) Menus.openSeries(ctx, s.seriesById[n(1)]!);
     case 'surprise':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SurpriseScreen()));
     case 'catalogue':

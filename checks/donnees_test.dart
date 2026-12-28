@@ -10,7 +10,9 @@ import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
 import 'package:onde/core/genre_tags.dart';
+import 'package:onde/core/reco.dart';
 import 'package:onde/core/shelf.dart';
+import 'package:onde/core/tmdb.dart';
 import 'package:onde/core/watch_log.dart';
 import 'package:onde/player/bedtime.dart';
 import 'package:onde/widgets/common.dart';
@@ -18,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'donnees_tordues.dart';
 import 'fake_data.dart';
+import 'fake_tmdb.dart';
 
 void main() {
   setUpAll(() async {
@@ -74,6 +77,47 @@ void main() {
     expect(Sift.inDecade('1975', 1) && Sift.inDecade('1999', 1990) && !Sift.inDecade('', 1), isTrue);
     expect(GenreTags.of('FR| POLICIER / THRILLER'), ['Policier', 'Thriller']);
     expect(GenreTags.of('Comédie, Action & Adventure'), ['Action', 'Aventure', 'Comédie']);
+  });
+  test('recommandé pour toi : ses goûts, jamais ce qu’il a déjà vu ou refusé', () async {
+    setupCatalog();
+    fauxTmdb();
+    addTearDown(() => Tmdb.debugGet = null);
+    final s = AppState.I;
+    await s.setTaste('movie:1002', 1);
+    var r = await Reco.load();
+    expect(r.titles.length, greaterThan(8));
+    expect(r.titles.whereType<Movie>(), isNotEmpty);
+    expect(r.because, 'Parce que tu as aimé Film numéro 2');
+    bool propose(int id) => r.titles.any((o) => o is Movie && o.id == id);
+    for (final non in [1002, 1003, 1007, 1001]) {
+      expect(propose(non), isFalse, reason: '$non déjà connu');
+    }
+    final refus = (r.titles.firstWhere((o) => o is Movie) as Movie).id;
+    await s.setTaste('movie:$refus', -1);
+    r = await Reco.load();
+    expect(propose(refus), isFalse);
+    // Sans internet : les genres qu'il aime
+    Tmdb.debugGet = null;
+    Tmdb.debugTrending = null;
+    await s.setTaste('movie:1004', 1);
+    expect(() => Reco.load(), returnsNormally);
+  });
+  test('listes à soi et avis : gardés par profil', () async {
+    setupCatalog();
+    final s = AppState.I;
+    final l = await s.addList('  Avec maman ');
+    await s.toggleInList(l, 'movie:1001');
+    await s.toggleInList(l, 'series:5001');
+    await s.toggleInList(l, 'movie:1001');
+    await s.setTaste('series:5001', -1);
+    await s.renameList(l, 'Dimanche');
+    final p = await SharedPreferences.getInstance();
+    expect(p.getString('lists|${s.scope}'), contains('Dimanche'));
+    expect(UserList.fromJson(jsonDecode(p.getString('lists|${s.scope}')!)[0] as Map).keys, ['series:5001']);
+    expect(p.getString('taste|${s.scope}'), '{"series:5001":-1}');
+    await s.removeList(l);
+    expect(s.lists, isEmpty);
+    expect(UserList.fromJson({'keys': 3}).keys, isEmpty);
   });
   test('minuterie', () {
     final t = DateTime(2026, 12, 28, 23);

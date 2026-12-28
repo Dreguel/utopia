@@ -2259,6 +2259,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
+        if (!isLive && !casting) _buildPauseInfo(wide),
         // Haut : retour + titre
         Positioned(
           left: 0,
@@ -2333,7 +2334,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
             ),
           ),
         ),
-        if (!isLive && !casting) _buildPauseInfo(wide),
         // Centre : lecture / pause (+ ±10 s)
         Center(
           child: _row(

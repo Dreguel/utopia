@@ -13,7 +13,9 @@ import '../core/theme.dart';
 import '../core/segments.dart';
 import '../core/tmdb.dart';
 import '../widgets/common.dart';
+import '../widgets/list_menu.dart';
 import '../widgets/trailer.dart';
+import 'discover_screens.dart';
 
 /// En-tête commun. TV/tablette : image à droite, texte à gauche.
 /// Téléphone : grande image 16:9 en haut, contenu en dessous.
@@ -278,6 +280,16 @@ class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isWide(context)) return Wrap(spacing: 4, children: children);
+    // Beaucoup de boutons : deux rangées lisibles plutôt qu'une rangée écrasée
+    if (children.length > 4) {
+      final per = (children.length / 2).ceil();
+      return Column(children: [
+        for (var i = 0; i < children.length; i += per)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var k = i; k < i + per; k++) Expanded(child: k < children.length ? Center(child: children[k]) : const SizedBox()),
+          ]),
+      ]);
+    }
     return Row(
       mainAxisAlignment: children.length > 2 ? MainAxisAlignment.spaceEvenly : MainAxisAlignment.start,
       children: [for (final c in children) Flexible(child: c)],
@@ -364,6 +376,25 @@ class _ActionIcon extends StatelessWidget {
       ),
     );
   }
+}
+
+Widget _tasteButton(BuildContext context, String key, String title) {
+  final v = AppState.I.taste(key);
+  return _ActionIcon(
+    icon: v > 0 ? Icons.thumb_up_alt_rounded : v < 0 ? Icons.thumb_down_alt_rounded : Icons.thumbs_up_down_outlined,
+    active: v != 0,
+    label: v > 0 ? 'J’aime' : v < 0 ? 'Pas pour moi' : 'Ton avis',
+    onTap: () => pickTaste(context, key, title),
+  );
+}
+
+Widget _listsButton(BuildContext context, String key, String title) {
+  final n = AppState.I.lists.where((l) => l.keys.contains(key)).length;
+  return _ActionIcon(
+    icon: Icons.playlist_add_rounded,
+    label: n == 0 ? 'Mes listes' : 'Dans $n liste${n > 1 ? 's' : ''}',
+    onTap: () => pickLists(context, key, title),
+  );
 }
 
 // ====================== FILM ======================
@@ -497,6 +528,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           label: 'Ma liste',
                           onTap: () => s.toggleFav(key),
                         ),
+                        _tasteButton(context, key, m.name),
+                        _listsButton(context, key, m.name),
                         if (trailersSupported && ((i?.trailer ?? '').isNotEmpty || Tmdb.available))
                           _ActionIcon(
                             icon: Icons.smart_display_rounded,
@@ -550,6 +583,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     const SizedBox(height: 30),
                   ],
                 ),
+                if (!loading) ...[
+                  SagaRail(key: ValueKey('saga-${m.id}'), movie: m, tmdb: i?.tmdb ?? 0),
+                  CastRail(key: ValueKey('cast-${m.id}'), movie: m, tmdb: i?.tmdb ?? 0),
+                ],
                 SimilarRail(key: ValueKey('sim-m${m.id}-${i?.tmdb ?? 0}'), movie: m, tmdb: i?.tmdb ?? 0),
                 const SizedBox(height: 30),
                 ]),
@@ -766,6 +803,14 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                 label: 'Ma liste',
                                 onTap: () => st.toggleFav(key),
                               ),
+                              if (i != null && RecapScreen.seenOf(i).isNotEmpty)
+                                _ActionIcon(
+                                  icon: Icons.history_edu_rounded,
+                                  label: 'Où j’en étais ?',
+                                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecapScreen(series: s, info: i))),
+                                ),
+                              _tasteButton(context, key, s.name),
+                              _listsButton(context, key, s.name),
                               if (trailersSupported && ((i?.trailer ?? '').isNotEmpty || Tmdb.available))
                                 _ActionIcon(
                                   icon: Icons.smart_display_rounded,
@@ -936,7 +981,10 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 30),
-                      child: SimilarRail(key: ValueKey('sim-s${s.id}-${i?.tmdb ?? 0}'), series: s, tmdb: s.tmdb > 0 ? s.tmdb : (i?.tmdb ?? 0)),
+                      child: Column(children: [
+                        if (i != null) CastRail(key: ValueKey('cast-s${s.id}'), series: s, tmdb: s.tmdb > 0 ? s.tmdb : i.tmdb),
+                        SimilarRail(key: ValueKey('sim-s${s.id}-${i?.tmdb ?? 0}'), series: s, tmdb: s.tmdb > 0 ? s.tmdb : (i?.tmdb ?? 0)),
+                      ]),
                     ),
                   ),
                 ],

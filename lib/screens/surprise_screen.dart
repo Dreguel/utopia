@@ -7,6 +7,7 @@ import '../core/app_state.dart';
 import '../core/genre_tags.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/reco.dart';
 import '../core/shelf.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
@@ -67,7 +68,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
       for (final (i, it) in found.indexed) {
         await TitleIndex.breathe(i);
         final Object? o = movies ? TitleIndex.movie(it, strict: true) : TitleIndex.series(it, strict: true);
-        if (o == null || !ids.add(_id(o))) continue;
+        if (o == null || !ids.add(_id(o)) || s.taste(Reco.keyOf(o)) < 0) continue;
         if (o is Movie && s.isWatched('movie:${o.id}')) continue;
         if (o is Series && s.progress.values.any((p) => asInt(p['seriesId']) == o.id && p['type'] == 'episode')) continue;
         got.add(o);
@@ -75,6 +76,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
     }
     if (got.length >= 5) return got;
     final List<Object> all = movies ? await sift.movies(s.movies) : await sift.series(s.series);
+    all.removeWhere((o) => s.taste(Reco.keyOf(o)) < 0);
     final good = all.where((o) => _rating(o) >= 6 && _poster(o).isNotEmpty).toList();
     return [...got, ...(good.length >= 5 ? good : all).where((o) => ids.add(_id(o)))];
   }
