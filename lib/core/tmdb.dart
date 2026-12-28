@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_state.dart';
 import 'errors.dart';
 import 'models.dart';
+import 'quiz.dart' show QuizTitle;
 
 /// Un titre renvoyé par TMDB.
 class TmdbItem {
@@ -224,6 +225,24 @@ class Tmdb {
           }
         );
       });
+
+  /// Prochain épisode annoncé d'une série : (saison, numéro, date de diffusion).
+  static Future<(int, int, String)?> nextEpisode(int tv) async {
+    final j = await _get('/tv/$tv', {'language': 'fr-FR'}), n = j?['next_episode_to_air'];
+    return n is Map && asStr(n['air_date']).isNotEmpty ? (asInt(n['season_number']), asInt(n['episode_number']), asStr(n['air_date'])) : null;
+  }
+
+  /// Titres très connus, avec image et résumé (pour le quiz).
+  static Future<List<QuizTitle>> famous(String type, int page, {bool kids = false}) async =>
+      await _once('famous.$type.$page.$kids', () async {
+        final j = await _get('/discover/$type', {'language': 'fr-FR', 'sort_by': 'vote_count.desc', 'page': '$page', 'include_adult': 'false', if (kids) 'with_genres': type == 'movie' ? '16|10751' : '16|10762'});
+        if (j == null) return null;
+        return [
+          for (final r in ((j['results'] as List?) ?? const []).whereType<Map>())
+            QuizTitle(asInt(r['id']), asStr(r['title'] ?? r['name']), yearOf(asStr(r['release_date'] ?? r['first_air_date'])), asStr(r['overview']), img(r['backdrop_path'], 1280), movie: type == 'movie')
+        ];
+      }) ??
+      const [];
 
   static Map<int, String>? _logos;
 

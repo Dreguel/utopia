@@ -914,7 +914,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                         children: [
                                           Text(season == 0 ? 'Bonus' : 'Saison $season',
                                               style: const TextStyle(
-                                                  color: Colors.black, fontWeight: FontWeight.w800, fontSize: 14.5)),
+                                                  color: Colors.black, shadows: [], fontWeight: FontWeight.w800, fontSize: 14.5)),
                                           const SizedBox(width: 4),
                                           const Icon(Icons.expand_more_rounded, color: Colors.black, size: 22),
                                         ],
@@ -1121,6 +1121,7 @@ class _SeasonTab extends StatelessWidget {
           label,
           style: TextStyle(
             color: selected ? Colors.black : Colors.white70,
+            shadows: selected ? const [] : null,
             fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
             fontSize: 14.5,
           ),

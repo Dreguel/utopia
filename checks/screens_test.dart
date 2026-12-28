@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/models.dart';
+import 'package:onde/core/native.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/sports.dart';
 import 'package:onde/core/theme.dart';
@@ -33,7 +34,15 @@ import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:onde/core/room.dart';
+import 'package:onde/core/tv_link.dart';
+import 'package:onde/screens/match_screen.dart';
+import 'package:onde/screens/quiz_screen.dart';
+import 'package:onde/screens/remote_screen.dart';
+import 'package:onde/widgets/screensaver.dart';
+import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/screens/surprise_screen.dart';
+import 'package:onde/screens/sync_screen.dart';
 import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -363,6 +372,144 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await settle(tester, 12); // le petit message s'efface
       });
+
+      testWidgets('synchro et test de connexion', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const SyncScreen());
+        expect(find.text('Créer un code'), findsOneWidget);
+        await pumpScreen(tester, const SpeedScreen());
+        await settle(tester, 6);
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 40);
+      });
+
+      testWidgets('on regarde quoi : une partie à deux, jusqu’au match', (tester) async {
+        await setDevice(tester, d);
+        String? salle;
+        var rev = 0;
+        Room.debugCall = (f, a) async {
+          if (f == 'utopia_lire') return rev == 0 ? null : {'rev': rev, if (rev > (a['p_rev'] as int)) 'contenu': salle};
+          salle = a['p_contenu'] as String;
+          return {'ok': true, 'rev': ++rev};
+        };
+        addTearDown(() => Room.debugCall = null);
+        await pumpScreen(tester, const MatchScreen());
+        await tester.ensureVisible(find.text('Lancer une partie'));
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Lancer une partie'));
+          for (var i = 0; i < 40 && find.byIcon(Icons.favorite_rounded).evaluate().isEmpty; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 150));
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+        });
+        expect(find.text('Donne ce code à l’autre :'), findsOneWidget);
+        for (var i = 0; i < 3; i++) {
+          await tester.runAsync(() async {
+            await tester.tap(find.byIcon(i == 1 ? Icons.close_rounded : Icons.favorite_rounded));
+            for (var k = 0; k < 6; k++) {
+              await tester.pump(const Duration(milliseconds: 100));
+              await Future<void>.delayed(const Duration(milliseconds: 60));
+            }
+          });
+        }
+        expect(find.textContaining('4 / '), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 10);
+      });
+
+      testWidgets('télécommande du téléphone', (tester) async {
+        await setDevice(tester, d);
+        final recu = <String>[];
+        TvLink.debugTv = (path, body) {
+          if (body != null) recu.add('$path ${(body as Map).values.join(',')}');
+          return path == '/bonjour' ? {'app': 'utopia', 'name': 'TV du salon'} : {'open': true, 'playing': true, 'pos': 600, 'dur': 5400, 'titre': longTitle, 'champ': true, 'texte': ''};
+        };
+        addTearDown(() => TvLink.debugTv = null);
+        await pumpScreen(tester, const RemoteScreen());
+        expect(find.text('TV du salon'), findsOneWidget);
+        await tester.ensureVisible(find.text('OK'));
+        await tester.tap(find.text('OK'));
+        await tester.enterText(find.byType(TextField), 'avatar');
+        await settle(tester, 2);
+        expect(recu, containsAll(['/touche ok', '/texte avatar,false']));
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('quiz à deux joueurs, puis écran de veille', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const QuizScreen());
+        await tester.ensureVisible(find.text('2 joueurs'));
+        await tester.tap(find.text('2 joueurs'));
+        await settle(tester, 3);
+        for (var i = 0; i < 14 && find.text('Rejouer').evaluate().isEmpty; i++) {
+          final c = find.byWidgetPredicate((w) => w.key is ValueKey<String> && RegExp(r'^\d+-\d$').hasMatch((w.key as ValueKey<String>).value));
+          expect(c, findsNWidgets(4));
+          await tester.ensureVisible(c.at(i % 4));
+          await tester.tap(c.at(i % 4));
+          await settle(tester, 2);
+          final next = find.byIcon(Icons.arrow_forward_rounded);
+          await tester.ensureVisible(next);
+          await tester.tap(next);
+          await settle(tester, 2);
+        }
+        expect(find.text('Rejouer'), findsOneWidget);
+        await pumpScreen(tester, Screensaver(pictures: Screensaver.pick()));
+        await settle(tester, 60);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      if (d.tv) {
+        testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient puis ouvre le menu', (tester) async {
+          await setDevice(tester, d);
+          Native.isTv = Native.canListen = true;
+          addTearDown(() => Native.isTv = Native.canListen = false);
+          await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: buildTheme(), shortcuts: tvShortcuts, home: const Shell()));
+          await settle(tester, 10);
+          // À la télécommande : l'onglet Recherche du menu, puis OK
+          FocusManager.instance.rootScope.descendants.firstWhere((n) => n.debugLabel == 'menu-5').requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 300));
+          FocusManager.instance.rootScope.descendants.firstWhere((n) => n.debugLabel == 'menu-5').requestFocus();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.sendKeyEvent(LogicalKeyboardKey.select);
+          await settle(tester, 10);
+          FocusNode f() => FocusManager.instance.primaryFocus!;
+          bool champ() => f().context!.findAncestorStateOfType<EditableTextState>() != null;
+          expect(champ(), isTrue, reason: 'ouverture : ${f()} ${f().context!.widget} ${(f().context as Element).debugGetCreatorChain(14)}');
+          Future<void> touche(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 700));
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+
+          await touche(LogicalKeyboardKey.arrowRight);
+          expect(champ(), isFalse, reason: 'le micro');
+          await touche(LogicalKeyboardKey.arrowLeft);
+          expect(champ(), isTrue, reason: 'retour au champ');
+          await touche(LogicalKeyboardKey.arrowLeft);
+          expect('${f().debugLabel}', startsWith('menu-'));
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 2));
+        });
+        testWidgets('accueil : une ligne qui apparaît au-dessus ne chasse pas la sélection', (tester) async {
+          await setDevice(tester, d);
+          final s = AppState.I;
+          s.favorites.clear();
+          await pumpScreen(tester, const HomeScreen());
+          for (var i = 0; i < 4; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          final l = await s.addList('Nouvelle');
+          for (final m in s.movies.take(8)) {
+            await s.toggleInList(l, 'movie:${m.id}');
+          }
+          s.favorites.addAll({'live:1', 'live:4', 'movie:1001', 'series:5002'});
+          await s.setTaste('movie:1002', 1);
+          await settle(tester, 10);
+          expect(FocusManager.instance.primaryFocus!.rect.overlaps(Offset.zero & Size(d.w, d.h)), isTrue);
+        });
+      }
 
       testWidgets('avis et listes', (tester) async {
         await setDevice(tester, d);

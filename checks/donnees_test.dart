@@ -1,19 +1,31 @@
 // Lecture de réponses abîmées : aucune ne doit faire perdre tout un catalogue ni planter.
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:onde/core/airdates.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/subs_online.dart';
+import 'package:onde/screens/match_screen.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
 import 'package:onde/core/genre_tags.dart';
+import 'package:onde/core/kid_time.dart';
 import 'package:onde/core/matches.dart';
+import 'package:onde/core/quiz.dart';
+import 'package:onde/widgets/screensaver.dart';
 import 'package:onde/core/reco.dart';
 import 'package:onde/core/reminders.dart';
+import 'package:onde/core/room.dart';
 import 'package:onde/core/spare.dart';
+import 'package:onde/core/sync.dart';
 import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/core/shelf.dart';
 import 'package:onde/core/tmdb.dart';
@@ -190,6 +202,190 @@ void main() {
     expect(t(true, true, false, false, film: 0).verdict, contains('refuse'));
     expect(t(true, true, true, false).verdict, contains('sauf cette chaîne'));
   });
+  group('synchro', () {
+    Map<String, dynamic> e(int at, {int pos = 100}) => {'type': 'movie', 'pos': pos, 'dur': 6000, 'done': false, 'at': at};
+    Map<String, dynamic> v({Map p = const {}, List f = const [], Map t = const {}, List l = const [], List c = const []}) => {'p': p, 'f': f, 't': t, 'l': l, 'c': c, 'w': {}, 'd': {}};
+    Map liste(String id, String n, List<String> k) => {'id': id, 'name': n, 'keys': k};
+
+    test('première liaison : tout est réuni, le plus récent gagne', () {
+      final m = SyncMerge.all(null, v(p: {'a': e(5, pos: 50), 'b': e(1)}, f: ['x', 'y'], l: [liste('1', 'Dimanche', ['a'])]), v(p: {'a': e(9, pos: 90), 'c': e(2)}, f: ['y', 'z'], l: [liste('2', 'dimanche', ['b'])]));
+      expect((m['p'] as Map).keys.toSet(), {'a', 'b', 'c'});
+      expect(m['p']['a']['pos'], 90);
+      expect((m['f'] as List).toSet(), {'x', 'y', 'z'});
+      expect(m['l'], [{'id': '2', 'name': 'Dimanche', 'keys': ['a', 'b']}]);
+    });
+    test('ensuite : ajouts et retraits des deux côtés', () {
+      final commun = v(p: {'a': e(5), 'b': e(5), 'c': e(5)}, f: ['x', 'y'], t: {'k': 1}, l: [liste('1', 'A', ['m', 'n'])]);
+      final base = SyncMerge.base(commun);
+      final moi = v(p: {'b': e(5), 'c': e(8)}, f: ['x', 'n'], t: {'k': -1}, l: [liste('1', 'Renommée', ['m', 'n', 'o'])]);
+      final lui = v(p: {'a': e(5), 'c': e(5), 'd': e(9)}, f: ['x', 'y', 'z'], t: {'k': 1, 'q': 1}, l: [liste('1', 'A', ['n']), liste('9', 'B', ['w'])]);
+      final m = SyncMerge.all(base, moi, lui);
+      expect((m['p'] as Map).keys.toSet(), {'c', 'd'}, reason: 'a retiré ici, b retiré là-bas');
+      expect(m['p']['c']['at'], 8);
+      expect((m['f'] as List).toSet(), {'x', 'n', 'z'});
+      expect(m['t'], {'k': -1, 'q': 1});
+      expect((m['l'] as List).first, {'id': '1', 'name': 'Renommée', 'keys': ['n', 'o']});
+      expect((m['l'] as List).length, 2);
+      // Relancé depuis : le retrait de l'autre ne l'efface pas
+      expect((SyncMerge.all(base, v(p: {'a': e(7)}), v())['p'] as Map).keys, ['a']);
+      // Dans l'autre sens, même résultat ; et refaire la fusion ne change plus rien
+      expect(SyncMerge.same(SyncMerge.all(SyncMerge.base(m), m, m), m), isTrue);
+    });
+    test('chiffrement : illisible sans le code, codes propres', () async {
+      final r = await Room.open('7KQ2M-X9FTP', 'compte'), autre = await Room.open('7KQ2MX9FTQ', 'compte'), ailleurs = await Room.open('7KQ2MX9FTP', 'autre compte');
+      expect(r.id.length, 64);
+      expect({r.id, autre.id, ailleurs.id}.length, 3);
+      expect((await Room.open(' 7kq2mx9ftp ', 'compte')).id, r.id);
+      final t = await Room.seal({'titre': 'Secret'}, r.secret);
+      expect(t, isNot(contains('Secret')));
+      expect(await Room.unseal(t, r.secret), {'titre': 'Secret'});
+      expect(() => Room.unseal(t, autre.secret), throwsA(anything));
+      expect(Room.newCode(10), matches(RegExp('^[${Room.alphabet}]{10}\$')));
+    });
+    test('deux appareils, une coupure et un effacement', () async {
+      setupCatalog();
+      final salles = <String, (int, String)>{};
+      var coupe = false;
+      Room.debugCall = (f, a) async {
+        if (coupe) throw const SocketException('coupé');
+        final id = a['p_id'] as String, s = salles[id];
+        if (f == 'utopia_effacer') return salles.remove(id) == null ? null : null;
+        if (f == 'utopia_lire') return s == null ? null : {'rev': s.$1, if (s.$1 > (a['p_rev'] as int)) 'contenu': s.$2};
+        if ((s?.$1 ?? 0) != a['p_rev']) return {'ok': false, 'rev': s!.$1, 'contenu': s.$2};
+        salles[id] = ((s?.$1 ?? 0) + 1, a['p_contenu'] as String);
+        return {'ok': true, 'rev': salles[id]!.$1};
+      };
+      final s = AppState.I, y = Sync.I;
+      addTearDown(() {
+        y.stop();
+        Room.debugCall = null;
+      });
+      await y.open();
+      expect(y.on, isFalse);
+      expect(await y.link('ABCDE'), contains('10'));
+      expect(await y.link('7KQ2MX9FTP'), contains('n’existe pas'));
+      expect(await y.link('7KQ2MX9FTP', create: true), isNull);
+      expect(y.on, isTrue);
+      final salle = await Room.open('7KQ2MX9FTP', s.current!.id);
+      var (rev, data) = await salle.read();
+      expect((data['p'] as Map).containsKey('movie:1007'), isTrue);
+      expect(jsonEncode(data), isNot(contains(s.current!.password)));
+      // L'autre appareil avance un film, en retire un et ajoute un favori
+      data['p']['movie:1050'] = {'type': 'movie', 'id': 1050, 'title': 'De la chambre', 'pos': 900, 'dur': 6000, 'done': false, 'at': DateTime.now().millisecondsSinceEpoch};
+      (data['p'] as Map).remove('movie:1007');
+      (data['f'] as List).add('movie:1050');
+      (data['w'] as Map)['autre'] = {'2024': {'from': 1, 'd': {'0101': 7200}, 'h': {'1-20': 7200}, 't': {'movie:1050': {'n': 'De la chambre', 'i': '', 's': 7200}}, 'f': {}}};
+      expect((await salle.write(rev, data)).$1, isTrue);
+      await y.sync();
+      expect(s.progressFor('movie:1050')?['pos'], 900);
+      expect(s.progressFor('movie:1007'), isNull);
+      expect(s.isFav('movie:1050'), isTrue);
+      expect((await WatchLog.I.year(2024)).seconds, 7200);
+      // Rien de neuf : rien n'est renvoyé
+      final avant = salles[salle.id]!.$1;
+      await y.sync();
+      expect(salles[salle.id]!.$1, avant);
+      // Coupure, changement, retour
+      coupe = true;
+      await s.toggleFav('movie:1060');
+      await y.sync();
+      expect(y.error, isNotEmpty);
+      coupe = false;
+      await y.sync();
+      (rev, data) = await salle.read();
+      expect(data['f'], contains('movie:1060'));
+      // Effacé depuis l'autre appareil : on garde tout ici
+      final n = s.progress.length;
+      await salle.erase();
+      await y.sync();
+      expect((y.on, s.progress.length), (false, n));
+    });
+  });
+  test('on regarde quoi : un match quand tout le monde aime', () {
+    const c = [MatchCard('movie:1', 'A', '2001', '', 7), MatchCard('movie:2', 'B', '', '', 0), MatchCard('series:3', 'C', '', '', 0)];
+    final seul = MatchGame(c, {'moi': {'movie:1': true}});
+    expect(seul.matches, isEmpty);
+    final lui = MatchGame.fromJson(jsonDecode(jsonEncode(MatchGame(c, {'moi': {}, 'lui': {'movie:1': true, 'movie:2': false}}).toJson())) as Map);
+    final g = seul.merge(lui);
+    expect(g.matches.map((x) => x.key), ['movie:1']);
+    expect(g.votes['moi'], {'movie:1': true});
+    expect(g.merge(MatchGame(c, {'trois': {}})).matches, isEmpty);
+    setupCatalog();
+    expect((MatchCard('movie:1001', 'Film numéro 1', '', '', 0).local as Movie).id, 1001);
+  });
+  test('sorties d’épisodes : séries suivies, à 19 h', () async {
+    setupCatalog();
+    final s = AppState.I, now = DateTime.now();
+    s.progress['ep:1'] = {'type': 'episode', 'seriesId': 5009, 'at': now.millisecondsSinceEpoch};
+    s.progress['ep:2'] = {'type': 'episode', 'seriesId': 5010, 'at': now.subtract(const Duration(days: 200)).millisecondsSinceEpoch};
+    expect(AirDates.followed().map((x) => x.id), [5009, 5002]);
+    expect(AirDates.moment('2027-01-04', DateTime(2026, 12, 28)), DateTime(2027, 1, 4, 19));
+    expect(AirDates.moment('2026-12-28', DateTime(2026, 12, 28, 20)), isNull);
+    expect(AirDates.moment(''), isNull);
+  });
+  test('sous-titres en ligne : français d’abord, vieux fichiers lisibles', () async {
+    await AppState.I.setOpt('subsKey', 'cle');
+    addTearDown(() => SubsOnline.debugClient = null);
+    Map sub(int id, String l, int n, {bool ai = false}) => {'attributes': {'language': l, 'download_count': n, 'release': 'R$id', 'ai_translated': ai, 'files': [{'file_id': id}]}};
+    SubsOnline.debugClient = MockClient((r) async {
+      expect(r.url.query, contains('parent_tmdb_id=99'));
+      expect(r.headers['Api-Key'], 'cle');
+      return http.Response(jsonEncode({'data': [sub(1, 'en', 900), sub(2, 'fr', 5), sub(3, 'fr', 80), sub(4, 'fr', 999, ai: true), {'attributes': {}}]}), 200);
+    });
+    expect((await SubsOnline.search(tmdb: 99, season: 1, episode: 2)).map((x) => x.file), [3, 2, 4, 1]);
+    expect(SubsOnline.text([0x4C, 0x92, 0xE9, 0x74, 0xE9]), 'L’été');
+    expect(SubsOnline.text(utf8.encode('été')), 'été');
+  });
+  test('temps d’écran : limite du jour, heure du coucher, rallonge', () async {
+    setupCatalog();
+    final s = AppState.I, avant = s.profile, d = DateTime(2026, 11, 4, 17);
+    s.profile = Profile(id: 'gosse', name: 'Tom', kids: true);
+    addTearDown(() {
+      s.profile = avant;
+      WatchLog.I.forget();
+    });
+    WatchLog.I.forget();
+    expect(await KidTime.left(now: d), isNull);
+    await s.setOpt('kidLimit#gosse', 60);
+    expect(await KidTime.left(now: d), const Duration(hours: 1));
+    await WatchLog.I.watched('movie:1001', 'F', '', const {'type': 'movie'}, 50 * 60, now: d);
+    expect(await KidTime.left(now: d), const Duration(minutes: 10));
+    expect(await KidTime.left(now: d, extra: 700), Duration.zero);
+    await KidTime.extend(15, now: d);
+    expect(await KidTime.left(now: d), const Duration(minutes: 25));
+    expect(await KidTime.left(now: d.add(const Duration(days: 1))), const Duration(hours: 1), reason: 'le lendemain, tout repart');
+    await s.setOpt('kidLimit#gosse', 0);
+    await s.setOpt('kidNight#gosse', 1230);
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 20)), const Duration(minutes: 30));
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 21)), Duration.zero);
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 3)), Duration.zero);
+    await KidTime.extend(15, now: DateTime(2026, 11, 5, 21));
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 21, 5)), const Duration(minutes: 10));
+    s.profile = avant;
+    expect(await KidTime.left(now: d), isNull, reason: 'les adultes ne sont pas concernés');
+  });
+  test('quiz : une seule bonne réponse, jamais le titre dans le résumé', () {
+    final l = [for (var i = 0; i < 30; i++) QuizTitle(i, 'Titre Fameux $i', '${1980 + i}', 'Dans Titre Fameux $i, un héros part à l’aventure et rien ne se passe comme prévu, vraiment rien.', i.isEven ? 'img$i' : '')];
+    for (var g = 0; g < 40; g++) {
+      final q = Quiz.build(l, 12, math.Random(g), actors: {for (var i = 0; i < 30; i++) i: 'Acteur $i'}, otherActors: [for (var i = 0; i < 30; i++) 'Acteur $i']);
+      expect(q.length, 12);
+      expect(q.map((x) => x.kind).toSet().length, greaterThan(2));
+      for (final x in q) {
+        expect(x.choices.toSet().length, 4, reason: '${x.choices}');
+        expect(x.right, inInclusiveRange(0, 3));
+        if (x.kind == AskKind.plot) expect(x.text.toLowerCase(), isNot(contains('fameux')));
+        if (x.kind == AskKind.picture) expect(x.image, isNotEmpty);
+      }
+    }
+    expect(Quiz.build(l.take(2).toList(), 5, math.Random(1)), everyElement(predicate((QuizAsk x) => x.kind == AskKind.year)));
+    expect([Quiz.points(true, 0), Quiz.points(true, 1), Quiz.points(false, 0)], [200, 100, 0]);
+  });
+  test('écran de veille : de vraies images, sans doublon', () {
+    setupCatalog();
+    final l = Screensaver.pick();
+    expect(l.length, greaterThan(2));
+    expect(l.map((p) => p.$1).toSet().length, l.length);
+  });
   test('minuterie', () {
     final t = DateTime(2026, 12, 28, 23);
     Bedtime.minutes(30, now: t);
@@ -199,6 +395,29 @@ void main() {
     expect((Bedtime.at, Bedtime.on), (null, true));
     Bedtime.off();
     expect(Bedtime.on, isFalse);
+  });
+  test('fêtes : les bonnes dates, et l’apparence revient après', () async {
+    expect([for (final y in [2026, 2027, 2028, 2030]) AppState.easter(y)], [DateTime(2026, 4, 5), DateTime(2027, 3, 28), DateTime(2028, 4, 16), DateTime(2030, 4, 21)]);
+    String? f(int m, int d) => AppState.feteOf(DateTime(2027, m, d, 23, 30));
+    expect([f(2, 13), f(2, 14), f(2, 15), f(3, 27), f(3, 28), f(3, 29), f(3, 30), f(6, 21), f(6, 23), f(10, 29), f(10, 31), f(11, 1), f(12, 25)],
+        [null, 'valentin', null, null, 'paques', 'paques', null, 'ete', null, null, 'halloween', null, 'noel']);
+    setupCatalog();
+    final s = AppState.I;
+    addTearDown(() => AppState.clock = null);
+    AppState.clock = () => DateTime(2027, 10, 29, 12);
+    s.checkSeason();
+    await s.applyLook(const Look(uiSize: 2));
+    AppState.clock = () => DateTime(2027, 10, 31, 12);
+    s.checkSeason();
+    expect((s.look.fall, s.look.uiSize, s.lookName, s.introStyle), ('halloween', 2, 'UTOPIA HALLOWEEN', 'halloween'));
+    await s.setOpt('seasonThemes', false);
+    s.checkSeason();
+    expect((s.look.fall, s.introStyle), ('', 'eclipse'));
+    await s.setOpt('seasonThemes', true);
+    AppState.clock = () => DateTime(2027, 11, 1, 0, 5);
+    s.checkSeason();
+    expect(s.look.sameAs(const Look(uiSize: 2)), isTrue);
+    await s.applyLook(const Look());
   });
   test('Noël se met tout seul les 24 et 25, puis l’apparence habituelle revient', () async {
     final s = AppState.I;

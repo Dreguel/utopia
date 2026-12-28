@@ -7,6 +7,7 @@ import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/fluidity.dart';
 import '../core/image_cache.dart';
+import '../core/kid_time.dart';
 import '../core/backup.dart';
 import '../core/errors.dart';
 import '../core/launcher.dart';
@@ -14,17 +15,23 @@ import '../core/look.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../core/reminders.dart';
+import '../core/subs_online.dart';
+import '../core/sync.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
+import '../widgets/list_menu.dart';
 import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
+import '../widgets/screensaver.dart';
 import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
+import 'remote_screen.dart';
 import 'speed_screen.dart';
+import 'sync_screen.dart';
 import 'year_screen.dart';
 
 /// Une rubrique des réglages.
@@ -36,12 +43,13 @@ class _Sec {
   const _Sec(this.id, this.title, this.hint, this.icon);
 }
 
-const _sections = [
+const _allSections = [
   _Sec('profil', 'Profil', 'Qui regarde, profils', Icons.person_rounded),
   _Sec('compte', 'Compte et abonnement', 'Expiration, mise à jour du catalogue', Icons.account_circle_rounded),
   _Sec('mesvideos', 'Mes vidéos', 'Tes films à toi, via Google Drive', Icons.video_library_rounded),
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
+  _Sec('telecommande', 'Télécommande', 'Piloter UTOPIA sur la TV avec ce téléphone', Icons.settings_remote_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
   _Sec('apparence', 'Apparence', 'Thème, couleur, fond, taille (par profil)', Icons.palette_rounded),
   _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
@@ -50,6 +58,8 @@ const _sections = [
   _Sec('perf', 'Performances et stockage', 'Fluidité, cache', Icons.speed_rounded),
   _Sec('apropos', 'À propos', 'Version, mises à jour, aide', Icons.info_rounded),
 ];
+
+List<_Sec> get _sections => [for (final s in _allSections) if (s.id != 'telecommande' || !Native.isTv) s];
 
 String _two(int n) => n.toString().padLeft(2, '0');
 String _date(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
@@ -434,7 +444,7 @@ class _SectionBody extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(s.profile.name,
-                          style: TextStyle(color: f ? Colors.black : Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                          style: TextStyle(color: f ? Colors.black : Colors.white, shadows: f ? const [] : null, fontSize: 18, fontWeight: FontWeight.w800)),
                       Text(
                           s.profile.kids
                               ? 'Profil enfant · appuie pour changer de profil'
@@ -453,6 +463,16 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Tes heures, tes films, tes séries et tes records',
             chevron: true,
             onTap: () => openYear(context),
+          ),
+          ListenableBuilder(
+            listenable: Sync.I,
+            builder: (_, __) => _Row(
+              icon: Icons.sync_rounded,
+              title: 'Synchroniser mes appareils',
+              subtitle: Sync.I.on ? 'Activée. Même progression et mêmes listes partout.' : 'Reprends sur ton téléphone ce que tu as commencé sur la TV',
+              chevron: true,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncScreen())),
+            ),
           ),
           _Row(
             icon: Icons.manage_accounts_rounded,
@@ -570,6 +590,16 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Un compte à rebours apparaît pendant le générique de fin',
             toggle: s.autoNext,
             onTap: () => s.setOpt('autoNext', !s.autoNext),
+          ),
+          _Row(
+            icon: Icons.subtitles_outlined,
+            title: 'Sous-titres en ligne',
+            subtitle: 'Clé gratuite : crée un compte sur opensubtitles.com, puis « API consumers » et « New consumer »',
+            value: SubsOnline.key.isEmpty ? 'Aucune clé' : 'Clé ajoutée',
+            onTap: () async {
+              final k = await askText(context, title: 'Clé OpenSubtitles', initial: SubsOnline.key, helper: 'Plus simple depuis le téléphone, avec la télécommande UTOPIA', max: 80);
+              if (k != null) await s.setOpt('subsKey', k);
+            },
           ),
           _Row(
             icon: Icons.weekend_outlined,
@@ -746,6 +776,17 @@ class _SectionBody extends StatelessWidget {
           ),
         ];
 
+      case 'telecommande':
+        return [
+          _Row(
+            icon: Icons.settings_remote_rounded,
+            title: 'Ouvrir la télécommande',
+            subtitle: 'Flèches, OK, retour, son, et le clavier du téléphone pour écrire sur la TV',
+            chevron: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RemoteScreen())),
+          ),
+        ];
+
       case 'accueil':
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
@@ -757,6 +798,7 @@ class _SectionBody extends StatelessWidget {
           MapEntry('mylist', 'Ma liste'),
           MapEntry('newmovies', 'Films ajoutés récemment'),
           MapEntry('newseries', 'Séries mises à jour'),
+          MapEntry('games', 'À plusieurs (quiz, on regarde quoi)'),
           MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
           MapEntry('categories', 'Lignes par genre (action, comédies…)'),
           MapEntry('anime', 'Animés'),
@@ -773,6 +815,22 @@ class _SectionBody extends StatelessWidget {
               toggle: !hidden.contains(r.key),
               onTap: () => s.setRailHidden(r.key, !hidden.contains(r.key)),
             ),
+          if (Native.isTv)
+            _Row(
+              icon: Icons.photo_size_select_actual_outlined,
+              title: 'Écran de veille',
+              subtitle: 'Les images de tes films et l’heure, quand on ne touche à rien',
+              value: const {0: 'Jamais', 2: '2 min', 5: '5 min', 10: '10 min', 20: '20 min'}[IdleWatch.delay] ?? '${IdleWatch.delay} min',
+              onTap: () => _pick(context, 'Écran de veille', const [MapEntry(0, 'Jamais'), MapEntry(2, 'Après 2 minutes'), MapEntry(5, 'Après 5 minutes'), MapEntry(10, 'Après 10 minutes'), MapEntry(20, 'Après 20 minutes')], IdleWatch.delay, (v) => s.setOpt('veille', v)),
+            ),
+          const _Group('Alertes'),
+          _Row(
+            icon: Icons.notifications_active_outlined,
+            title: 'Nouveaux épisodes',
+            subtitle: Native.canNotify ? 'Une notification le jour où un épisode de tes séries sort' : 'Un message à l’ouverture quand tes séries ont un nouvel épisode',
+            toggle: s.episodeAlerts,
+            onTap: () => s.setOpt('episodeAlerts', !s.episodeAlerts),
+          ),
           const _Group('Animations'),
           _Row(
             icon: Icons.animation_rounded,
@@ -807,6 +865,17 @@ class _SectionBody extends StatelessWidget {
       case 'apparence':
         return [
           ...lookPickers(context, autofocus: false),
+          const _Group('Fêtes'),
+          _Row(
+            icon: Icons.celebration_outlined,
+            title: 'Thèmes de fête automatiques',
+            subtitle: 'Noël, Saint-Valentin, Pâques, été et Halloween, le jour même. Ton apparence revient toute seule après.',
+            toggle: s.seasonThemes,
+            onTap: () async {
+              await s.setOpt('seasonThemes', !s.seasonThemes);
+              s.checkSeason();
+            },
+          ),
           if (Native.canSwitchIcon) ...[const _Group("Icône de l'appli"), const _IconChooser()],
         ];
 
@@ -896,6 +965,31 @@ class _SectionBody extends StatelessWidget {
                 if (context.mounted) showToast(context, 'Code PIN supprimé');
               },
             ),
+          const _Group('Temps d’écran des enfants'),
+          if (!s.profiles.any((p) => p.kids))
+            const _Row(icon: Icons.child_care_rounded, title: 'Aucun profil enfant', subtitle: 'Crée-en un dans Profil > Ajouter ou modifier des profils'),
+          for (final p in s.profiles.where((p) => p.kids)) ...[
+            _Row(
+              icon: Icons.hourglass_bottom_rounded,
+              title: '${p.name} : par jour',
+              subtitle: has ? 'Un adulte peut accorder 15 minutes de plus avec le code' : 'Crée un code PIN pour que l’enfant ne puisse pas changer la limite',
+              value: KidTime.limits[KidTime.limit(p.id)] ?? '',
+              onTap: () async {
+                if (!await parentOnly(context, 'Pour changer le temps d’écran') || !context.mounted) return;
+                _pick(context, 'Temps par jour pour ${p.name}', KidTime.limits.entries.toList(), KidTime.limit(p.id), (v) => s.setOpt('kidLimit#${p.id}', v));
+              },
+            ),
+            _Row(
+              icon: Icons.nightlight_outlined,
+              title: '${p.name} : heure limite le soir',
+              subtitle: 'Plus rien ne se lance ensuite, jusqu’à 6 h du matin',
+              value: KidTime.nights[KidTime.night(p.id)] ?? '',
+              onTap: () async {
+                if (!await parentOnly(context, 'Pour changer l’heure limite') || !context.mounted) return;
+                _pick(context, 'Heure limite pour ${p.name}', KidTime.nights.entries.toList(), KidTime.night(p.id), (v) => s.setOpt('kidNight#${p.id}', v));
+              },
+            ),
+          ],
         ];
 
       case 'mesvideos':

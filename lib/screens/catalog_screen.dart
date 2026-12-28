@@ -244,7 +244,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
             Icon(icon, size: 18, color: on ? C.on(C.accent) : null),
             if (label.isNotEmpty) ...[
               const SizedBox(width: 6),
-              Text(label, maxLines: 1, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: on ? C.on(C.accent) : null)),
+              Text(label, maxLines: 1, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: on ? C.on(C.accent) : null, shadows: on ? const [] : null)),
             ],
           ]),
         ),

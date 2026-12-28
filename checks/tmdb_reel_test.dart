@@ -36,6 +36,11 @@ void main() {
     final e = (await Tmdb.season(1396, 1))!;
     print('SAISON ${e.$1.length} caractères, ${e.$2.length} épisodes, « ${e.$2[1]} »');
     expect(e.$2[1]!.$2, isNotEmpty);
+    final celebres = await Tmdb.famous('movie', 1);
+    print('QUIZ ${celebres.take(8).map((e) => '${e.title} ${e.year}').join(', ')}');
+    expect(celebres.where((e) => e.image.isNotEmpty && e.plot.isNotEmpty).length, greaterThan(15));
+    print('SORTIE ${await Tmdb.nextEpisode(1396)} ${await Tmdb.nextEpisode(456)}'); // Breaking Bad : fini ; Les Simpson : toujours
+    expect(await Tmdb.nextEpisode(1396), isNull);
     final court = await Tmdb.discover('movie', const Sift(genre: 'Comédie', decade: 1990, length: 1, note: 7).tmdb(movie: true));
     print('FILTRE ${court.take(6).map((e) => '${e.title} ${e.year}').join(', ')}');
     expect(court.every((m) => m.year.startsWith('199')), isTrue);

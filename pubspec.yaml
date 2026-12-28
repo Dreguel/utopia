@@ -11,6 +11,7 @@ dependencies:
     sdk: flutter
   http: ^1.2.0
   crypto: ^3.0.0
+  cryptography: ^2.7.0
   shared_preferences: ^2.2.0
   cached_network_image: ^3.3.0
   flutter_cache_manager: ^3.3.0
@@ -55,6 +56,14 @@ flutter:
     - assets/intro_biblio.mp4
     - assets/intro_biblio_debout.mp4
     - assets/intro_biblio_mur.jpg
+    - assets/intro_valentin.mp4
+    - assets/intro_paques.mp4
+    - assets/intro_ete.mp4
+    - assets/intro_halloween.mp4
+    - assets/saison_coeurs.png
+    - assets/saison_fleurs.png
+    - assets/saison_ete.png
+    - assets/saison_halloween.png
     - assets/neige_flocons.png
     - assets/neige_sol1.webp
     - assets/neige_sol2.webp

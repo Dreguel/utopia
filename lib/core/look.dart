@@ -16,6 +16,7 @@ class Look {
   final int bgType; // 0 uni, 1 dégradé 2 couleurs, 2 dégradé 3 couleurs
   final int bgDirection; // 0..7 : ↓ ↘ → ↗ ↑ ↖ ← ↙
   final double bgIntensity; // 0..1 : force du dégradé par rapport au fond uni
+  final String fall; // saison : 'coeurs', 'fleurs', 'ete', 'halloween' (rien : '')
   final bool snow; // neige qui tombe et s'accumule (fond de Noël)
 
   // ---------------- Interface ----------------
@@ -69,6 +70,7 @@ class Look {
     this.bgDirection = 0,
     this.bgIntensity = 1,
     this.snow = false,
+    this.fall = '',
     this.radius = 1,
     this.borderWidth = 2,
     this.shadows = 1,
@@ -116,6 +118,7 @@ class Look {
     'newseries',
     'platforms',
     'categories',
+    'games',
     'anime',
   ];
 
@@ -151,6 +154,7 @@ class Look {
     int? bgDirection,
     double? bgIntensity,
     bool? snow,
+    String? fall,
     double? radius,
     double? borderWidth,
     double? shadows,
@@ -191,6 +195,7 @@ class Look {
         bgDirection: bgDirection ?? this.bgDirection,
         bgIntensity: bgIntensity ?? this.bgIntensity,
         snow: snow ?? this.snow,
+        fall: fall ?? this.fall,
         radius: radius ?? this.radius,
         borderWidth: borderWidth ?? this.borderWidth,
         shadows: shadows ?? this.shadows,
@@ -233,6 +238,7 @@ class Look {
         'bgDirection': bgDirection,
         'bgIntensity': bgIntensity,
         'snow': snow,
+        if (fall.isNotEmpty) 'fall': fall,
         'radius': radius,
         'borderWidth': borderWidth,
         'shadows': shadows,
@@ -318,6 +324,7 @@ class Look {
       bgDirection: i('bgDirection', d.bgDirection, 0, 7),
       bgIntensity: n('bgIntensity', d.bgIntensity, 0.2, 1),
       snow: b('snow', d.snow),
+      fall: const {'coeurs', 'fleurs', 'ete', 'halloween'}.contains(j['fall']) ? j['fall'] as String : '',
       radius: n('radius', d.radius, 0, 2),
       borderWidth: n('borderWidth', d.borderWidth, 1, 5),
       shadows: n('shadows', d.shadows, 0, 2),
@@ -382,13 +389,16 @@ class Look {
 
   FontWeight get sectionWeight => const [FontWeight.w600, FontWeight.w800, FontWeight.w900][titleWeight];
 
+  /// Quelque chose tombe derrière la page (neige ou saison).
+  bool get falling => snow || fall.isNotEmpty;
+
   String? get fontFamily => font == 0 ? 'Inter' : null;
 
   /// Dégradé d'arrière-plan (null = fond uni d'origine).
   Gradient? get backgroundGradient {
     final base = c('bg');
     // Neige sur un fond uni : le fond passe quand même derrière la page, la neige se glisse entre les deux
-    if (bgType == 0) return snow ? LinearGradient(colors: [base, base]) : null;
+    if (bgType == 0) return falling ? LinearGradient(colors: [base, base]) : null;
     Color mix(Color x) => Color.lerp(base, x, bgIntensity)!;
     final cols = [mix(c('bgGrad1')), mix(c('bgGrad2')), if (bgType == 2) mix(c('bgGrad3'))];
     const dirs = [
@@ -445,6 +455,46 @@ final builtInThemes = <LookTheme>[
         'navSelected': 0xFFFFD27A, 'progress': 0xFFFFD27A, 'badgeNew': 0xFF1E9E5A, 'muted': 0xFFE6BFC2, 'toast': 0xF25A0F19,
         'bgGrad1': 0xFF7C1020, 'bgGrad2': 0xFF40070E,
       }, base: const Look(bgType: 1, bgDirection: 0, bgIntensity: 1, snow: true))),
+  LookTheme(
+      'valentin',
+      'UTOPIA SAINT-VALENTIN',
+      _palette({
+        'bg': 0xFF2A0716, 'surface': 0xFF3B0E22, 'surface2': 0xFF4E172F, 'nav': 0xFF210511, 'navOpen': 0xFF210511,
+        'panel': 0xFF300A1A, 'sheet': 0xF72C0818, 'card': 0xFF451229, 'card2': 0xFF350C1F, 'tile': 0xFF5C1F39,
+        'tile2': 0xFF43132A, 'primary': 0xFFE8336D, 'secondary': 0xFFFFA9C1, 'tertiary': 0xFFFFC9A8,
+        'navSelected': 0xFFFF8FB0, 'progress': 0xFFFF5C8A, 'badgeNew': 0xFFE8336D, 'muted': 0xFFD9AEBC, 'toast': 0xF23B0E22,
+        'bgGrad1': 0xFF5A1030, 'bgGrad2': 0xFF22050F,
+      }, base: const Look(bgType: 1, bgDirection: 0, bgIntensity: 1, fall: 'coeurs'))),
+  LookTheme(
+      'paques',
+      'UTOPIA PÂQUES',
+      _palette({
+        'bg': 0xFF0E2119, 'surface': 0xFF173126, 'surface2': 0xFF224234, 'nav': 0xFF0A1A13, 'navOpen': 0xFF0A1A13,
+        'panel': 0xFF11271D, 'sheet': 0xF70F231A, 'card': 0xFF1C3A2D, 'card2': 0xFF142C21, 'tile': 0xFF2B5141,
+        'tile2': 0xFF1C3A2D, 'primary': 0xFF4FB37C, 'secondary': 0xFFFFE08A, 'tertiary': 0xFFF7B2CF,
+        'navSelected': 0xFFFFE08A, 'progress': 0xFFFFE08A, 'badgeNew': 0xFF4FB37C, 'muted': 0xFFAFC9BA, 'toast': 0xF2173126,
+        'bgGrad1': 0xFF24543D, 'bgGrad2': 0xFF0A1A13,
+      }, base: const Look(bgType: 1, bgDirection: 0, bgIntensity: 1, fall: 'fleurs'))),
+  LookTheme(
+      'ete',
+      'UTOPIA ÉTÉ',
+      _palette({
+        'bg': 0xFF0A2136, 'surface': 0xFF11304B, 'surface2': 0xFF1A4060, 'nav': 0xFF07192A, 'navOpen': 0xFF07192A,
+        'panel': 0xFF0C2740, 'sheet': 0xF70A2339, 'card': 0xFF153854, 'card2': 0xFF0E2A42, 'tile': 0xFF215073,
+        'tile2': 0xFF153854, 'primary': 0xFFFF8A3D, 'secondary': 0xFFFFD36B, 'tertiary': 0xFFFF6F61,
+        'navSelected': 0xFFFFD36B, 'progress': 0xFFFFC24A, 'badgeNew': 0xFFFF8A3D, 'muted': 0xFFA9C3D6, 'toast': 0xF211304B,
+        'bgGrad1': 0xFF1C5A7D, 'bgGrad2': 0xFF07192A,
+      }, base: const Look(bgType: 1, bgDirection: 0, bgIntensity: 1, fall: 'ete'))),
+  LookTheme(
+      'halloween',
+      'UTOPIA HALLOWEEN',
+      _palette({
+        'bg': 0xFF100818, 'surface': 0xFF1D1129, 'surface2': 0xFF2B1A3B, 'nav': 0xFF0B0511, 'navOpen': 0xFF0B0511,
+        'panel': 0xFF150B1F, 'sheet': 0xF712091B, 'card': 0xFF24152F, 'card2': 0xFF190E23, 'tile': 0xFF38234B,
+        'tile2': 0xFF24152F, 'primary': 0xFFFF7A1A, 'secondary': 0xFFFFB347, 'tertiary': 0xFFA66BFF,
+        'navSelected': 0xFFFF9A3D, 'progress': 0xFFFF7A1A, 'badgeNew': 0xFFFF7A1A, 'muted': 0xFFB6A3C6, 'toast': 0xF21D1129,
+        'bgGrad1': 0xFF38164F, 'bgGrad2': 0xFF0B0511,
+      }, base: const Look(bgType: 1, bgDirection: 0, bgIntensity: 1, fall: 'halloween'))),
   LookTheme(
       'premium',
       'UTOPIA PREMIUM',

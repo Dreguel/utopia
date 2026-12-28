@@ -72,6 +72,8 @@ def patch_android():
         tag = match.group(0)
         if "android:banner" not in tag:
             tag = tag.replace("<activity", '<activity\n            android:banner="@drawable/banner"', 1)
+        if "supportsPictureInPicture" not in tag:
+            tag = tag.replace("<activity", '<activity\n            android:supportsPictureInPicture="true"', 1)
         return tag
 
     m = re.sub(r'<activity\s[^>]*android:name="\.MainActivity"[^>]*>', act_attrs, m, count=1, flags=re.S)
@@ -136,6 +138,10 @@ def patch_android():
     </application>''', 1)
     if ".RappelReceiver" not in m:
         m = m.replace("</application>", '        <receiver android:name=".RappelReceiver" android:exported="false"/>\n    </application>', 1)
+    if "android.speech.action.RECOGNIZE_SPEECH" not in m:
+        # Android 11 et plus : sans cela, l'appli ne voit pas la reconnaissance vocale
+        q = '<intent><action android:name="android.speech.action.RECOGNIZE_SPEECH"/></intent>'
+        m = m.replace("<queries>", "<queries>\n        " + q, 1) if "<queries>" in m else m.replace("</manifest>", "    <queries>" + q + "</queries>\n</manifest>", 1)
     # Le lecteur gère lui-même l'orientation ; on évite que l'activité redémarre
     write(manifest_p, m)
     print("AndroidManifest.xml OK")
@@ -320,6 +326,56 @@ class RappelReceiver : android.content.BroadcastReceiver() {
 class MainActivity : FlutterActivity() {
     private var pendingPick: MethodChannel.Result? = null
     private var lecteur: MethodChannel.Result? = null
+    private var voix: MethodChannel.Result? = null
+    private var pipVoulu = false
+    private var canalUtopia: MethodChannel? = null
+
+    // ---------- Mini-fenêtre (téléphones) ----------
+    private fun ouvrePip(): Boolean {
+        if (Build.VERSION.SDK_INT < 26 || isTv() || !packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        return try {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build())
+        } catch (e: Exception) { false }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipVoulu) ouvrePip()
+    }
+
+    override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) {
+        super.onPictureInPictureModeChanged(on, c)
+        canalUtopia?.invokeMethod("pip", on)
+    }
+
+    // ---------- Télécommande du téléphone ----------
+    private fun touche(k: String) {
+        val a: android.app.Activity = LecteurActivity.current ?: this
+        val son = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+        val E = android.view.KeyEvent.KEYCODE_ENTER
+        val code = when (k) {
+            "haut" -> android.view.KeyEvent.KEYCODE_DPAD_UP
+            "bas" -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            "gauche" -> android.view.KeyEvent.KEYCODE_DPAD_LEFT
+            "droite" -> android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+            "ok" -> android.view.KeyEvent.KEYCODE_DPAD_CENTER
+            "menu" -> android.view.KeyEvent.KEYCODE_MENU
+            "lecture" -> android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            "son+" -> return son.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
+            "son-" -> return son.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+            "retour" -> { @Suppress("DEPRECATION") a.onBackPressed(); return }
+            else -> E
+        }
+        if (code == E) return
+        val t = android.os.SystemClock.uptimeMillis()
+        for (sens in intArrayOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+            a.dispatchKeyEvent(android.view.KeyEvent(t, t, sens, code, 0, 0, android.view.KeyCharacterMap.VIRTUAL_KEYBOARD, 0, android.view.KeyEvent.FLAG_FROM_SYSTEM, android.view.InputDevice.SOURCE_KEYBOARD))
+    }
+
+    private fun intentVoix() = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+        .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Dis un film, une série, une chaîne…")
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -422,6 +478,12 @@ class MainActivity : FlutterActivity() {
             r?.success(if (data == null) null else mapOf(
                 "pos" to data.getLongExtra("pos", 0L), "dur" to data.getLongExtra("dur", 0L), "ended" to data.getBooleanExtra("ended", false), "next" to data.getBooleanExtra("next", false),
                 "seen" to data.getBooleanExtra("seen", false), "error" to data.getStringExtra("error")))
+            return
+        }
+        if (requestCode == 4245) {
+            val r = voix
+            voix = null
+            r?.success(data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: "")
             return
         }
         if (requestCode != 4242) return
@@ -624,6 +686,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val canal = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "onde/update")
+        canalUtopia = canal
         LecteurActivity.ask = { canal.invokeMethod("apercu", it) }
         canal.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -720,6 +783,15 @@ class MainActivity : FlutterActivity() {
                         fadeIntroVideo(1f)
                     } else if (introBox != null) closeIntroVideo(true)
                     result.success(true)
+                }
+                "touche" -> { touche(call.argument<String>("k") ?: ""); result.success(true) }
+                "pipReady" -> { pipVoulu = call.argument<Boolean>("on") == true; result.success(true) }
+                "pipNow" -> result.success(ouvrePip())
+                "peutEcouter" -> result.success(intentVoix().resolveActivity(packageManager) != null)
+                "ecoute" -> {
+                    voix?.success("")
+                    voix = result
+                    try { startActivityForResult(intentVoix(), 4245) } catch (e: Exception) { voix = null; result.success("") }
                 }
                 "notifyAt" -> {
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)

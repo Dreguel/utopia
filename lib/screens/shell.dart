@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'dart:math' as math;
 import 'dart:async';
 
 import '../core/app_state.dart';
+import '../core/tv_link.dart';
 import '../core/look.dart';
 import '../core/backup.dart';
+import '../core/airdates.dart';
 import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/native.dart';
@@ -57,6 +60,8 @@ class _ShellState extends State<Shell> {
   final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
   DateTime? _exitArmed; // 1er appui sur Retour : « appuie encore pour quitter »
 
+  Timer? _alerts;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +70,16 @@ class _ShellState extends State<Shell> {
     });
     _scheduleDaily();
     AppState.I.rescheduleRefresh = _scheduleDaily;
+    // Une fois l'accueil installé : épisodes sortis, et ceux à venir
+    _alerts = Timer(const Duration(seconds: 25), () async {
+      if (!mounted) return;
+      final l = await AirDates.fresh();
+      if (mounted && l.isNotEmpty && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        final n = l.take(2).map((x) => showTitle(x.name)).join(' et ');
+        showToast(context, l.length > 2 ? 'Nouveaux épisodes : $n, et ${l.length - 2} autre${l.length > 3 ? 's' : ''}' : 'Nouvel épisode : $n', icon: Icons.fiber_new_rounded);
+      }
+      await AirDates.refresh();
+    });
     // Vérifie s'il existe une nouvelle version (Android uniquement)
     if (Updater.supported && AppState.I.autoUpdate) {
       Future.delayed(const Duration(seconds: 4), () {
@@ -94,6 +109,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    _alerts?.cancel();
     _daily?.cancel();
     if (AppState.I.rescheduleRefresh == _scheduleDaily) AppState.I.rescheduleRefresh = null;
     _content.dispose();
@@ -106,6 +122,10 @@ class _ShellState extends State<Shell> {
   void _onBack() {
     if (Shell.backHandler?.call() == true) return;
     final now = DateTime.now();
+    if (now.difference(TvLink.phoneBack) < const Duration(seconds: 1)) {
+      if (isWide(context) && !_SideNav.isOpen.value) _SideNav.focusMenu();
+      return;
+    }
     final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
     if (armed) {
       Native.exitApp();
@@ -509,7 +529,7 @@ class _SideNavState extends State<_SideNav> {
   Widget _row({required Widget leading, required Widget label, bool selected = false}) {
     return SizedBox(
       height: _tight ? 40 : 46,
-      child: Row(
+      child: LayoutBuilder(builder: (_, box) => Row(
         children: [
           AnimatedContainer(
             duration: Look.cur.dur(220),
@@ -519,7 +539,7 @@ class _SideNavState extends State<_SideNav> {
           ),
           // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
           SizedBox(
-            width: _SideNav.collapsed - 10,
+            width: math.min(_SideNav.collapsed - 10, box.maxWidth - 3), // bordure de sélection épaisse : un peu moins
             child: Center(
               child: selected && (Look.cur.navIndicator == 1 || Look.cur.navIndicator == 3)
                   ? Container(
@@ -547,7 +567,7 @@ class _SideNavState extends State<_SideNav> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

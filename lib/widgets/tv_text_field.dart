@@ -40,6 +40,11 @@ class TvTextField extends StatelessWidget {
             const DirectionalFocusIntent(TraversalDirection.down, ignoreTextFields: false),
         const SingleActivator(LogicalKeyboardKey.arrowUp):
             const DirectionalFocusIntent(TraversalDirection.up, ignoreTextFields: false),
+        // Sur TV on écrit avec le clavier de l'appli : ← → quittent le champ (micro à droite, menu à gauche)
+        if (Native.isTv) ...{
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): const DirectionalFocusIntent(TraversalDirection.left, ignoreTextFields: false),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): const DirectionalFocusIntent(TraversalDirection.right, ignoreTextFields: false),
+        },
         const SingleActivator(LogicalKeyboardKey.select): const _ShowKeyboardIntent(),
         if (Native.isTv) const SingleActivator(LogicalKeyboardKey.enter): const _ShowKeyboardIntent(),
         if (Native.isTv) const SingleActivator(LogicalKeyboardKey.numpadEnter): const _ShowKeyboardIntent(),
@@ -71,9 +76,14 @@ class TvKeyboard extends StatefulWidget {
 
   static bool _open = false;
 
+  /// Champ en train d'être rempli (pour écrire depuis le téléphone).
+  static EditableTextState? target;
+  static final typed = ValueNotifier(0);
+
   static Future<void> open(BuildContext context, EditableTextState editable) async {
     if (_open) return;
     _open = true;
+    target = editable;
     try {
       await showGeneralDialog(
         context: context,
@@ -90,6 +100,7 @@ class TvKeyboard extends StatefulWidget {
       );
     } finally {
       _open = false;
+      target = null;
     }
   }
 
@@ -108,13 +119,19 @@ class _TvKeyboardState extends State<TvKeyboard> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_guard);
+    TvKeyboard.typed.addListener(_fromPhone);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_guard);
+    TvKeyboard.typed.removeListener(_fromPhone);
     _scope.dispose();
     super.dispose();
+  }
+
+  void _fromPhone() {
+    if (mounted) setState(() => text = widget.editable.textEditingValue.text);
   }
 
   // Les résultats qui arrivent derrière (recherche en direct) peuvent voler le focus :

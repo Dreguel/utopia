@@ -10,6 +10,7 @@ import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/native.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tv_text_field.dart';
@@ -65,10 +66,14 @@ class _SearchScreenState extends State<SearchScreen> {
   List<Series> sr = [];
   List<MyVideo> mine = [];
   String query = '';
+  bool _mic = false; // le micro arrive après le champ : en ouvrant la recherche, la sélection va sur le champ
 
   @override
   void initState() {
     super.initState();
+    if (Native.canListen && Native.isTv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? setState(() => _mic = true) : null);
+    }
     _SearchIndex.ensure(); // prépare l'index pendant que tu tapes
     MyVideos.I.init();
   }
@@ -89,6 +94,13 @@ class _SearchScreenState extends State<SearchScreen> {
   void _submit(String v) {
     _run(v);
     AppState.I.addSearch(v);
+  }
+
+  Future<void> _speak() async {
+    final t = await Native.listen();
+    if (!mounted || t.isEmpty) return;
+    _useHistory(t);
+    AppState.I.addSearch(t);
   }
 
   void _useHistory(String q) {
@@ -156,7 +168,8 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, wide ? 28 : 20, 8),
             // Recherche qui s'ouvre : la barre part d'une pastille loupe et s'étire à l'ouverture.
-            child: LayoutBuilder(
+            child: Row(children: [
+              Expanded(child: LayoutBuilder(
               builder: (context, box) => TweenAnimationBuilder<double>(
                 tween: Tween(begin: Look.cur.animations ? 0 : 1, end: 1),
                 duration: const Duration(milliseconds: 420),
@@ -182,7 +195,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 hintText: 'Chaîne, film, série…',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _ctrl.text.isEmpty
-                    ? null
+                    ? (Native.canListen && !Native.isTv ? IconButton(tooltip: 'Parler', icon: const Icon(Icons.mic_rounded), onPressed: _speak) : null)
                     : IconButton(
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () {
@@ -193,7 +206,17 @@ class _SearchScreenState extends State<SearchScreen> {
               )),
             ),
               ),
-            ),
+            )),
+              if (_mic)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Focusable(
+                    onTap: _speak,
+                    radius: 28,
+                    child: Container(width: 56, height: 56, color: C.surface2, child: const Icon(Icons.mic_rounded, semanticLabel: 'Parler')),
+                  ),
+                ),
+            ]),
           ),
           Expanded(
             child: query.isEmpty

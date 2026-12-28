@@ -455,7 +455,7 @@ class _GuideRow extends StatelessWidget {
                   if (Reminders.I.has(channel.id, e.start) && b.maxWidth > 60)
                     Padding(padding: const EdgeInsets.only(right: 6), child: Icon(Icons.notifications_active_rounded, size: 15, color: on ? Colors.black : C.accent2)),
                   Expanded(
-                    child: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.15, fontWeight: FontWeight.w700, color: on ? Colors.black : null)),
+                    child: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.15, fontWeight: FontWeight.w700, color: on ? Colors.black : null, shadows: on ? const [] : null)),
                   ),
                 ]),
         ),

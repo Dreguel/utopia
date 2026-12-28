@@ -13,9 +13,12 @@ import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/errors.dart';
 import '../core/fluidity.dart';
+import '../core/kid_time.dart';
 import '../core/launcher.dart';
 import '../core/segments.dart';
 import '../core/spare.dart';
+import '../core/subs_online.dart';
+import '../core/tmdb.dart' show Tmdb, cleanTitle;
 import '../core/cast.dart';
 import '../core/native.dart';
 import '../core/models.dart';
@@ -25,6 +28,7 @@ import '../core/watch_log.dart';
 import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
+import '../widgets/pin_pad.dart';
 import 'bedtime.dart';
 import 'dual_screen.dart';
 import 'relay.dart';
@@ -44,6 +48,9 @@ class PlayerScreen extends StatefulWidget {
   /// Commandes et état donnés au téléphone (voir TvLink) tant que le lecteur est ouvert.
   static void Function(String what, double v)? remote;
   static TvState Function()? remoteState;
+
+  /// Titre affiché sur la télécommande du téléphone.
+  static String remoteTitle = '';
 
   static Future<void> open(BuildContext context, List<PlayItem> playlist, int index) {
     return Navigator.of(context).push(PageRouteBuilder(
@@ -85,7 +92,7 @@ Map<String, IconData> _nativeIcons(IconData back, IconData forward) => {
       'check': Icons.check_rounded,
     };
 
-enum _Ask { sleep, still }
+enum _Ask { sleep, still, kids }
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
@@ -243,6 +250,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     index = widget.index;
     PlayerScreen.remote = _remote;
     PlayerScreen.remoteState = _remoteState;
+    Native.pipReady(true);
+    Native.pip.addListener(_pipChanged);
     player = Player(
       configuration: PlayerConfiguration(
         title: 'UTOPIA',
@@ -276,6 +285,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(player.stream.playing.listen((p) {
       if (!mounted) return;
       if (p) {
+        // Temps d'écran déjà fini pendant l'ouverture : le film ne démarre pas derrière le message
+        if (_ask == _Ask.kids) return unawaited(player.pause());
         _lastProgressAt = DateTime.now();
         _scheduleHide();
       } else {
@@ -346,7 +357,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         unawaited(WatchLog.I.watched(item.key, item.title, item.image, item.meta, 10));
       }
       _refreshEpg();
+      _checkKids();
     });
+    _checkKids();
 
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
@@ -582,6 +595,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _configured;
     if (!mounted) return;
     _spare = instead;
+    _onlineSub = '';
     if (instead == null) _spareTried.clear();
     _gen++;
     _retrying = false;
@@ -839,6 +853,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// lecteur UTOPIA. Demandé par André : tout le reste garde le lecteur UTOPIA, sans exception.
   static final _groot = RegExp(r'\bgroot\b', caseSensitive: false);
   bool _inNative = false;
+  final _nativeSince = Stopwatch();
   bool get _isGroot => _groot.hasMatch('${item.title} ${item.subtitle} ${item.meta['title'] ?? ''}');
   /// Sur TV seulement : sur téléphone, Groot marche très bien avec le lecteur UTOPIA.
   bool get _forNative => Native.hasPlayer && Native.isTv && !isLive && !casting && _isGroot;
@@ -871,7 +886,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       t?.onShot = (s) => Native.sendThumb(s.width, s.height, s.pixels);
       t?.want(Duration(milliseconds: ms));
     };
-    final since = Stopwatch()..start();
+    final since = _nativeSince
+      ..reset()
+      ..start();
     final r = await Native.play(url,
         title: item.title,
         start: at,
@@ -1229,6 +1246,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  /// Dans la mini-fenêtre : l'image seule.
+  void _pipChanged() {
+    if (!mounted) return;
+    if (Native.pip.value) {
+      Navigator.of(context).popUntil((r) => r is! PopupRoute);
+      setState(() {
+        controlsVisible = false;
+        showChannels = false;
+      });
+    } else {
+      _showControls();
+    }
+  }
+
   Future<void> _openDual() async {
     _hideTimer?.cancel();
     final c = AppState.I.channelById[item.streamId];
@@ -1284,6 +1315,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return _askUser(_Ask.still, 600);
     }
     _playNext();
+  }
+
+  bool _kidsWarned = false;
+
+  /// Profil enfant : le temps du jour est écoulé, ou c'est l'heure d'aller au lit.
+  Future<void> _checkKids() async {
+    if (!KidTime.on || _ask == _Ask.kids) return;
+    final left = await KidTime.left(extra: _inNative ? _nativeSince.elapsed.inSeconds : 0);
+    if (!mounted || left == null || _ask == _Ask.kids) return;
+    if (left > Duration.zero) {
+      if (left <= const Duration(minutes: 5) && !_kidsWarned && !_inNative) {
+        _kidsWarned = true;
+        _flash('Encore ${math.max(1, (left.inSeconds / 60).round())} min de télé aujourd’hui', secs: 5);
+      }
+      return;
+    }
+    if (_inNative) {
+      await Native.remote('stop', 0); // la question s'affiche au retour
+      return;
+    }
+    _saveProgress(notify: true);
+    casting ? CastController.I.stop() : player.pause();
+    _askUser(_Ask.kids, 120);
+  }
+
+  Future<void> _moreForKids() async {
+    _askTimer?.cancel();
+    final ok = await checkPin(context, reason: 'Pour 15 minutes de plus');
+    if (!mounted) return;
+    if (!ok) return _askUser(_Ask.kids, 60);
+    await KidTime.extend(15);
+    _kidsWarned = false;
+    _askTimer?.cancel();
+    setState(() => _ask = null);
+    player.play();
+    _showControls(focus: playFocus);
   }
 
   void _checkBedtime() {
@@ -1357,8 +1424,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) _showControls();
   }
 
+  Widget _buildKids() => Positioned.fill(
+        child: ColoredBox(
+          color: const Color(0xF20A0A14),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.nightlight_round, size: 60, color: Color(0xFFFFD36B)),
+                  const SizedBox(height: 18),
+                  const Text('C’est fini pour aujourd’hui', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  Text('Ta place est gardée. Tu pourras continuer demain.', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
+                  const SizedBox(height: 28),
+                  Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
+                    PillButton(label: 'D’accord', icon: Icons.check_rounded, primary: true, focusNode: _askFocus, onTap: _sleepNow),
+                    if (AppState.I.pin.isNotEmpty) PillButton(label: '15 min de plus (adulte)', icon: Icons.lock_open_rounded, onTap: _moreForKids),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _buildAsk() {
     final still = _ask == _Ask.still;
+    if (_ask == _Ask.kids) return _buildKids();
     return Positioned.fill(
       child: ColoredBox(
         color: const Color(0xE6000000),
@@ -1720,6 +1813,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 AppState.I.setSubtitlePref(subs[i].language ?? '');
               },
             ),
+          if (item.meta['type'] == 'movie' || _isEpisode)
+            PanelOption(
+              label: 'Chercher en ligne…',
+              sublabel: _onlineSub.isEmpty ? 'Français, anglais, portugais…' : _onlineSub,
+              icon: Icons.cloud_download_outlined,
+              onTap: () => next = _searchSubs,
+            ),
           PanelOption(
             label: 'Style des sous-titres…',
             sublabel: 'Taille, couleur, fond, position, décalage',
@@ -1732,6 +1832,62 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     if (next != null && mounted) return next!();
     if (mounted) _showControls();
+  }
+
+  String _onlineSub = '';
+
+  /// Sous-titres trouvés sur internet pour ce film ou cet épisode.
+  Future<void> _searchSubs() async {
+    if (SubsOnline.key.isEmpty) {
+      await showPanel(context, title: 'Sous-titres en ligne', subtitle: 'Il faut une clé gratuite d’opensubtitles.com. Colle-la dans Réglages > Lecture > Sous-titres en ligne.', sections: [
+        PanelSection('', [PanelOption(label: 'D’accord', icon: Icons.check_rounded, onTap: () {})]),
+      ]);
+      if (mounted) _showControls();
+      return;
+    }
+    final it = item, m = it.meta, s = AppState.I;
+    _flash('Je cherche des sous-titres…', secs: 12);
+    try {
+      var id = 0;
+      if (_isEpisode) {
+        final x = s.seriesById[asInt(m['seriesId'])];
+        if (x != null) id = await Segments.tmdbFor(x) ?? 0;
+      } else {
+        id = (await s.movieInfoCached(asInt(m['id'])))?.tmdb ?? 0;
+        if (id == 0 && Tmdb.available) id = await Tmdb.findMovie(it.title, yearOf(it.title)) ?? 0;
+      }
+      final l = await SubsOnline.search(tmdb: id, query: cleanTitle(it.title), season: _isEpisode ? asInt(m['season']) : null, episode: _isEpisode ? asInt(m['ep']) : null);
+      if (!mounted || item.key != it.key) return;
+      setState(() => _toast = null);
+      if (l.isEmpty) return _flash('Aucun sous-titre trouvé', secs: 3);
+      await showPanel(context, title: 'Sous-titres en ligne', subtitle: 'Si le texte est décalé : Style des sous-titres > Décalage', sections: [
+        PanelSection('', [
+          for (final x in l.take(30))
+            PanelOption(
+              label: '${SubsOnline.names[x.lang] ?? x.lang}${x.hearing ? ' (sourds et malentendants)' : ''}${x.auto ? ' (traduction automatique)' : ''}',
+              sublabel: x.name,
+              icon: Icons.subtitles_outlined,
+              onTap: () => _useSub(x, it.key),
+            ),
+        ]),
+      ]);
+      if (mounted) _showControls();
+    } catch (e) {
+      if (mounted) _flash('Sous-titres : ${e is HttpException ? e.message : 'pas de réponse'}', secs: 4);
+    }
+  }
+
+  Future<void> _useSub(OnlineSub x, String key) async {
+    try {
+      final t = await SubsOnline.download(x);
+      if (!mounted || item.key != key) return;
+      _subsOff = false;
+      await player.setSubtitleTrack(SubtitleTrack.data(t, title: 'En ligne', language: x.lang));
+      _onlineSub = SubsOnline.names[x.lang] ?? x.lang;
+      _flash('Sous-titres ajoutés', secs: 2);
+    } catch (e) {
+      if (mounted) _flash('Sous-titres : ${e is HttpException ? e.message : 'pas de réponse'}', secs: 4);
+    }
   }
 
   Future<void> _openVoice() async {
@@ -1848,6 +2004,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _rowSeek.dispose();
     _rowChips.dispose();
     actionFocus.dispose();
+    Native.pipReady(false);
+    Native.pip.removeListener(_pipChanged);
     _askTimer?.cancel();
     _askFocus.dispose();
     unawaited(WatchLog.I.flush());
@@ -1985,7 +2143,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return item.urls[urlIndex % item.urls.length];
   }
 
-  TvState _remoteState() => (
+  TvState _remoteState() {
+    PlayerScreen.remoteTitle = [item.title, item.subtitle].where((e) => e.isNotEmpty).join(' · ');
+    return (
         open: true,
         playing: player.state.playing,
         loading: !_loaded || player.state.buffering,
@@ -1993,6 +2153,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         dur: isLive ? 0.0 : player.state.duration.inMilliseconds / 1000,
         error: fatalError ?? '',
       );
+  }
 
   void _remote(String what, double v) {
     if (!mounted) return;
@@ -2082,7 +2243,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _showControls();
   }
 
-  Future<void> _airPlay() async {
+  Future<void> _airPlay({bool pip = false}) async {
     _hideTimer?.cancel();
     final pos = player.state.position;
     // Le lecteur d'Apple ne connaît que le MP4 et le HLS : pour le reste, on cherche une version HLS
@@ -2090,7 +2251,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     if (url == null) {
       _showControls();
-      return _explainAirPlay();
+      return pip ? _flash('L’iPhone ne sait pas mettre ce fichier en mini-fenêtre', secs: 3) : _explainAirPlay();
     }
     // On ferme vraiment le flux : avec un abonnement à une connexion, le serveur refuserait l'autre lecteur
     casting = true;
@@ -2103,6 +2264,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         url,
         userAgent: AppState.I.userAgent,
         start: isLive ? 0 : pos.inMilliseconds / 1000,
+        pip: pip,
       );
       if (!isLive && t > 1) at = Duration(milliseconds: (t * 1000).round());
     } catch (e) {
@@ -2489,6 +2651,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (!Native.isTv) _CtrlChip(icon: Icons.cast_rounded, label: 'Caster', onTap: _openCast),
                       if (Native.airPlaySupported)
                         _CtrlChip(icon: Icons.airplay_rounded, label: 'AirPlay', onTap: _airPlay),
+                      if (Native.canPip || Native.airPlaySupported)
+                        _CtrlChip(icon: Icons.picture_in_picture_alt_rounded, label: 'Mini-fenêtre', onTap: () => Native.canPip ? Native.pipNow() : _airPlay(pip: true)),
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
                       _CtrlChip(icon: Bedtime.on ? Icons.bedtime_rounded : Icons.bedtime_outlined, label: Bedtime.label, onTap: _openBedtime),
                       if (hasNext && !(_hasAction && _activeSeg == null))
@@ -2681,7 +2845,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             children: [
               const Icon(Icons.fast_forward_rounded, color: Colors.black, size: 26),
               const SizedBox(width: 10),
-              Text(g.label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 18)),
+              Text(g.label, style: const TextStyle(color: Colors.black, shadows: [], fontWeight: FontWeight.w800, fontSize: 18)),
               if (Native.isTv) ...[const SizedBox(width: 12), const _OkHint(dark: true)],
             ],
           ),
@@ -2956,6 +3120,7 @@ class _CtrlChip extends StatelessWidget {
               Text(label,
                   style: TextStyle(
                     color: focused ? Colors.black : Colors.white,
+                    shadows: focused ? const [] : null,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   )),
