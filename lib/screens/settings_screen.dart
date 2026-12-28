@@ -32,6 +32,7 @@ import 'profiles_screen.dart';
 import 'remote_screen.dart';
 import 'speed_screen.dart';
 import 'sync_screen.dart';
+import 'teams_screen.dart';
 import 'year_screen.dart';
 
 /// Une rubrique des réglages.
@@ -475,6 +476,13 @@ class _SectionBody extends StatelessWidget {
             ),
           ),
           _Row(
+            icon: Icons.sports_soccer_rounded,
+            title: 'Mes équipes',
+            subtitle: 'Les clubs, sélections et sportifs à suivre',
+            chevron: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TeamsScreen())),
+          ),
+          _Row(
             icon: Icons.manage_accounts_rounded,
             title: 'Ajouter ou modifier des profils',
             subtitle: 'Nom, couleur, profil enfant. Chaque profil a sa liste et son historique.',
@@ -792,6 +800,7 @@ class _SectionBody extends StatelessWidget {
           MapEntry('continue', 'Continuer à regarder'),
           MapEntry('top10', 'Top 10 de la semaine'),
           MapEntry('foryou', 'Recommandé pour toi'),
+          MapEntry('teams', 'Les matchs de mes équipes'),
           MapEntry('newepisodes', 'Nouveaux épisodes'),
           MapEntry('mychannels', 'Mes chaînes (favoris)'),
           MapEntry('recents', 'Chaînes récentes'),

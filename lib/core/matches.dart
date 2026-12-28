@@ -1,12 +1,20 @@
 import 'models.dart';
+import 'teams.dart';
 
 /// Un match trouvé dans le guide des programmes, et les chaînes qui le diffusent.
 class Fixture {
   final String home, away, competition;
   final DateTime start, end;
   final List<(LiveChannel, EpgEntry)> on;
-  const Fixture(this.home, this.away, this.competition, this.start, this.end, this.on);
-  String get title => '$home – $away';
+
+  /// « foot », « rugby »… ou vide si le guide ne le dit pas.
+  final String sport;
+  final bool women;
+  const Fixture(this.home, this.away, this.competition, this.start, this.end, this.on, {this.sport = '', this.women = false});
+
+  /// Une course, une étape, une soirée : pas deux adversaires.
+  bool get solo => away.isEmpty;
+  String get title => solo ? home : '$home – $away';
   bool isLive(DateTime now) => !now.isBefore(start) && now.isBefore(end);
 }
 
@@ -71,25 +79,36 @@ class Matches {
     return r == null ? null : (r.$1, r.$2, _team(title));
   }
 
+  /// « Formule 1 : Grand Prix de Monaco », « Cyclisme : Tour de France, 12e étape » : seulement si on le suit.
+  static (String, String, String)? _event(EpgEntry e, List<Team> follow) {
+    if (follow.isEmpty || _not.hasMatch(e.title)) return null;
+    final sport = Teams.sportOf('${e.title} ${e.description}');
+    if (sport.isEmpty || !follow.any((t) => Teams.about(t, sport, e.title, e.description))) return null;
+    final first = e.description.split('\n').first;
+    return (e.title.replaceAll(_live, '').trim(), '', first.length > 600 ? first.substring(0, 600) : first);
+  }
+
+  static final _women = RegExp(r'\((f|w)\)|f[eé]minin|femenin|\bwomen|\bdames\b|\bfemmes\b', caseSensitive: false);
   static final _noise = RegExp(r'\b(fc|cf|sc|ac|as|ol|us|rc|sl|cd|club|de|the)\b|[^a-z0-9]');
   static String _key(String t) => fold(t).replaceAll(_noise, '');
 
   /// Réunit les chaînes qui montrent le même match au même moment (à 40 minutes près : avant-match).
-  static List<Fixture> group(Iterable<(LiveChannel, EpgEntry)> all, {required DateTime from, required DateTime to}) {
+  /// [follow] : pour elles, les courses et les soirées sans adversaire comptent aussi.
+  static List<Fixture> group(Iterable<(LiveChannel, EpgEntry)> all, {required DateTime from, required DateTime to, List<Team> follow = const []}) {
     final out = <Fixture>[], keys = <Set<String>>[];
     for (final (c, e) in all) {
       if (!e.end.isAfter(from) || !e.start.isBefore(to)) continue;
-      final m = parse(e.title, e.description);
+      final m = parse(e.title, e.description) ?? _event(e, follow);
       if (m == null || e.end.difference(e.start) < const Duration(minutes: 45)) continue;
       final k = {_key(m.$1), _key(m.$2)};
       final i = out.indexed.where((f) => keys[f.$1].containsAll(k) && f.$2.start.difference(e.start).abs() <= const Duration(minutes: 40)).firstOrNull?.$1;
       if (i == null) {
-        out.add(Fixture(m.$1, m.$2, m.$3, e.start, e.end, [(c, e)]));
+        out.add(Fixture(m.$1, m.$2, m.$3, e.start, e.end, [(c, e)], sport: Teams.sportOf('${e.title} ${m.$3} ${e.description}'), women: _women.hasMatch(e.title)));
         keys.add(k);
       } else {
         final f = out[i];
         if (f.on.any((x) => x.$1.id == c.id)) continue;
-        out[i] = Fixture(f.home, f.away, f.competition.length >= m.$3.length ? f.competition : m.$3, f.start.isBefore(e.start) ? f.start : e.start, f.end.isAfter(e.end) ? f.end : e.end, [...f.on, (c, e)]);
+        out[i] = Fixture(f.home, f.away, f.competition.length >= m.$3.length ? f.competition : m.$3, f.start.isBefore(e.start) ? f.start : e.start, f.end.isAfter(e.end) ? f.end : e.end, [...f.on, (c, e)], sport: f.sport.isNotEmpty ? f.sport : Teams.sportOf('${e.title} ${m.$3} ${e.description}'), women: f.women || _women.hasMatch(e.title));
       }
     }
     out.sort((a, b) {

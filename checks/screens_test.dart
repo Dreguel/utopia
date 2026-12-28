@@ -24,7 +24,9 @@ import 'package:onde/screens/catalog_screen.dart';
 import 'package:onde/core/reminders.dart';
 import 'package:onde/screens/discover_screens.dart';
 import 'package:onde/screens/guide_screen.dart';
+import 'package:onde/core/teams.dart';
 import 'package:onde/screens/matches_screen.dart';
+import 'package:onde/screens/teams_screen.dart';
 import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/home_screen.dart';
 import 'package:onde/screens/live_screen.dart';
@@ -371,6 +373,45 @@ void main() {
         await settle(tester, 8);
         await tester.pumpWidget(const SizedBox());
         await settle(tester, 12); // le petit message s'efface
+      });
+
+      testWidgets('mes équipes : sport, club, sélection, puis les suivre', (tester) async {
+        await setDevice(tester, d);
+        final s = AppState.I, avant = {...s.favorites};
+        addTearDown(() => s.favorites = avant);
+        await pumpScreen(tester, const TeamsScreen());
+        expect(find.text('Clubs'), findsOneWidget);
+        await tester.ensureVisible(find.text('Benfica').first);
+        await settle(tester, 2);
+        await tester.tap(find.text('Benfica').first);
+        await settle(tester, 2);
+        expect(Teams.followed.map((t) => t.name), ['Benfica']);
+        expect(find.text('Tu suis'), findsOneWidget);
+        await tester.ensureVisible(find.text('Sélections'));
+        await settle(tester, 2);
+        await tester.tap(find.text('Sélections'));
+        await settle(tester, 2);
+        await tester.ensureVisible(find.text('Portugal').first);
+        await settle(tester, 2);
+        await tester.tap(find.text('Portugal').first);
+        await settle(tester, 2);
+        expect(Teams.followed.length, 2);
+        for (final x in Teams.all) {
+          final f = find.byKey(ValueKey('sport ${x.id}'));
+          await tester.ensureVisible(f);
+          await settle(tester, 1);
+          await tester.tap(f);
+          await settle(tester, 2);
+          expect(find.text(x.kinds.first.groups.first.$2.first.name), findsWidgets, reason: x.name);
+        }
+        final suivi = find.descendant(of: find.byKey(const ValueKey('suivi team:foot.club.benfica')), matching: find.text('Benfica'));
+        await tester.ensureVisible(suivi);
+        await settle(tester, 1);
+        await tester.tap(suivi);
+        await settle(tester, 2);
+        expect(Teams.followed.map((t) => t.name), ['Portugal']);
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 12);
       });
 
       testWidgets('synchro et test de connexion', (tester) async {

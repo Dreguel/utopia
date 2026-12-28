@@ -19,6 +19,7 @@ import 'package:onde/core/secrets.dart';
 import 'package:onde/core/genre_tags.dart';
 import 'package:onde/core/kid_time.dart';
 import 'package:onde/core/matches.dart';
+import 'package:onde/core/teams.dart';
 import 'package:onde/core/quiz.dart';
 import 'package:onde/widgets/screensaver.dart';
 import 'package:onde/core/reco.dart';
@@ -157,6 +158,59 @@ void main() {
     final g = Matches.group([(ch(1), p('Football : Ligue 1. PSG - OM', 0)), (ch(2), p('Ligue 1 : OM / PSG', -15)), (ch(3), p('Football : Lens - Lille', 5)), (ch(1), p('Football : Ligue 1. PSG - OM', 0))], from: h, to: h.add(const Duration(hours: 6)));
     expect(g.length, 2);
     expect(g.first.on.map((x) => x.$1.id), [1, 2]);
+  });
+  test('mes équipes : noms du guide, sports, sélections, féminines, courses', () {
+    Team t(String key) => Teams.of('team:$key')!;
+    // Pas deux fois la même clé, et chaque équipe se reconnaît elle-même
+    final cles = [for (final s in Teams.all) for (final k in s.kinds) for (final (_, l) in k.groups) for (final x in l) x.key];
+    expect(cles.toSet().length, cles.length);
+    for (final k in cles) {
+      final x = Teams.of(k)!;
+      expect(x.key, k);
+      expect(x.named(x.name), isTrue, reason: k);
+      if (x.kind == 'sel') expect(x.flag, isNotEmpty, reason: k);
+    }
+    final psg = t('foot.club.paris-saint-germain'), porto = t('foot.club.porto'), sporting = t('foot.club.sporting');
+    for (final n in ['PSG', 'Paris SG', 'Paris Saint-Germain', 'Paris Saint-Germain FC']) {
+      expect(psg.named(n), isTrue, reason: n);
+    }
+    for (final n in ['Paris FC', 'Paris', 'PSG U19', 'PSG féminines', 'Paris Saint-Germain (F)']) {
+      expect(psg.named(n), isFalse, reason: n);
+    }
+    expect([porto.named('FC Porto'), porto.named('F.C. Porto'), porto.named('Porto B'), sporting.named('Sporting CP'), sporting.named('Sporting Braga'), sporting.named('Sporting Gijon')], [true, true, false, true, false, false]);
+    expect(t('foot.club.inter-milan').named('Inter Miami'), isFalse);
+    expect(t('foot.club.real-madrid').named('Real Sociedad'), isFalse);
+    expect(t('foot.club.marseille').named('Olympique de Marseille'), isTrue);
+
+    LiveChannel ch(int i) => LiveChannel(id: i, name: 'C$i', logo: '', categoryId: '1', epgId: '', num: i, hasArchive: false, archiveDays: 0);
+    final h = DateTime(2026, 12, 28, 21);
+    var i = 0;
+    List<Fixture> lit(String titre, List<Team> l, [String d = '']) => [
+          for (final f in Matches.group([(ch(++i), EpgEntry(titre, d, h, h.add(const Duration(hours: 2))))], from: h, to: h.add(const Duration(hours: 6)), follow: l))
+            if (Teams.wants(f, l)) f
+        ];
+    final foot = t('foot.sel.france'), rugby = t('rugby.sel.france'), filles = t('foot.sel.france-feminine');
+    expect(lit('Football : Ligue des nations. France - Portugal', [foot]), hasLength(1));
+    expect(lit('Football : Ligue des nations. France - Portugal', [rugby]), isEmpty);
+    expect(lit('Rugby : Tournoi des Six Nations. France - Irlande', [foot]), isEmpty);
+    expect(lit('Rugby : Tournoi des Six Nations. France - Irlande', [rugby]), hasLength(1));
+    expect(lit('Football : Ligue des nations. France - Espagne (F)', [foot]), isEmpty);
+    expect(lit('Football : Ligue des nations. France - Espagne (F)', [filles]), hasLength(1));
+    expect(lit('Football féminin : France - Espagne', [filles]), hasLength(1));
+    expect(lit('Basket : NBA. San Antonio Spurs - LA Lakers', [t('basket.club.los-angeles-lakers')]), hasLength(1));
+    expect(lit('Tennis : ATP Masters 1000. Sinner contre Alcaraz', [t('tennis.joueur.carlos-alcaraz')]), hasLength(1));
+    expect(lit('Formule 1 : Grand Prix de Monaco', [t('f1.pilote.charles-leclerc')]), hasLength(1));
+    expect(lit('Formule 1 : Grand Prix de Monaco', [psg]), isEmpty);
+    expect(lit('MotoGP : Grand Prix de France', [t('f1.pilote.charles-leclerc')]), isEmpty);
+    expect(lit('Cyclisme : Tour de France, 12e étape', [t('velo.comp.tour-france')]).single.title, contains('Tour de France'));
+    expect(lit('UFC Fight Night', [t('combat.combattant.ciryl-gane')], 'Ciryl Gane en tête d’affiche.'), hasLength(1));
+    expect(lit('UFC Fight Night', [t('combat.combattant.ilia-topuria')], 'Ciryl Gane en tête d’affiche.'), isEmpty);
+    // Un nom ajouté à la main
+    final village = Teams.of(Teams.own('foot', 'club', 'US Orléans').key)!;
+    expect(village.mine && village.name == 'US Orléans', isTrue);
+    expect(lit('Football : National. US Orléans - Sochaux', [village]), hasLength(1));
+    expect(Teams.of('team:inconnu.club.+X'), isNull);
+    expect(Teams.of('movie:12'), isNull);
   });
   test('chaîne de secours : même chaîne, autre qualité, même pays', () {
     setupCatalog();
