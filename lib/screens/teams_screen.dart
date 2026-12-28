@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/launcher.dart';
 import '../core/team_watch.dart';
 import '../core/teams.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/list_menu.dart';
-import '../widgets/launcher.dart';
+
 
 /// « Mes équipes » : le sport, puis clubs, sélections ou sportifs. On touche un nom pour le suivre.
 class TeamsScreen extends StatefulWidget {
