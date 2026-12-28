@@ -123,6 +123,7 @@ def e_tri():
     """Films : trier de A à Z et filtrer par note, à la télécommande"""
     ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Trier' in textes(), 'bouton Trier absent')
     if TV:
+        touche('droite', pause=1); verifie(not any(x in ou() for x in ('Trier', 'Surprends')), f'à droite des catégories : {ou()}')
         for _ in range(4):
             if 'Trier' in ou() or 'Filtrer' in ou() or 'Surprends' in ou(): break
             touche('haut', pause=1)
@@ -143,8 +144,9 @@ def e_minuterie():
 def e_pause():
     """En pause : résumé, acteurs, heure de fin"""
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); time.sleep(6)
-    touche('pause') if TV else sh('input keyevent 127'); time.sleep(4); photo('pause')
-    if not TV: sh('input tap 700 500'); time.sleep(1); photo('pause_tel')
+    if TV: touche('pause')
+    else: sh('input tap 1200 850'); time.sleep(1.2); sh('input tap 1200 540')
+    time.sleep(4); photo('pause')
     attendre("l'heure de fin", lambda e: any(t.startswith('Fin à') for t in textes(e)), 8); fermer()
 def e_neige():
     """Ce que coûte la neige, à l'accueil puis en naviguant : sans (0), avec (1)"""

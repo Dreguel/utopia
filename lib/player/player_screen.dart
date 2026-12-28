@@ -2499,12 +2499,19 @@ class _PlayerScreenState extends State<PlayerScreen> {
           _loadAbout();
           final end = DateTime.now().add((dur - player.state.position) * (1 / player.state.rate));
           final h = MediaQuery.sizeOf(context).height;
+          final w = math.min(420.0, MediaQuery.sizeOf(context).width * .30);
           return Positioned(
-            left: wide ? 44 : 60,
-            top: h * (h < 460 ? .20 : .17),
-            width: math.min(420, MediaQuery.sizeOf(context).width * .30),
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: w * 1.6 + 60,
             child: IgnorePointer(
-              child: Column(
+              child: Container(
+                // Le texte reste lisible sur une image claire
+                decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xC8000000), Color(0x8C000000), Color(0x00000000)], stops: [0, .55, 1])),
+                padding: EdgeInsets.only(left: wide ? 44 : 60, top: h * (h < 460 ? .20 : .17)),
+                alignment: Alignment.topLeft,
+                child: SizedBox(width: w, child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Fin à ${fmtHour(end)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
@@ -2521,6 +2528,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                     Text('Avec $_with', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
                   ],
                 ],
+              )),
               ),
             ),
           );

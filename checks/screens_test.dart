@@ -233,7 +233,7 @@ void main() {
         await setDevice(tester, d);
         await pumpScreen(tester, const HomeScreen());
         await tester.scrollUntilVisible(find.byType(YearCard, skipOffstage: false), 150, scrollable: find.byType(Scrollable).first);
-        expect(find.byType(YearCard), findsOneWidget);
+        expect(find.byType(YearCard, skipOffstage: false), findsOneWidget);
       });
 
       testWidgets('direct', (tester) async {

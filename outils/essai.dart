@@ -157,6 +157,7 @@ Future<void> _obeit(String ordre) async {
         final x = series[i % 5 == 0 ? i % series.length : 0];
         s.progress['ep:9$i'] = {'type': 'episode', 'seriesId': x.id, 'epId': '9$i', 'title': x.name, 'poster': x.poster, 'image': '', 'pos': 2700, 'dur': 2700, 'done': true, 'at': DateTime(an, 3 + i ~/ 20, 1 + i ~/ 8, 20 + i % 3).millisecondsSinceEpoch};
       }
+      await s.saveProgress('movie:9999', const Duration(minutes: 9), const Duration(hours: 2), {'type': 'movie', 'id': 9999, 'title': 'x'}); // gardé sur l'appareil
       if (ctx.mounted) openYear(ctx);
     case 'surprise':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SurpriseScreen()));

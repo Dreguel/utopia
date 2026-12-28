@@ -55,7 +55,7 @@ class YearScreen extends StatefulWidget {
 
 class _YearScreenState extends State<YearScreen> with TickerProviderStateMixin {
   static const _pageTime = Duration(milliseconds: 7500);
-  late final AnimationController _time = AnimationController(vsync: this, duration: _pageTime)
+  late final AnimationController _time = AnimationController(vsync: this, duration: _pageTime, animationBehavior: AnimationBehavior.preserve)
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) _go(1);
     });
@@ -87,6 +87,7 @@ class _YearScreenState extends State<YearScreen> with TickerProviderStateMixin {
     setState(() => _page = to);
     _time.stop();
     _time.value = 0;
+    _keys.skipTraversal = _last; // plein écran : la flèche droite tomberait dessus au lieu de « Revoir »
     if (_last) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _replay.requestFocus();
