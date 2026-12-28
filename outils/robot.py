@@ -416,6 +416,25 @@ def e_rotation():
     sh('settings put system accelerometer_rotation 0')
     for r in (1, 0, 3, 0): sh(f'settings put system user_rotation {r}'); time.sleep(2); photo(f'rotation_{r}')
     verifie(vivant(), 'fermée en tournant')
+def e_v2():
+    """Toutes les pages de la V2, vues comme à la télé ou au téléphone"""
+    if TV:
+        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); photo('v2_accueil')
+        def page(n):
+            touche('retour', pause=1.2); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
+            for _ in range(8): touche('gauche', pause=.15)
+            for _ in range(n): touche('droite', pause=.25)
+            touche('ok', pause=1); time.sleep(6); photo(f'v2_page{n}'); o = ou(); verifie('menu' not in o and o != '[]', f'page {n} : sélection sur {o}'); return o
+        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); photo('v2_films_bas'); touche('gauche', pause=1); touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour'); verifie('Tout voir' in ou(), f'Retour du rayon : {ou()}')
+        l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1)
+        for _ in range(3): touche('droite', pause=.6)
+        touche('ok', pause=5); photo('v2_direct_2'); touche('bas', pause=1); sh('input keyevent --longpress 23'); time.sleep(2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
+        l.append(page(4)); l.append(page(5)); l.append(page(6)); touche('droite', 'ok', pause=2); photo('v2_reglage'); touche('retour', pause=1.5); verifie('reglage-' in ou() or 'Mes appareils' in ou(), f'Retour du réglage : {ou()}'); return ' ; '.join(l)
+    lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')
+    for n in ('Films', 'Séries', 'Direct', 'Recherche'):
+        t = [x for x in etat()['textes'] if x['t'] == n][-1]; sh(f"input tap {t['x']} {t['y']}"); time.sleep(6); photo(f'v2_tel_{fold(n)}')
+        if n == 'Films': t = [x for x in etat()['textes'] if x['t'] == 'Tout voir'][0]; sh(f"input tap {t['x']} {t['y']}"); time.sleep(4); photo('v2_tel_rayon'); touche('retour', pause=2); photo('v2_tel_retour')
+def fold(s): return s.lower().replace('é', 'e')
 def e_singe():
     """Touches au hasard dans toute l'appli"""
     g = random.Random(O.graine); faites = []; perdu = 0; vus = set(); lancer(); attendre("l'accueil", lambda e: e['age'] < 4 and len(e['textes']) > 8, 120); time.sleep(5)

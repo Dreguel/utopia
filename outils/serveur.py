@@ -83,6 +83,12 @@ def fabrique():
 M1 = 'Ombre Lumière Rivage Silence Orage Miroir Horizon Secret Tempête Jardin Voyage Mémoire Frontière Royaume Écho Minuit Cascade Labyrinthe Serment Comète'.split()
 M2 = 'perdu,de verre,du nord,interdit,des anges,sans fin,écarlate,oublié,du désert,éternel,de papier,des géants,invisible,de cendre'.split(',')
 GENRES = 'Action,Comédie,Drame,Science-fiction,Animation,Thriller,Documentaire,Famille,Horreur,Aventure'.split(',')
+# Affiches et paysages dessinés pour les essais (aucune vraie affiche)
+AFFICHES = "Les sables,Au large,Sous-bois,Totalité,Le dernier étage,La maison vide,Plein sud,Nébula,Seuls là-haut,Blanc,Témoin,Vertiges,La marche,Le gardien du phare,Racines,Les cimes,Elle et lui,Minuit rose,Aurore,Métal froid,Le signal,Orage,La rivière rouge,Chlorophylle,Soleil noir,Duel au crépuscule,Iris,Parallèles,L'hiver dernier,Ascension,La fugue,Orbite 9,Nocturne,Kilomètre zéro,Ambre,Le cercle,Tour de nuit,Étoile filante,Brume,Utopia".split(',')
+FONDS = ['desert', 'mer', 'foret', 'cimes', 'espace']
+DE = [0, 1, 2, 4, 0, 3, 0, 4, 4, 3, 4, 3, 0, 1, 0, 3, 3, 4, 0, 4, 4, 1, 1, 2, 4, 0, 4, 3, 3, 3, 3, 4, 2, 1, 0, 2, 0, 4, 2, 0]
+def nom_beau(i): return AFFICHES[i % 40] + (f' {i // 40 + 1}' if i >= 40 else '')
+CHAINES = [(n, c) for n, c in [('TF1 FHD', 1), ('TF1 HD', 1), ('TF1 SD', 1), ('FRANCE 2 FHD', 1), ('FRANCE 2 HD', 1), ('FRANCE 3 HD', 1), ('M6 FHD', 1), ('M6 HD', 1), ('ARTE HD', 1), ('CANAL+ FHD', 1), ('FRANCE 5 HD', 1), ('W9 HD', 1), ('TMC HD', 1), ('CINE+ FRISSON HD', 3), ('GULLI HD', 6), ('LCI HD', 1), ('RTP 1 HD', 4), ('RTP 2 HD', 4), ('SIC HD', 4), ('BBC ONE HD', 5)]]
 def titre(): return f'{rnd.choice(M1)} {rnd.choice(M2)}'
 MAINT = int(time.time())
 CAT_V = [{'category_id': str(i + 1), 'category_name': f'FR | {g}'} for i, g in enumerate(GENRES)] + [{'category_id': '90', 'category_name': 'ESSAIS'}]
@@ -90,14 +96,14 @@ CAT_S = [{'category_id': str(i + 1), 'category_name': f'FR | SERIES {g}'} for i,
 CAT_L = [{'category_id': str(i + 1), 'category_name': c} for i, c in enumerate(('FR | GENERALISTES', 'FR | SPORTS', 'FR | CINEMA', 'PT | GERAL', 'UK | GENERAL', 'FR | ENFANTS'))]
 SPECIAUX = {1: 'film', 2: 'langues', 3: 'hevc4k', 4: 'sansimage', 5: 'abime'}
 NOMS = {1: 'Essai film normal', 2: 'Essai langues et sous-titres', 3: 'Essai 4K HEVC', 4: 'Essai sans image', 5: 'Essai image abimee'}
-def films(b): return [{'num': i, 'name': NOMS.get(i) or f'{titre()} ({rnd.randint(1980, 2026)})', 'stream_type': 'movie', 'stream_id': i, 'stream_icon': f'{b}/affiche/{i % 60}.jpg', 'rating': str(round(rnd.uniform(3, 9.5), 1)), 'added': str(MAINT - i * 3600), 'category_id': '90' if i in NOMS else str(rnd.randint(1, 10)), 'container_extension': VIDEOS[SPECIAUX.get(i, 'film')][0]} for i in range(1, O.films + 1)]
-def series(b): return [{'num': i, 'name': {1: 'Essai épisodes courts', 2: "Je s'appelle Groot"}.get(i) or titre(), 'series_id': i, 'cover': f'{b}/affiche/{i % 60}.jpg', 'plot': 'Une histoire inventée pour les essais.', 'genre': rnd.choice(GENRES), 'releaseDate': f'{rnd.randint(1990, 2026)}-01-01', 'last_modified': str(MAINT - i * 5000), 'rating': str(round(rnd.uniform(4, 9.5), 1)), 'backdrop_path': [f'{b}/fond/{i % 20}.jpg'], 'category_id': str(rnd.randint(1, 10))} for i in range(1, O.series + 1)]
-def chaines(b): return [{'num': i, 'name': {1: 'FR: beIN SPORTS 1 FHD', 7: 'FR: beIN SPORTS 2 HD', 13: 'FR: CANAL+ SPORT', 2: 'FR: Télé Une FHD', 8: 'FR: Télé Une HD'}.get(i) or f'FR: Chaîne {i}' + (' FHD' if i % 3 else ' HD'), 'stream_type': 'live', 'stream_id': 100000 + i, 'stream_icon': f'{b}/logo/{i % 30}.png', 'epg_channel_id': f'c{i}', 'added': str(MAINT), 'category_id': str(i % 6 + 1), 'tv_archive': int(i % 5 == 0), 'tv_archive_duration': 3 if i % 5 == 0 else 0} for i in range(1, O.chaines + 1)]
+def films(b): return [{'num': i, 'name': NOMS.get(i) or f'FR - {nom_beau(i - 6)} (MULTI) ({rnd.randint(1980, 2026)}) FHD', 'stream_type': 'movie', 'stream_id': i, 'stream_icon': f'{b}/affiche/{(i - 6) % 40}.jpg', 'rating': str(round(rnd.uniform(3, 9.5), 1)), 'added': str(MAINT - (i + 5000 * (i in NOMS)) * 3600), 'category_id': '90' if i in NOMS else str(rnd.randint(1, 10)), 'container_extension': VIDEOS[SPECIAUX.get(i, 'film')][0]} for i in range(1, O.films + 1)]
+def series(b): return [{'num': i, 'name': {1: 'Essai épisodes courts', 2: "Je s'appelle Groot"}.get(i) or nom_beau(i * 7 + 1), 'series_id': i, 'cover': f'{b}/affiche/{(i * 7 + 1) % 40}.jpg', 'plot': 'Une histoire inventée pour les essais.', 'genre': rnd.choice(GENRES), 'releaseDate': f'{rnd.randint(1990, 2026)}-01-01', 'last_modified': str(MAINT - i * 5000), 'rating': str(round(rnd.uniform(4, 9.5), 1)), 'backdrop_path': [f'{b}/fond/{DE[(i * 7 + 1) % 40]}.jpg'], 'category_id': str(rnd.randint(1, 10))} for i in range(1, O.series + 1)]
+def chaines(b): return [{'num': i, 'name': {1: 'FR: beIN SPORTS 1 FHD', 7: 'FR: beIN SPORTS 2 HD', 13: 'FR: CANAL+ SPORT', 2: 'FR: Télé Une FHD', 8: 'FR: Télé Une HD', **{20 + k: f"{('FR', 'FR', 'FR', 'FR', 'PT', 'UK', 'FR')[c]}| {n}" for k, (n, c) in enumerate(CHAINES)}}.get(i) or f'FR: Chaîne {i}' + (' FHD' if i % 3 else ' HD'), 'stream_type': 'live', 'stream_id': 100000 + i, 'stream_icon': f'{b}/logo/{i}.png', 'epg_channel_id': f'c{i}', 'added': str(MAINT), 'category_id': str(CHAINES[i - 20][1] if 20 <= i < 20 + len(CHAINES) else i % 6 + 1), 'tv_archive': int(i % 5 == 0 or 20 <= i < 33), 'tv_archive_duration': 3 if i % 5 == 0 or 20 <= i < 33 else 0} for i in range(1, O.chaines + 1)]
 def infos_serie(b, sid):
     eps = {str(s): [{'id': str(sid * 1000 + s * 100 + n), 'episode_num': n, 'title': f'Essai - S{s:02d}E{n:02d} - Partie {n}', 'container_extension': 'mp4', 'season': s, 'info': {'plot': 'Résumé inventé.', 'duration_secs': 240, 'movie_image': f'{b}/fond/{n}.jpg'}} for n in range(1, 6)] for s in (1, 2)}
     return {'info': {'name': 'Essai', 'plot': 'Une histoire inventée pour les essais.', 'genre': 'Drame', 'backdrop_path': [f'{b}/fond/{sid % 20}.jpg']}, 'episodes': eps, 'seasons': []}
 EQUIPES = ['Paris SG', 'Marseille', 'Lyon', 'Bordeaux', 'Porto', 'Benfica', 'Sporting', 'Lille', 'Nantes', 'Rennes']
-PROGS = ['Le grand journal', 'Météo', 'Enquête à la une', 'La cuisine de Zoé', 'Film : Le dernier train pour nulle part', 'Dessins animés', 'Questions pour tous', 'Série : Les disparus du lac']
+PROGS = ['Le grand journal', 'Série : Les cimes', 'Enquête à la une', 'Au large', 'La cuisine de Zoé', 'Sous-bois', 'Météo', 'Nébula', 'Questions pour tous', 'Les sables', 'Série : Les disparus du lac', 'La rivière rouge']
 def guide(sid, passe=False, n=6):
     out, t = [], MAINT - MAINT % 1800 - (6 * 3600 if passe else 1800); sport = (sid - 100000) % 6 == 1
     for i in range(20 if passe else n):
@@ -112,6 +118,13 @@ def image(genre, n):
     k = (genre, n)
     if k in CACHE: return CACHE[k]
     from PIL import Image, ImageDraw
+    if genre in ('affiche', 'fond'):
+        d = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'decors'); b = io.BytesIO()
+        if genre == 'fond': CACHE[k] = open(f'{d}/{FONDS[n % 5]}.jpg', 'rb').read(); return CACHE[k]
+        Image.open(f'{d}/planche.jpg').convert('RGB').crop((n % 8 * 240, n % 40 // 8 * 360, n % 8 * 240 + 240, n % 40 // 8 * 360 + 360)).save(b, 'JPEG', quality=92); CACHE[k] = b.getvalue(); return CACHE[k]
+    if 20 <= n < 20 + len(CHAINES):
+        from PIL import ImageFont
+        t = re.sub(r' (FHD|HD|SD)$', '', CHAINES[n - 20][0]); im = Image.new('RGBA', (360, 200)); ImageDraw.Draw(im).text((180, 100), t, anchor='mm', fill='white', font=ImageFont.load_default(300 / max(4, len(t)) * 1.5)); b = io.BytesIO(); im.save(b, 'PNG'); CACHE[k] = b.getvalue(); return CACHE[k]
     w, h = {'affiche': (300, 450), 'fond': (1280, 720), 'logo': (200, 120)}[genre]
     r = random.Random(f'{genre}{n}'); c1, c2 = [tuple(r.randint(10, 190) for _ in 'rgb') for _ in 'ab']
     im = Image.new('RGB', (1, h)); im.putdata([tuple(int(a + (b - a) * y / h) for a, b in zip(c1, c2)) for y in range(h)]); im = im.resize((w, h)); d = ImageDraw.Draw(im)
