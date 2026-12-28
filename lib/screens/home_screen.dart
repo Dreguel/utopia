@@ -18,9 +18,11 @@ import 'details_screens.dart' show BlendedImage;
 import 'platform_screen.dart';
 import 'mcu_screen.dart';
 import '../core/mcu.dart';
+import '../core/team_watch.dart';
 import '../core/theme.dart';
 import '../core/watch_log.dart';
 import 'match_screen.dart';
+import 'matches_screen.dart';
 import 'quiz_screen.dart';
 import 'year_screen.dart';
 import '../widgets/common.dart';
@@ -290,7 +292,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([s, Platforms.I]),
+      listenable: Listenable.merge([s, Platforms.I, TeamWatch.I]),
       builder: (context, _) {
         _compute();
         Platforms.I.ensure();
@@ -349,6 +351,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Première ligne affichée = celle qui reçoit le focus au lancement (TV)
         final order = <String, int>{
           'continue': show('continue') ? cont.length : 0,
+          'teams': show('teams') ? TeamWatch.I.today.length : 0,
           'year': year == null ? 0 : 1,
           'foryou': show('foryou') && reco.titles.length >= 4 ? reco.titles.length : 0,
           'because': show('foryou') && reco.becauseOf.length >= 4 ? reco.becauseOf.length : 0,
@@ -583,6 +586,26 @@ class _HomeScreenState extends State<HomeScreen> {
                   : seriesPoster(favSeries[i - favMovies.length], autofocus: first('mylist', i)),
             ),
             Rail(
+              title: 'Les matchs de tes équipes',
+              group: 'teams',
+              count: show('teams') ? TeamWatch.I.today.length : 0,
+              itemWidth: wideW,
+              height: wideH,
+              builder: (_, i) {
+                final f = TeamWatch.I.today[i], live = f.isLive(DateTime.now());
+                return _GameCard(
+                  width: wideW,
+                  title: f.title,
+                  text: '${live ? 'En direct' : fmtHour(f.start)}  ·  ${f.on.first.$1.name}',
+                  icon: live ? Icons.sensors_rounded : Icons.emoji_events_rounded,
+                  color: live ? const Color(0xFFB91C1C) : const Color(0xFF14532D),
+                  scrollAlignment: align,
+                  autofocus: first('teams', i),
+                  onTap: () => openFixture(context, f, TeamWatch.channels(s)),
+                );
+              },
+            ),
+            Rail(
               title: 'À plusieurs',
               group: 'games',
               count: show('games') ? 2 : 0,
@@ -730,11 +753,13 @@ class _GameCard extends StatelessWidget {
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
-  const _GameCard({required this.width, required this.title, required this.text, required this.icon, required this.color, required this.onTap, required this.scrollAlignment});
+  final bool autofocus;
+  const _GameCard({this.autofocus = false, required this.width, required this.title, required this.text, required this.icon, required this.color, required this.onTap, required this.scrollAlignment});
 
   @override
   Widget build(BuildContext context) => Focusable(
         card: true,
+        autofocus: autofocus,
         scrollAlignment: scrollAlignment,
         onTap: onTap,
         child: Container(
@@ -748,7 +773,7 @@ class _GameCard extends StatelessWidget {
               right: 16,
               bottom: 14,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, style: const TextStyle(fontSize: 22, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: -.5, color: Colors.white)),
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: -.5, color: Colors.white)),
                 const SizedBox(height: 3),
                 Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Color(0xDDFFFFFF), fontWeight: FontWeight.w600)),
               ]),

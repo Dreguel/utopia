@@ -29,6 +29,7 @@ import 'package:onde/player/bedtime.dart';
 import 'package:onde/player/dual_screen.dart';
 import 'package:onde/screens/guide_screen.dart';
 import 'package:onde/screens/matches_screen.dart';
+import 'package:onde/screens/teams_screen.dart';
 import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/screens/catalog_screen.dart';
 import 'package:onde/screens/surprise_screen.dart';
@@ -198,6 +199,9 @@ Future<void> _obeit(String ordre) async {
     case 'rappel': // un programme qui commence dans une minute
       final c = s.channels[3], t = DateTime.now().add(const Duration(seconds: 65));
       await Reminders.I.toggle(c, EpgEntry('Le match de ce soir', '', t, t.add(const Duration(hours: 2))));
+    case 'equipes':
+      if (p.length > 1) return s.toggleFav('team:${p.sublist(1).join(':')}');
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const TeamsScreen()));
     case 'match':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const MatchScreen()));
     case 'synchro':

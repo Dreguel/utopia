@@ -108,6 +108,7 @@ class Look {
 
   static const defaultRailOrder = [
     'continue',
+    'teams',
     'top10',
     'foryou',
     'newepisodes',
