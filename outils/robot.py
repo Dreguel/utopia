@@ -372,6 +372,7 @@ def e_equipes():
     ordre('fermer'); time.sleep(1); [ordre(f'equipes:foot.club.{x}') for x in ('benfica', 'porto', 'paris-saint-germain', 'marseille', 'sporting')]; time.sleep(1); ordre('equipes'); time.sleep(3); photo('equipes_1'); ordre('fermer'); time.sleep(1)
     ordre('matchs'); attendre('mes matchs', lambda e: 'Tes équipes' in textes(e), 60); time.sleep(3); photo('equipes_matchs'); ordre('fermer'); time.sleep(1)
     if TV: time.sleep(45); touche('haut', 'haut', 'haut', 'haut', pause=1)
+    else: sh('input swipe 500 1500 500 900 400')
     attendre("la ligne de l'accueil", lambda e: 'Les matchs de tes équipes' in textes(e), 90); time.sleep(3); photo('equipes_accueil')
 def e_secours():
     """Une chaîne morte : son autre version prend le relais toute seule"""
