@@ -111,7 +111,7 @@ def e_neige():
     return ' / '.join(l[7:] for l in sh("logcat -d | grep -o 'MESURE .*'").strip().split('\n')[-8:])
 def e_profils():
     """Choix du profil : une grande image derrière, dès le démarrage à froid"""
-    ordre('profil:Lea'); time.sleep(2)
+    ordre('profil:Lea'); time.sleep(8)
     for k in range(2): # la première fois, l'appli retient les images ; ensuite elles sont là tout de suite
         lancer(); time.sleep(6); touche('haut', pause=2.5); photo(f'profils_{k}_debut'); time.sleep(6); photo(f'profils_{k}')
         attendre('« Qui regarde ? »', lambda e: any('Qui regarde' in t['t'] for t in e['textes']), 25)
@@ -122,6 +122,7 @@ def e_format():
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); suivi = [ou()]; time.sleep(6); suivi.append(ou())
     touche('haut', pause=.6)
     for tour in range(5):
+        touche('bas', pause=.6) # les commandes repartent pour 6 s
         aller_sur('Original', 'Remplir', 'Étirer', 'Forcer'); touche('ok', pause=2); e = attendre('le panneau du format', lambda e: any("Format de l'image" in t for t in textes(e)), 8); photo(f'format_{tour}'); a = ou(e)
         verifie(e['focus'] and not e['focus']['fige'] and e['focus']['textes'], f'rien de sélectionné dans le panneau : {a}')
         touche('bas', pause=.8); b = ou(); verifie(a != b, f'la sélection ne bouge pas dans le panneau : {a}'); touche('ok', pause=[.2, 1.5, 5.5, .2, 1.5][tour]); e = etat(); c = ou(e); photo(f'format_{tour}_apres'); print(f'      tour {tour} : {a} > {b} > choix > {c}', flush=True)
@@ -275,6 +276,7 @@ def e_singe():
         if i % 5 == 4:
             time.sleep(.5)
             if not vivant():
+                if 'remove task' in sh(f"logcat -d -t 4000 | grep 'Killing.*{P}' | tail -1"): lancer(); time.sleep(14); continue # deux Retour à l'accueil : l'appli se ferme, c'est voulu
                 if sh('dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity"').find(P) < 0 and 'retour' in faites[-5:]: lancer(); time.sleep(14); continue # sortie normale par Retour
                 raise Rate(f'plantage après : {faites[-12:]}')
             e = etat()
