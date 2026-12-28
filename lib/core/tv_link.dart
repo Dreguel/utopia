@@ -28,6 +28,9 @@ class TvFound {
 class TvLink {
   static const port = 47811;
   static final navigator = GlobalKey<NavigatorState>();
+  /// Dernier Retour envoyé par un téléphone : il ne ferme pas l'appli (il ne pourrait plus la rouvrir).
+  static DateTime phoneBack = DateTime(2000);
+
   static HttpServer? _server;
 
   /// Empreinte de l'abonnement : prouve qu'on a le même, sans le donner.
@@ -83,6 +86,7 @@ class TvLink {
           if (Native.playing) await Native.remote('stop', 0);
           navigator.currentState?.popUntil((r) => r.isFirst);
         } else {
+          if (k == 'retour') phoneBack = DateTime.now();
           await Native.key(k);
         }
         return reply({'ok': true});

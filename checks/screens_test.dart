@@ -461,8 +461,8 @@ void main() {
       if (d.tv) {
         testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient puis ouvre le menu', (tester) async {
           await setDevice(tester, d);
-          Native.canListen = true;
-          addTearDown(() => Native.canListen = false);
+          Native.isTv = Native.canListen = true;
+          addTearDown(() => Native.isTv = Native.canListen = false);
           await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: buildTheme(), shortcuts: tvShortcuts, home: const Shell()));
           await settle(tester, 10);
           // À la télécommande : l'onglet Recherche du menu, puis OK

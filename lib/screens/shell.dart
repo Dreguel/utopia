@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import '../core/app_state.dart';
+import '../core/tv_link.dart';
 import '../core/look.dart';
 import '../core/backup.dart';
 import '../core/airdates.dart';
@@ -121,6 +122,10 @@ class _ShellState extends State<Shell> {
   void _onBack() {
     if (Shell.backHandler?.call() == true) return;
     final now = DateTime.now();
+    if (now.difference(TvLink.phoneBack) < const Duration(seconds: 1)) {
+      if (isWide(context) && !_SideNav.isOpen.value) _SideNav.focusMenu();
+      return;
+    }
     final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
     if (armed) {
       Native.exitApp();

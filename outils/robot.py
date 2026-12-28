@@ -258,7 +258,7 @@ def e_telephone():
         appuie('haut')
     verifie(dit('/etat').get('champ'), f'champ de recherche introuvable : {ou()}')
     dit('/texte', {'t': 'essai'}); attendre('les résultats', lambda e: any('Essai film normal' in t for t in textes(e)), 15); photo('telephone_texte'); dit('/texte', {'t': 'essai', 'fini': True}); time.sleep(1); appuie('accueil', 'son+')
-    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); e = dit('/etat'); verifie('Essai film normal' in e['titre'], str(e)); appuie('lecture'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); appuie('retour', 'retour', 'retour', pause=1.5); attendre('la sortie', lambda e: 'lecteur' not in e, 10)
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); e = dit('/etat'); verifie('Essai film normal' in e['titre'], str(e)); appuie('lecture'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); appuie('retour', 'retour', 'retour', 'retour', 'retour', pause=1.2); attendre('la sortie', lambda e: 'lecteur' not in e, 10)
     ordre('episode:2:2:1'); fin = time.time() + 40
     while time.time() < fin and not NATIF(): time.sleep(1)
     time.sleep(5); appuie('ok', pause=1.2); photo('telephone_groot'); appuie('retour', pause=2); appuie('retour', pause=2) if NATIF() else None; verifie(not NATIF(), 'Retour ne ferme pas Groot'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20)
