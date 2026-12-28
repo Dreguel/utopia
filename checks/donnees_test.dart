@@ -2,6 +2,7 @@
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -16,7 +17,10 @@ import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
 import 'package:onde/core/genre_tags.dart';
+import 'package:onde/core/kid_time.dart';
 import 'package:onde/core/matches.dart';
+import 'package:onde/core/quiz.dart';
+import 'package:onde/widgets/screensaver.dart';
 import 'package:onde/core/reco.dart';
 import 'package:onde/core/reminders.dart';
 import 'package:onde/core/room.dart';
@@ -331,6 +335,56 @@ void main() {
     expect((await SubsOnline.search(tmdb: 99, season: 1, episode: 2)).map((x) => x.file), [3, 2, 4, 1]);
     expect(SubsOnline.text([0x4C, 0x92, 0xE9, 0x74, 0xE9]), 'L’été');
     expect(SubsOnline.text(utf8.encode('été')), 'été');
+  });
+  test('temps d’écran : limite du jour, heure du coucher, rallonge', () async {
+    setupCatalog();
+    final s = AppState.I, avant = s.profile, d = DateTime(2026, 11, 4, 17);
+    s.profile = Profile(id: 'gosse', name: 'Tom', kids: true);
+    addTearDown(() {
+      s.profile = avant;
+      WatchLog.I.forget();
+    });
+    WatchLog.I.forget();
+    expect(await KidTime.left(now: d), isNull);
+    await s.setOpt('kidLimit#gosse', 60);
+    expect(await KidTime.left(now: d), const Duration(hours: 1));
+    await WatchLog.I.watched('movie:1001', 'F', '', const {'type': 'movie'}, 50 * 60, now: d);
+    expect(await KidTime.left(now: d), const Duration(minutes: 10));
+    expect(await KidTime.left(now: d, extra: 700), Duration.zero);
+    await KidTime.extend(15, now: d);
+    expect(await KidTime.left(now: d), const Duration(minutes: 25));
+    expect(await KidTime.left(now: d.add(const Duration(days: 1))), const Duration(hours: 1), reason: 'le lendemain, tout repart');
+    await s.setOpt('kidLimit#gosse', 0);
+    await s.setOpt('kidNight#gosse', 1230);
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 20)), const Duration(minutes: 30));
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 21)), Duration.zero);
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 3)), Duration.zero);
+    await KidTime.extend(15, now: DateTime(2026, 11, 5, 21));
+    expect(await KidTime.left(now: DateTime(2026, 11, 5, 21, 5)), const Duration(minutes: 10));
+    s.profile = avant;
+    expect(await KidTime.left(now: d), isNull, reason: 'les adultes ne sont pas concernés');
+  });
+  test('quiz : une seule bonne réponse, jamais le titre dans le résumé', () {
+    final l = [for (var i = 0; i < 30; i++) QuizTitle(i, 'Titre Fameux $i', '${1980 + i}', 'Dans Titre Fameux $i, un héros part à l’aventure et rien ne se passe comme prévu, vraiment rien.', i.isEven ? 'img$i' : '')];
+    for (var g = 0; g < 40; g++) {
+      final q = Quiz.build(l, 12, math.Random(g), actors: {for (var i = 0; i < 30; i++) i: 'Acteur $i'}, otherActors: [for (var i = 0; i < 30; i++) 'Acteur $i']);
+      expect(q.length, 12);
+      expect(q.map((x) => x.kind).toSet().length, greaterThan(2));
+      for (final x in q) {
+        expect(x.choices.toSet().length, 4, reason: '${x.choices}');
+        expect(x.right, inInclusiveRange(0, 3));
+        if (x.kind == AskKind.plot) expect(x.text.toLowerCase(), isNot(contains('fameux')));
+        if (x.kind == AskKind.picture) expect(x.image, isNotEmpty);
+      }
+    }
+    expect(Quiz.build(l.take(2).toList(), 5, math.Random(1)), everyElement(predicate((QuizAsk x) => x.kind == AskKind.year)));
+    expect([Quiz.points(true, 0), Quiz.points(true, 1), Quiz.points(false, 0)], [200, 100, 0]);
+  });
+  test('écran de veille : de vraies images, sans doublon', () {
+    setupCatalog();
+    final l = Screensaver.pick();
+    expect(l.length, greaterThan(2));
+    expect(l.map((p) => p.$1).toSet().length, l.length);
   });
   test('minuterie', () {
     final t = DateTime(2026, 12, 28, 23);

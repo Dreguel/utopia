@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'widgets/due_banner.dart';
 import 'widgets/intro.dart';
+import 'widgets/screensaver.dart';
 import 'core/my_videos.dart';
 import 'core/app_state.dart';
 import 'core/look.dart';
@@ -96,7 +97,7 @@ class UtopiaApp extends StatelessWidget {
           child: child,
         ),
       ),
-      home: UtopiaIntro(
+      home: IdleWatch(child: UtopiaIntro(
         child: ListenableBuilder(
           listenable: AppState.I,
           builder: (_, __) {
@@ -106,7 +107,7 @@ class UtopiaApp extends StatelessWidget {
             return const Shell();
           },
         ),
-      ),
+      )),
     );
   }
 }

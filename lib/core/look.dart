@@ -118,6 +118,7 @@ class Look {
     'newseries',
     'platforms',
     'categories',
+    'games',
     'anime',
   ];
 

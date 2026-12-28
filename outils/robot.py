@@ -280,6 +280,25 @@ def e_synchro():
     ordre('synchro'); time.sleep(4); photo('synchro_0'); t = [x for x in etat()['textes'] if x['t'] == 'Créer un code'][0]
     touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
     attendre('le code', lambda e: any(t.startswith('À jour') for t in textes(e)), 60); time.sleep(1); photo('synchro_1'); ordre('synchro:fin'); time.sleep(6); photo('synchro_2'); verifie('Créer un code' in textes(), 'toujours relié'); ordre('fermer')
+def e_veille():
+    """Écran de veille, réveillé par une touche ; quiz à deux joueurs"""
+    ordre('veille'); time.sleep(6); photo('veille_0'); time.sleep(14); photo('veille_1'); touche('ok') if TV else sh('input tap 500 900'); time.sleep(2); photo('veille_fin')
+    ordre('quiz'); time.sleep(3); photo('quiz_0'); touche('droite', 'ok', pause=1) if TV else sh('input tap ' + ' '.join(str(v) for v in [(x['x'], x['y']) for x in etat()['textes'] if x['t'] == '2 joueurs'][0]))
+    attendre('la première question', lambda e: any(t.startswith('1 / ') for t in textes(e)), 40); time.sleep(7); photo('quiz_1')
+    if TV: touche('bas', 'ok', pause=1); time.sleep(1); photo('quiz_2'); verifie('joueur 2' in ou(), f'sélection : {ou()}'); touche('ok'); time.sleep(4); photo('quiz_3')
+    ordre('fermer')
+def e_enfant():
+    """Temps d'écran d'un enfant : au bout d'une minute, le film s'arrête"""
+    ordre('enfant:1'); time.sleep(1); ordre('film:1'); attendre('la fin du temps', lambda e: any('fini pour' in t for t in textes(e)), 110); time.sleep(1); photo('enfant'); verifie(not etat()['lecteur']['joue'], 'le film continue')
+    if TV: verifie('accord' in ou(), f'sélection : {ou()}'); touche('ok', pause=2); verifie('lecteur' not in etat(), 'toujours dans le lecteur')
+    else: ordre('fermer')
+    ordre('enfant:0'); time.sleep(1)
+def e_themes():
+    """Thèmes de fête à l'accueil et leurs intros"""
+    for t in ('valentin', 'paques', 'ete', 'halloween'): ordre(f'theme:{t}'); time.sleep(9); photo(f'theme_{t}')
+    ordre('theme:original'); time.sleep(4)
+    for t in ('valentin', 'halloween'): ordre(f'intro:{t}'); time.sleep(3.2); photo(f'fete_{t}'); time.sleep(12)
+    verifie(vivant(), "l'appli tourne encore")
 def e_accueil():
     """Toutes les lignes de l'accueil, dans l'ordre"""
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(12); vues = []

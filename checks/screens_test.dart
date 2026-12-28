@@ -36,7 +36,9 @@ import 'package:onde/widgets/common.dart';
 import 'package:onde/core/room.dart';
 import 'package:onde/core/tv_link.dart';
 import 'package:onde/screens/match_screen.dart';
+import 'package:onde/screens/quiz_screen.dart';
 import 'package:onde/screens/remote_screen.dart';
+import 'package:onde/widgets/screensaver.dart';
 import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/screens/surprise_screen.dart';
 import 'package:onde/screens/sync_screen.dart';
@@ -429,6 +431,29 @@ void main() {
         await tester.enterText(find.byType(TextField), 'avatar');
         await settle(tester, 2);
         expect(recu, containsAll(['/touche ok', '/texte avatar,false']));
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('quiz à deux joueurs, puis écran de veille', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const QuizScreen());
+        await tester.ensureVisible(find.text('2 joueurs'));
+        await tester.tap(find.text('2 joueurs'));
+        await settle(tester, 3);
+        for (var i = 0; i < 14 && find.text('Rejouer').evaluate().isEmpty; i++) {
+          final c = find.byWidgetPredicate((w) => w.key is ValueKey<String> && RegExp(r'^\d+-\d$').hasMatch((w.key as ValueKey<String>).value));
+          expect(c, findsNWidgets(4));
+          await tester.ensureVisible(c.at(i % 4));
+          await tester.tap(c.at(i % 4));
+          await settle(tester, 2);
+          final next = find.byIcon(Icons.arrow_forward_rounded);
+          await tester.ensureVisible(next);
+          await tester.tap(next);
+          await settle(tester, 2);
+        }
+        expect(find.text('Rejouer'), findsOneWidget);
+        await pumpScreen(tester, Screensaver(pictures: Screensaver.pick()));
+        await settle(tester, 60);
         await tester.pumpWidget(const SizedBox());
       });
 

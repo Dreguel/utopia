@@ -103,6 +103,19 @@ class WatchLog {
     _data = {};
   }
 
+  /// Secondes regardées aujourd'hui par ce profil, autres appareils reliés compris.
+  Future<int> today([DateTime? now]) async {
+    final at = now ?? DateTime.now(), prefs = await SharedPreferences.getInstance();
+    final d = await _open(at.year);
+    var n = asInt((d['d'] as Map)[_day(at)]);
+    try {
+      for (final dev in (jsonDecode(prefs.getString('watchx|${AppState.I.scope}') ?? '{}') as Map).values) {
+        n += asInt((((dev as Map)['${at.year}'] as Map?)?['d'] as Map?)?[_day(at)]);
+      }
+    } catch (_) {}
+    return n;
+  }
+
   /// Ce que cet appareil a compté, par année (pour la synchro : chacun n'envoie que le sien).
   Future<Map<String, dynamic>> raw() async {
     await flush();

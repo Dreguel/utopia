@@ -14,6 +14,7 @@ import 'package:onde/widgets/intro_films.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/errors.dart';
 import 'package:onde/core/launcher.dart';
+import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/main.dart' as appli;
 import 'package:onde/player/player_screen.dart';
@@ -21,6 +22,8 @@ import 'package:onde/widgets/look_panel.dart';
 import 'package:onde/core/reminders.dart';
 import 'package:onde/core/sync.dart';
 import 'package:onde/screens/match_screen.dart';
+import 'package:onde/screens/quiz_screen.dart';
+import 'package:onde/widgets/screensaver.dart';
 import 'package:onde/screens/sync_screen.dart';
 import 'package:onde/player/bedtime.dart';
 import 'package:onde/player/dual_screen.dart';
@@ -200,6 +203,15 @@ Future<void> _obeit(String ordre) async {
     case 'synchro':
       if (p.length > 1) return Sync.I.unlink(erase: true);
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SyncScreen()));
+    case 'veille':
+      if (ctx.mounted) Screensaver.show(ctx);
+    case 'quiz':
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const QuizScreen()));
+    case 'enfant': // une limite atteinte
+      s.profile.kids = p[1] == '1';
+      await s.setOpt('kidLimit#${s.profile.id}', p[1] == '1' ? 1 : 0);
+    case 'theme':
+      await s.applyLook(builtInThemes.firstWhere((t) => t.id == p[1]).look);
     case 'surprise':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SurpriseScreen()));
     case 'catalogue':

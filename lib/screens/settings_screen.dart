@@ -7,6 +7,7 @@ import 'my_videos_screen.dart';
 import '../core/app_state.dart';
 import '../core/fluidity.dart';
 import '../core/image_cache.dart';
+import '../core/kid_time.dart';
 import '../core/backup.dart';
 import '../core/errors.dart';
 import '../core/launcher.dart';
@@ -25,6 +26,7 @@ import '../widgets/list_menu.dart';
 import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
+import '../widgets/screensaver.dart';
 import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
 import 'remote_screen.dart';
@@ -796,6 +798,7 @@ class _SectionBody extends StatelessWidget {
           MapEntry('mylist', 'Ma liste'),
           MapEntry('newmovies', 'Films ajoutés récemment'),
           MapEntry('newseries', 'Séries mises à jour'),
+          MapEntry('games', 'À plusieurs (quiz, on regarde quoi)'),
           MapEntry('platforms', 'Par plateforme (Netflix, Disney+…)'),
           MapEntry('categories', 'Lignes par genre (action, comédies…)'),
           MapEntry('anime', 'Animés'),
@@ -811,6 +814,14 @@ class _SectionBody extends StatelessWidget {
               subtitle: r.key == 'top10' && !Tmdb.available ? 'Nécessite une clé TMDB (voir À propos)' : '',
               toggle: !hidden.contains(r.key),
               onTap: () => s.setRailHidden(r.key, !hidden.contains(r.key)),
+            ),
+          if (Native.isTv)
+            _Row(
+              icon: Icons.photo_size_select_actual_outlined,
+              title: 'Écran de veille',
+              subtitle: 'Les images de tes films et l’heure, quand on ne touche à rien',
+              value: const {0: 'Jamais', 2: '2 min', 5: '5 min', 10: '10 min', 20: '20 min'}[IdleWatch.delay] ?? '${IdleWatch.delay} min',
+              onTap: () => _pick(context, 'Écran de veille', const [MapEntry(0, 'Jamais'), MapEntry(2, 'Après 2 minutes'), MapEntry(5, 'Après 5 minutes'), MapEntry(10, 'Après 10 minutes'), MapEntry(20, 'Après 20 minutes')], IdleWatch.delay, (v) => s.setOpt('veille', v)),
             ),
           const _Group('Alertes'),
           _Row(
@@ -954,6 +965,31 @@ class _SectionBody extends StatelessWidget {
                 if (context.mounted) showToast(context, 'Code PIN supprimé');
               },
             ),
+          const _Group('Temps d’écran des enfants'),
+          if (!s.profiles.any((p) => p.kids))
+            const _Row(icon: Icons.child_care_rounded, title: 'Aucun profil enfant', subtitle: 'Crée-en un dans Profil > Ajouter ou modifier des profils'),
+          for (final p in s.profiles.where((p) => p.kids)) ...[
+            _Row(
+              icon: Icons.hourglass_bottom_rounded,
+              title: '${p.name} : par jour',
+              subtitle: has ? 'Un adulte peut accorder 15 minutes de plus avec le code' : 'Crée un code PIN pour que l’enfant ne puisse pas changer la limite',
+              value: KidTime.limits[KidTime.limit(p.id)] ?? '',
+              onTap: () async {
+                if (!await parentOnly(context, 'Pour changer le temps d’écran') || !context.mounted) return;
+                _pick(context, 'Temps par jour pour ${p.name}', KidTime.limits.entries.toList(), KidTime.limit(p.id), (v) => s.setOpt('kidLimit#${p.id}', v));
+              },
+            ),
+            _Row(
+              icon: Icons.nightlight_outlined,
+              title: '${p.name} : heure limite le soir',
+              subtitle: 'Plus rien ne se lance ensuite, jusqu’à 6 h du matin',
+              value: KidTime.nights[KidTime.night(p.id)] ?? '',
+              onTap: () async {
+                if (!await parentOnly(context, 'Pour changer l’heure limite') || !context.mounted) return;
+                _pick(context, 'Heure limite pour ${p.name}', KidTime.nights.entries.toList(), KidTime.night(p.id), (v) => s.setOpt('kidNight#${p.id}', v));
+              },
+            ),
+          ],
         ];
 
       case 'mesvideos':

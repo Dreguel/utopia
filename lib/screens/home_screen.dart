@@ -20,6 +20,8 @@ import 'mcu_screen.dart';
 import '../core/mcu.dart';
 import '../core/theme.dart';
 import '../core/watch_log.dart';
+import 'match_screen.dart';
+import 'quiz_screen.dart';
 import 'year_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/list_menu.dart';
@@ -561,6 +563,22 @@ class _HomeScreenState extends State<HomeScreen> {
                   ? moviePoster(favMovies[i], autofocus: first('mylist', i))
                   : seriesPoster(favSeries[i - favMovies.length], autofocus: first('mylist', i)),
             ),
+            Rail(
+              title: 'À plusieurs',
+              group: 'games',
+              count: show('games') ? 2 : 0,
+              itemWidth: wideW,
+              height: wideH,
+              builder: (_, i) => _GameCard(
+                width: wideW,
+                title: const ['Quiz ciné', 'On regarde quoi ?'][i],
+                text: const ['Images floues, de 1 à 4 joueurs', 'Deux téléphones, un match'][i],
+                icon: const [Icons.quiz_rounded, Icons.style_rounded][i],
+                color: const [Color(0xFF7C3AED), Color(0xFFE11D62)][i],
+                scrollAlignment: align,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => i == 0 ? const QuizScreen() : const MatchScreen())),
+              ),
+            ),
             for (final (l, items) in myLists)
               Rail(
                 title: l.name,
@@ -685,6 +703,40 @@ class _HomeScreenState extends State<HomeScreen> {
       },
     );
   }
+}
+
+class _GameCard extends StatelessWidget {
+  final double width, scrollAlignment;
+  final String title, text;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  const _GameCard({required this.width, required this.title, required this.text, required this.icon, required this.color, required this.onTap, required this.scrollAlignment});
+
+  @override
+  Widget build(BuildContext context) => Focusable(
+        card: true,
+        scrollAlignment: scrollAlignment,
+        onTap: onTap,
+        child: Container(
+          width: width,
+          height: width * 9 / 16,
+          color: color,
+          child: Stack(children: [
+            Positioned(right: -18, top: -14, child: Icon(icon, size: width * .42, color: Colors.white.withValues(alpha: .16))),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 14,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, style: const TextStyle(fontSize: 22, height: 1.1, fontWeight: FontWeight.w900, letterSpacing: -.5, color: Colors.white)),
+                const SizedBox(height: 3),
+                Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Color(0xDDFFFFFF), fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ]),
+        ),
+      );
 }
 
 /// Ce qu'affiche la fiche du haut sur TV.

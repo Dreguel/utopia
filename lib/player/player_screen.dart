@@ -13,6 +13,7 @@ import '../core/app_state.dart';
 import '../core/epg_cache.dart';
 import '../core/errors.dart';
 import '../core/fluidity.dart';
+import '../core/kid_time.dart';
 import '../core/launcher.dart';
 import '../core/segments.dart';
 import '../core/spare.dart';
@@ -27,6 +28,7 @@ import '../core/watch_log.dart';
 import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
+import '../widgets/pin_pad.dart';
 import 'bedtime.dart';
 import 'dual_screen.dart';
 import 'relay.dart';
@@ -90,7 +92,7 @@ Map<String, IconData> _nativeIcons(IconData back, IconData forward) => {
       'check': Icons.check_rounded,
     };
 
-enum _Ask { sleep, still }
+enum _Ask { sleep, still, kids }
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late final Player player;
@@ -353,7 +355,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         unawaited(WatchLog.I.watched(item.key, item.title, item.image, item.meta, 10));
       }
       _refreshEpg();
+      _checkKids();
     });
+    _checkKids();
 
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
@@ -847,6 +851,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// lecteur UTOPIA. Demandé par André : tout le reste garde le lecteur UTOPIA, sans exception.
   static final _groot = RegExp(r'\bgroot\b', caseSensitive: false);
   bool _inNative = false;
+  final _nativeSince = Stopwatch();
   bool get _isGroot => _groot.hasMatch('${item.title} ${item.subtitle} ${item.meta['title'] ?? ''}');
   /// Sur TV seulement : sur téléphone, Groot marche très bien avec le lecteur UTOPIA.
   bool get _forNative => Native.hasPlayer && Native.isTv && !isLive && !casting && _isGroot;
@@ -879,7 +884,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
       t?.onShot = (s) => Native.sendThumb(s.width, s.height, s.pixels);
       t?.want(Duration(milliseconds: ms));
     };
-    final since = Stopwatch()..start();
+    final since = _nativeSince
+      ..reset()
+      ..start();
     final r = await Native.play(url,
         title: item.title,
         start: at,
@@ -1308,6 +1315,42 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _playNext();
   }
 
+  bool _kidsWarned = false;
+
+  /// Profil enfant : le temps du jour est écoulé, ou c'est l'heure d'aller au lit.
+  Future<void> _checkKids() async {
+    if (!KidTime.on || _ask == _Ask.kids) return;
+    final left = await KidTime.left(extra: _inNative ? _nativeSince.elapsed.inSeconds : 0);
+    if (!mounted || left == null || _ask == _Ask.kids) return;
+    if (left > Duration.zero) {
+      if (left <= const Duration(minutes: 5) && !_kidsWarned && !_inNative) {
+        _kidsWarned = true;
+        _flash('Encore ${math.max(1, (left.inSeconds / 60).round())} min de télé aujourd’hui', secs: 5);
+      }
+      return;
+    }
+    if (_inNative) {
+      await Native.remote('stop', 0); // la question s'affiche au retour
+      return;
+    }
+    _saveProgress(notify: true);
+    casting ? CastController.I.stop() : player.pause();
+    _askUser(_Ask.kids, 120);
+  }
+
+  Future<void> _moreForKids() async {
+    _askTimer?.cancel();
+    final ok = await checkPin(context, reason: 'Pour 15 minutes de plus');
+    if (!mounted) return;
+    if (!ok) return _askUser(_Ask.kids, 60);
+    await KidTime.extend(15);
+    _kidsWarned = false;
+    _askTimer?.cancel();
+    setState(() => _ask = null);
+    player.play();
+    _showControls(focus: playFocus);
+  }
+
   void _checkBedtime() {
     if (!Bedtime.on || _ask != null || _inNative) return;
     if (controlsVisible) setState(() {}); // « Arrêt dans 12 min » reste juste
@@ -1379,8 +1422,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (mounted) _showControls();
   }
 
+  Widget _buildKids() => Positioned.fill(
+        child: ColoredBox(
+          color: const Color(0xF20A0A14),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.nightlight_round, size: 60, color: Color(0xFFFFD36B)),
+                  const SizedBox(height: 18),
+                  const Text('C’est fini pour aujourd’hui', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 8),
+                  Text('Ta place est gardée. Tu pourras continuer demain.', textAlign: TextAlign.center, style: TextStyle(color: C.muted, fontSize: 16)),
+                  const SizedBox(height: 28),
+                  Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
+                    PillButton(label: 'D’accord', icon: Icons.check_rounded, primary: true, focusNode: _askFocus, onTap: _sleepNow),
+                    if (AppState.I.pin.isNotEmpty) PillButton(label: '15 min de plus (adulte)', icon: Icons.lock_open_rounded, onTap: _moreForKids),
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
   Widget _buildAsk() {
     final still = _ask == _Ask.still;
+    if (_ask == _Ask.kids) return _buildKids();
     return Positioned.fill(
       child: ColoredBox(
         color: const Color(0xE6000000),
