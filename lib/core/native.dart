@@ -27,6 +27,7 @@ class Native {
     try {
       isTv = (await _android.invokeMethod<bool>('isTv')) ?? false;
       lowEnd = (await _android.invokeMethod<bool>('lowEnd')) ?? false;
+      canListen = (await _android.invokeMethod<bool>('peutEcouter')) ?? false;
     } catch (_) {}
   }
 
@@ -100,8 +101,58 @@ class Native {
   }
 
   /// Aperçus demandés par le lecteur natif : position en ms, -1 quand on a fini d'avancer.
+  static void Function(int)? _thumb;
   static set onThumb(void Function(int)? f) {
-    if (_isAndroid) _android.setMethodCallHandler(f == null ? null : (c) async => c.method == 'apercu' ? f(c.arguments as int) : null);
+    _thumb = f;
+    _listen();
+  }
+
+  /// Mini-fenêtre ouverte ou refermée.
+  static final pip = ValueNotifier(false);
+
+  static void _listen() {
+    if (!_isAndroid) return;
+    _android.setMethodCallHandler((c) async {
+      if (c.method == 'apercu') _thumb?.call(c.arguments as int);
+      if (c.method == 'pip') pip.value = c.arguments == true;
+    });
+  }
+
+  /// Quitter l'appli pendant un film le garde dans une mini-fenêtre (téléphones Android).
+  static bool get canPip => _isAndroid && !isTv;
+  static Future<void> pipReady(bool on) async {
+    if (!canPip) return;
+    _listen();
+    try {
+      await _android.invokeMethod('pipReady', {'on': on});
+    } catch (_) {}
+  }
+
+  static Future<bool> pipNow() async {
+    if (!canPip) return false;
+    try {
+      return await _android.invokeMethod<bool>('pipNow') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Touche envoyée par le téléphone, comme si elle venait de la vraie télécommande.
+  static Future<void> key(String k) async {
+    if (!_isAndroid) return;
+    try {
+      await _android.invokeMethod('touche', {'k': k});
+    } catch (_) {}
+  }
+
+  /// Recherche à la voix : ce qui a été dit, ou rien. (Absente des Fire TV.)
+  static bool canListen = false;
+  static Future<String> listen() async {
+    try {
+      return await _android.invokeMethod<String>('ecoute') ?? '';
+    } catch (_) {
+      return '';
+    }
   }
 
   static void sendThumb(int width, int height, Uint8List pixels) =>
@@ -195,8 +246,8 @@ class Native {
 
   /// Ouvre le lecteur iOS natif (bouton AirPlay intégré).
   /// Renvoie la position (en secondes) quand on le ferme.
-  static Future<double> playNative(String url, {required String userAgent, double start = 0}) async {
-    final r = await _ios.invokeMethod<num>('playNative', {'url': url, 'userAgent': userAgent, 'start': start});
+  static Future<double> playNative(String url, {required String userAgent, double start = 0, bool pip = false}) async {
+    final r = await _ios.invokeMethod<num>('playNative', {'url': url, 'userAgent': userAgent, 'start': start, 'pip': pip});
     return (r ?? 0).toDouble();
   }
 }

@@ -362,6 +362,9 @@ class AppState extends ChangeNotifier {
   bool get badges => Look.cur.showBadges;
   bool get autoNext => opt('autoNext', true);
 
+  /// Prévenir quand un épisode d'une série suivie sort.
+  bool get episodeAlerts => opt('episodeAlerts', true);
+
   /// Chaîne en panne : une autre version de la même chaîne prend le relais.
   bool get spareChannel => opt('spareChannel', true);
 

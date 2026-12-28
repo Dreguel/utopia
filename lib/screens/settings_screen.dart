@@ -14,17 +14,20 @@ import '../core/look.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../core/reminders.dart';
+import '../core/subs_online.dart';
 import '../core/sync.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../player/tracks.dart';
 import '../widgets/common.dart';
+import '../widgets/list_menu.dart';
 import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
+import 'remote_screen.dart';
 import 'speed_screen.dart';
 import 'sync_screen.dart';
 import 'year_screen.dart';
@@ -38,12 +41,13 @@ class _Sec {
   const _Sec(this.id, this.title, this.hint, this.icon);
 }
 
-const _sections = [
+const _allSections = [
   _Sec('profil', 'Profil', 'Qui regarde, profils', Icons.person_rounded),
   _Sec('compte', 'Compte et abonnement', 'Expiration, mise à jour du catalogue', Icons.account_circle_rounded),
   _Sec('mesvideos', 'Mes vidéos', 'Tes films à toi, via Google Drive', Icons.video_library_rounded),
   _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
   _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
+  _Sec('telecommande', 'Télécommande', 'Piloter UTOPIA sur la TV avec ce téléphone', Icons.settings_remote_rounded),
   _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
   _Sec('apparence', 'Apparence', 'Thème, couleur, fond, taille (par profil)', Icons.palette_rounded),
   _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
@@ -52,6 +56,8 @@ const _sections = [
   _Sec('perf', 'Performances et stockage', 'Fluidité, cache', Icons.speed_rounded),
   _Sec('apropos', 'À propos', 'Version, mises à jour, aide', Icons.info_rounded),
 ];
+
+List<_Sec> get _sections => [for (final s in _allSections) if (s.id != 'telecommande' || !Native.isTv) s];
 
 String _two(int n) => n.toString().padLeft(2, '0');
 String _date(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
@@ -584,6 +590,16 @@ class _SectionBody extends StatelessWidget {
             onTap: () => s.setOpt('autoNext', !s.autoNext),
           ),
           _Row(
+            icon: Icons.subtitles_outlined,
+            title: 'Sous-titres en ligne',
+            subtitle: 'Clé gratuite : crée un compte sur opensubtitles.com, puis « API consumers » et « New consumer »',
+            value: SubsOnline.key.isEmpty ? 'Aucune clé' : 'Clé ajoutée',
+            onTap: () async {
+              final k = await askText(context, title: 'Clé OpenSubtitles', initial: SubsOnline.key, helper: 'Plus simple depuis le téléphone, avec la télécommande UTOPIA', max: 80);
+              if (k != null) await s.setOpt('subsKey', k);
+            },
+          ),
+          _Row(
             icon: Icons.weekend_outlined,
             title: '« Tu regardes toujours ? »',
             subtitle: 'Pour les séries seulement, après 8 épisodes et 5 heures sans toucher à rien',
@@ -758,6 +774,17 @@ class _SectionBody extends StatelessWidget {
           ),
         ];
 
+      case 'telecommande':
+        return [
+          _Row(
+            icon: Icons.settings_remote_rounded,
+            title: 'Ouvrir la télécommande',
+            subtitle: 'Flèches, OK, retour, son, et le clavier du téléphone pour écrire sur la TV',
+            chevron: true,
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RemoteScreen())),
+          ),
+        ];
+
       case 'accueil':
         const rails = [
           MapEntry('continue', 'Continuer à regarder'),
@@ -785,6 +812,14 @@ class _SectionBody extends StatelessWidget {
               toggle: !hidden.contains(r.key),
               onTap: () => s.setRailHidden(r.key, !hidden.contains(r.key)),
             ),
+          const _Group('Alertes'),
+          _Row(
+            icon: Icons.notifications_active_outlined,
+            title: 'Nouveaux épisodes',
+            subtitle: Native.canNotify ? 'Une notification le jour où un épisode de tes séries sort' : 'Un message à l’ouverture quand tes séries ont un nouvel épisode',
+            toggle: s.episodeAlerts,
+            onTap: () => s.setOpt('episodeAlerts', !s.episodeAlerts),
+          ),
           const _Group('Animations'),
           _Row(
             icon: Icons.animation_rounded,

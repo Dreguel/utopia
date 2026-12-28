@@ -237,6 +237,49 @@ def e_envoi():
     dit('/lire', {'key': 'ep:2201', 'meta': {'type': 'episode', 'seriesId': 2, 'epId': '2201', 'season': 2, 'ep': 1, 'title': 'Groot'}, 'pos': 40, 'dur': 240})
     attend('Groot', lambda e: NATIF() and e['open'] and e['pos'] >= 38); dit('/commande', {'c': 'stop', 'v': 0}); attend('fermeture de Groot', lambda e: not e['open'], 20)
     dit('/lire', {'key': 'live:100001', 'meta': {}, 'channel': 100001, 'pos': 0, 'dur': 0}); attend('la chaîne', lambda e: e['playing'] and not e['loading']); dit('/commande', {'c': 'stop', 'v': 0}); attend('fermeture', lambda e: not e['open'], 20); return f'TV « {nom} »'
+def e_telephone():
+    """Le téléphone pilote toute l'appli : flèches, OK, clavier, retour, son ; et le lecteur de Groot"""
+    if not TV: return 'la TV seulement'
+    import hashlib
+    ordre('fermer'); time.sleep(2); adb('forward', 'tcp:47811', 'tcp:47811'); cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
+    def dit(chemin, corps=None):
+        q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': cle})
+        with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
+    def appuie(*n, pause=.7):
+        for k in n: dit('/touche', {'k': k}); time.sleep(pause)
+    a = ou(); appuie('bas'); b = ou(); verifie(a != b, f'les flèches ne bougent rien : {a}')
+    appuie('gauche', 'gauche', 'gauche', 'gauche'); verifie('menu' in ou(), f'menu de gauche : {ou()}')
+    for _ in range(9):
+        if 'Recherche' in ou() or ou().startswith('menu-5'): break
+        appuie('bas')
+    appuie('ok', pause=2.5); photo('telephone_recherche')
+    for _ in range(4):
+        if dit('/etat').get('champ'): break
+        appuie('haut')
+    verifie(dit('/etat').get('champ'), f'champ de recherche introuvable : {ou()}')
+    dit('/texte', {'t': 'essai'}); attendre('les résultats', lambda e: any('Essai film normal' in t for t in textes(e)), 15); photo('telephone_texte'); dit('/texte', {'t': 'essai', 'fini': True}); time.sleep(1); appuie('accueil', 'son+')
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); e = dit('/etat'); verifie('Essai film normal' in e['titre'], str(e)); appuie('lecture'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); appuie('retour', 'retour', 'retour', pause=1.5); attendre('la sortie', lambda e: 'lecteur' not in e, 10)
+    ordre('episode:2:2:1'); fin = time.time() + 40
+    while time.time() < fin and not NATIF(): time.sleep(1)
+    time.sleep(5); appuie('ok', pause=1.2); photo('telephone_groot'); appuie('retour', pause=2); appuie('retour', pause=2) if NATIF() else None; verifie(not NATIF(), 'Retour ne ferme pas Groot'); attendre('la fermeture', lambda e: 'lecteur' not in e, 20)
+def e_mini():
+    """Mini-fenêtre : on quitte l'appli pendant un film, il continue dans un coin ; retour en plein écran"""
+    if TV: return 'téléphone seulement'
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); p = etat()['lecteur']['position']; sh('input keyevent 3'); time.sleep(6); photo('mini'); d = sh('dumpsys activity activities | grep -i -m3 "pinned"'); verifie('pinned' in d.lower(), 'pas de mini-fenêtre')
+    attendre('le film qui continue', lambda e: e['lecteur']['position'] > p + 4, 20); sh(f'am start -n {P}/.MainActivity'); time.sleep(4); photo('mini_retour'); verifie(joue(etat()), 'le film ne continue pas'); fermer()
+def e_match():
+    """On regarde quoi ? : la partie se lance (vrai serveur de synchro)"""
+    ordre('match'); time.sleep(4); photo('match_0'); t = [x for x in etat()['textes'] if x['t'] == 'Lancer une partie'][0]
+    touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
+    attendre('les cartes', lambda e: any(t.startswith('Donne ce code') for t in textes(e)), 60); time.sleep(2); photo('match_1')
+    if TV: touche('droite', 'gauche', pause=1.2)
+    else: sh('input swipe 500 1100 1050 1150 250'); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
+    attendre('la troisième carte', lambda e: any(t.startswith('3 / ') for t in textes(e)), 8); photo('match_2'); ordre('fermer')
+def e_synchro():
+    """Synchro : créer un code (vrai serveur), l'écran relié, puis tout effacer"""
+    ordre('synchro'); time.sleep(4); photo('synchro_0'); t = [x for x in etat()['textes'] if x['t'] == 'Créer un code'][0]
+    touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
+    attendre('le code', lambda e: any(t.startswith('À jour') for t in textes(e)), 60); time.sleep(1); photo('synchro_1'); ordre('synchro:fin'); time.sleep(6); photo('synchro_2'); verifie('Créer un code' in textes(), 'toujours relié'); ordre('fermer')
 def e_accueil():
     """Toutes les lignes de l'accueil, dans l'ordre"""
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(12); vues = []

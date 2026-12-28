@@ -33,6 +33,9 @@ import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:onde/core/room.dart';
+import 'package:onde/screens/match_screen.dart';
+import 'package:onde/screens/remote_screen.dart';
 import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/screens/surprise_screen.dart';
 import 'package:onde/screens/sync_screen.dart';
@@ -374,6 +377,47 @@ void main() {
         await settle(tester, 6);
         await tester.pumpWidget(const SizedBox());
         await settle(tester, 40);
+      });
+
+      testWidgets('on regarde quoi : une partie à deux, jusqu’au match', (tester) async {
+        await setDevice(tester, d);
+        String? salle;
+        var rev = 0;
+        Room.debugCall = (f, a) async {
+          if (f == 'utopia_lire') return rev == 0 ? null : {'rev': rev, if (rev > (a['p_rev'] as int)) 'contenu': salle};
+          salle = a['p_contenu'] as String;
+          return {'ok': true, 'rev': ++rev};
+        };
+        addTearDown(() => Room.debugCall = null);
+        await pumpScreen(tester, const MatchScreen());
+        await tester.ensureVisible(find.text('Lancer une partie'));
+        await tester.runAsync(() async {
+          await tester.tap(find.text('Lancer une partie'));
+          for (var i = 0; i < 40 && find.byIcon(Icons.favorite_rounded).evaluate().isEmpty; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 150));
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+        });
+        expect(find.text('Donne ce code à l’autre :'), findsOneWidget);
+        for (var i = 0; i < 3; i++) {
+          await tester.runAsync(() async {
+            await tester.tap(find.byIcon(i == 1 ? Icons.close_rounded : Icons.favorite_rounded));
+            await tester.pump(const Duration(milliseconds: 400));
+            await Future<void>.delayed(const Duration(milliseconds: 150));
+            await tester.pump(const Duration(milliseconds: 100));
+          });
+        }
+        expect(find.textContaining('4 / '), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 10);
+      });
+
+      testWidgets('télécommande du téléphone', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const RemoteScreen());
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 20);
       });
 
       testWidgets('avis et listes', (tester) async {

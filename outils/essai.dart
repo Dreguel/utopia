@@ -19,6 +19,9 @@ import 'package:onde/main.dart' as appli;
 import 'package:onde/player/player_screen.dart';
 import 'package:onde/widgets/look_panel.dart';
 import 'package:onde/core/reminders.dart';
+import 'package:onde/core/sync.dart';
+import 'package:onde/screens/match_screen.dart';
+import 'package:onde/screens/sync_screen.dart';
 import 'package:onde/player/bedtime.dart';
 import 'package:onde/player/dual_screen.dart';
 import 'package:onde/screens/guide_screen.dart';
@@ -192,6 +195,11 @@ Future<void> _obeit(String ordre) async {
     case 'rappel': // un programme qui commence dans une minute
       final c = s.channels[3], t = DateTime.now().add(const Duration(seconds: 65));
       await Reminders.I.toggle(c, EpgEntry('Le match de ce soir', '', t, t.add(const Duration(hours: 2))));
+    case 'match':
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const MatchScreen()));
+    case 'synchro':
+      if (p.length > 1) return Sync.I.unlink(erase: true);
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SyncScreen()));
     case 'surprise':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SurpriseScreen()));
     case 'catalogue':

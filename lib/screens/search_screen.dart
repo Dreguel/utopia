@@ -10,6 +10,7 @@ import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/native.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/tv_text_field.dart';
@@ -91,6 +92,13 @@ class _SearchScreenState extends State<SearchScreen> {
     AppState.I.addSearch(v);
   }
 
+  Future<void> _speak() async {
+    final t = await Native.listen();
+    if (!mounted || t.isEmpty) return;
+    _useHistory(t);
+    AppState.I.addSearch(t);
+  }
+
   void _useHistory(String q) {
     _ctrl.text = q;
     _ctrl.selection = TextSelection.collapsed(offset: q.length);
@@ -156,7 +164,17 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, wide ? 28 : 20, 8),
             // Recherche qui s'ouvre : la barre part d'une pastille loupe et s'étire à l'ouverture.
-            child: LayoutBuilder(
+            child: Row(children: [
+              if (Native.canListen && Native.isTv)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Focusable(
+                    onTap: _speak,
+                    radius: 28,
+                    child: Container(width: 56, height: 56, color: C.surface2, child: const Icon(Icons.mic_rounded, semanticLabel: 'Parler')),
+                  ),
+                ),
+              Expanded(child: LayoutBuilder(
               builder: (context, box) => TweenAnimationBuilder<double>(
                 tween: Tween(begin: Look.cur.animations ? 0 : 1, end: 1),
                 duration: const Duration(milliseconds: 420),
@@ -182,7 +200,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 hintText: 'Chaîne, film, série…',
                 prefixIcon: const Icon(Icons.search_rounded),
                 suffixIcon: _ctrl.text.isEmpty
-                    ? null
+                    ? (Native.canListen && !Native.isTv ? IconButton(tooltip: 'Parler', icon: const Icon(Icons.mic_rounded), onPressed: _speak) : null)
                     : IconButton(
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () {
@@ -193,7 +211,8 @@ class _SearchScreenState extends State<SearchScreen> {
               )),
             ),
               ),
-            ),
+            )),
+            ]),
           ),
           Expanded(
             child: query.isEmpty

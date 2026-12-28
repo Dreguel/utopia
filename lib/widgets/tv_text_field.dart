@@ -71,9 +71,14 @@ class TvKeyboard extends StatefulWidget {
 
   static bool _open = false;
 
+  /// Champ en train d'être rempli (pour écrire depuis le téléphone).
+  static EditableTextState? target;
+  static final typed = ValueNotifier(0);
+
   static Future<void> open(BuildContext context, EditableTextState editable) async {
     if (_open) return;
     _open = true;
+    target = editable;
     try {
       await showGeneralDialog(
         context: context,
@@ -90,6 +95,7 @@ class TvKeyboard extends StatefulWidget {
       );
     } finally {
       _open = false;
+      target = null;
     }
   }
 
@@ -108,13 +114,19 @@ class _TvKeyboardState extends State<TvKeyboard> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_guard);
+    TvKeyboard.typed.addListener(_fromPhone);
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_guard);
+    TvKeyboard.typed.removeListener(_fromPhone);
     _scope.dispose();
     super.dispose();
+  }
+
+  void _fromPhone() {
+    if (mounted) setState(() => text = widget.editable.textEditingValue.text);
   }
 
   // Les résultats qui arrivent derrière (recherche en direct) peuvent voler le focus :

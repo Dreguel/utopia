@@ -6,7 +6,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:onde/core/airdates.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/subs_online.dart';
+import 'package:onde/screens/match_screen.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
@@ -291,6 +296,41 @@ void main() {
       await y.sync();
       expect((y.on, s.progress.length), (false, n));
     });
+  });
+  test('on regarde quoi : un match quand tout le monde aime', () {
+    const c = [MatchCard('movie:1', 'A', '2001', '', 7), MatchCard('movie:2', 'B', '', '', 0), MatchCard('series:3', 'C', '', '', 0)];
+    final seul = MatchGame(c, {'moi': {'movie:1': true}});
+    expect(seul.matches, isEmpty);
+    final lui = MatchGame.fromJson(jsonDecode(jsonEncode(MatchGame(c, {'moi': {}, 'lui': {'movie:1': true, 'movie:2': false}}).toJson())) as Map);
+    final g = seul.merge(lui);
+    expect(g.matches.map((x) => x.key), ['movie:1']);
+    expect(g.votes['moi'], {'movie:1': true});
+    expect(g.merge(MatchGame(c, {'trois': {}})).matches, isEmpty);
+    setupCatalog();
+    expect((MatchCard('movie:1001', 'Film numéro 1', '', '', 0).local as Movie).id, 1001);
+  });
+  test('sorties d’épisodes : séries suivies, à 19 h', () async {
+    setupCatalog();
+    final s = AppState.I, now = DateTime.now();
+    s.progress['ep:1'] = {'type': 'episode', 'seriesId': 5009, 'at': now.millisecondsSinceEpoch};
+    s.progress['ep:2'] = {'type': 'episode', 'seriesId': 5010, 'at': now.subtract(const Duration(days: 200)).millisecondsSinceEpoch};
+    expect(AirDates.followed().map((x) => x.id), [5009, 5002]);
+    expect(AirDates.moment('2027-01-04', DateTime(2026, 12, 28)), DateTime(2027, 1, 4, 19));
+    expect(AirDates.moment('2026-12-28', DateTime(2026, 12, 28, 20)), isNull);
+    expect(AirDates.moment(''), isNull);
+  });
+  test('sous-titres en ligne : français d’abord, vieux fichiers lisibles', () async {
+    await AppState.I.setOpt('subsKey', 'cle');
+    addTearDown(() => SubsOnline.debugClient = null);
+    Map sub(int id, String l, int n, {bool ai = false}) => {'attributes': {'language': l, 'download_count': n, 'release': 'R$id', 'ai_translated': ai, 'files': [{'file_id': id}]}};
+    SubsOnline.debugClient = MockClient((r) async {
+      expect(r.url.query, contains('parent_tmdb_id=99'));
+      expect(r.headers['Api-Key'], 'cle');
+      return http.Response(jsonEncode({'data': [sub(1, 'en', 900), sub(2, 'fr', 5), sub(3, 'fr', 80), sub(4, 'fr', 999, ai: true), {'attributes': {}}]}), 200);
+    });
+    expect((await SubsOnline.search(tmdb: 99, season: 1, episode: 2)).map((x) => x.file), [3, 2, 4, 1]);
+    expect(SubsOnline.text([0x4C, 0x92, 0xE9, 0x74, 0xE9]), 'L’été');
+    expect(SubsOnline.text(utf8.encode('été')), 'été');
   });
   test('minuterie', () {
     final t = DateTime(2026, 12, 28, 23);

@@ -6,6 +6,7 @@ import 'dart:async';
 import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/backup.dart';
+import '../core/airdates.dart';
 import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/native.dart';
@@ -57,6 +58,8 @@ class _ShellState extends State<Shell> {
   final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
   DateTime? _exitArmed; // 1er appui sur Retour : « appuie encore pour quitter »
 
+  Timer? _alerts;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +68,16 @@ class _ShellState extends State<Shell> {
     });
     _scheduleDaily();
     AppState.I.rescheduleRefresh = _scheduleDaily;
+    // Une fois l'accueil installé : épisodes sortis, et ceux à venir
+    _alerts = Timer(const Duration(seconds: 25), () async {
+      if (!mounted) return;
+      final l = await AirDates.fresh();
+      if (mounted && l.isNotEmpty && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        final n = l.take(2).map((x) => showTitle(x.name)).join(' et ');
+        showToast(context, l.length > 2 ? 'Nouveaux épisodes : $n, et ${l.length - 2} autre${l.length > 3 ? 's' : ''}' : 'Nouvel épisode : $n', icon: Icons.fiber_new_rounded);
+      }
+      await AirDates.refresh();
+    });
     // Vérifie s'il existe une nouvelle version (Android uniquement)
     if (Updater.supported && AppState.I.autoUpdate) {
       Future.delayed(const Duration(seconds: 4), () {
@@ -94,6 +107,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    _alerts?.cancel();
     _daily?.cancel();
     if (AppState.I.rescheduleRefresh == _scheduleDaily) AppState.I.rescheduleRefresh = null;
     _content.dispose();

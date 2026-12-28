@@ -16,6 +16,8 @@ import '../core/fluidity.dart';
 import '../core/launcher.dart';
 import '../core/segments.dart';
 import '../core/spare.dart';
+import '../core/subs_online.dart';
+import '../core/tmdb.dart' show Tmdb, cleanTitle;
 import '../core/cast.dart';
 import '../core/native.dart';
 import '../core/models.dart';
@@ -44,6 +46,9 @@ class PlayerScreen extends StatefulWidget {
   /// Commandes et état donnés au téléphone (voir TvLink) tant que le lecteur est ouvert.
   static void Function(String what, double v)? remote;
   static TvState Function()? remoteState;
+
+  /// Titre affiché sur la télécommande du téléphone.
+  static String remoteTitle = '';
 
   static Future<void> open(BuildContext context, List<PlayItem> playlist, int index) {
     return Navigator.of(context).push(PageRouteBuilder(
@@ -243,6 +248,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     index = widget.index;
     PlayerScreen.remote = _remote;
     PlayerScreen.remoteState = _remoteState;
+    Native.pipReady(true);
+    Native.pip.addListener(_pipChanged);
     player = Player(
       configuration: PlayerConfiguration(
         title: 'UTOPIA',
@@ -582,6 +589,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await _configured;
     if (!mounted) return;
     _spare = instead;
+    _onlineSub = '';
     if (instead == null) _spareTried.clear();
     _gen++;
     _retrying = false;
@@ -1229,6 +1237,20 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
   }
 
+  /// Dans la mini-fenêtre : l'image seule.
+  void _pipChanged() {
+    if (!mounted) return;
+    if (Native.pip.value) {
+      Navigator.of(context).popUntil((r) => r is! PopupRoute);
+      setState(() {
+        controlsVisible = false;
+        showChannels = false;
+      });
+    } else {
+      _showControls();
+    }
+  }
+
   Future<void> _openDual() async {
     _hideTimer?.cancel();
     final c = AppState.I.channelById[item.streamId];
@@ -1720,6 +1742,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 AppState.I.setSubtitlePref(subs[i].language ?? '');
               },
             ),
+          if (item.meta['type'] == 'movie' || _isEpisode)
+            PanelOption(
+              label: 'Chercher en ligne…',
+              sublabel: _onlineSub.isEmpty ? 'Français, anglais, portugais…' : _onlineSub,
+              icon: Icons.cloud_download_outlined,
+              onTap: () => next = _searchSubs,
+            ),
           PanelOption(
             label: 'Style des sous-titres…',
             sublabel: 'Taille, couleur, fond, position, décalage',
@@ -1732,6 +1761,62 @@ class _PlayerScreenState extends State<PlayerScreen> {
     );
     if (next != null && mounted) return next!();
     if (mounted) _showControls();
+  }
+
+  String _onlineSub = '';
+
+  /// Sous-titres trouvés sur internet pour ce film ou cet épisode.
+  Future<void> _searchSubs() async {
+    if (SubsOnline.key.isEmpty) {
+      await showPanel(context, title: 'Sous-titres en ligne', subtitle: 'Il faut une clé gratuite d’opensubtitles.com. Colle-la dans Réglages > Lecture > Sous-titres en ligne.', sections: [
+        PanelSection('', [PanelOption(label: 'D’accord', icon: Icons.check_rounded, onTap: () {})]),
+      ]);
+      if (mounted) _showControls();
+      return;
+    }
+    final it = item, m = it.meta, s = AppState.I;
+    _flash('Je cherche des sous-titres…', secs: 12);
+    try {
+      var id = 0;
+      if (_isEpisode) {
+        final x = s.seriesById[asInt(m['seriesId'])];
+        if (x != null) id = await Segments.tmdbFor(x) ?? 0;
+      } else {
+        id = (await s.movieInfoCached(asInt(m['id'])))?.tmdb ?? 0;
+        if (id == 0 && Tmdb.available) id = await Tmdb.findMovie(it.title, yearOf(it.title)) ?? 0;
+      }
+      final l = await SubsOnline.search(tmdb: id, query: cleanTitle(it.title), season: _isEpisode ? asInt(m['season']) : null, episode: _isEpisode ? asInt(m['ep']) : null);
+      if (!mounted || item.key != it.key) return;
+      setState(() => _toast = null);
+      if (l.isEmpty) return _flash('Aucun sous-titre trouvé', secs: 3);
+      await showPanel(context, title: 'Sous-titres en ligne', subtitle: 'Si le texte est décalé : Style des sous-titres > Décalage', sections: [
+        PanelSection('', [
+          for (final x in l.take(30))
+            PanelOption(
+              label: '${SubsOnline.names[x.lang] ?? x.lang}${x.hearing ? ' (sourds et malentendants)' : ''}${x.auto ? ' (traduction automatique)' : ''}',
+              sublabel: x.name,
+              icon: Icons.subtitles_outlined,
+              onTap: () => _useSub(x, it.key),
+            ),
+        ]),
+      ]);
+      if (mounted) _showControls();
+    } catch (e) {
+      if (mounted) _flash('Sous-titres : ${e is HttpException ? e.message : 'pas de réponse'}', secs: 4);
+    }
+  }
+
+  Future<void> _useSub(OnlineSub x, String key) async {
+    try {
+      final t = await SubsOnline.download(x);
+      if (!mounted || item.key != key) return;
+      _subsOff = false;
+      await player.setSubtitleTrack(SubtitleTrack.data(t, title: 'En ligne', language: x.lang));
+      _onlineSub = SubsOnline.names[x.lang] ?? x.lang;
+      _flash('Sous-titres ajoutés', secs: 2);
+    } catch (e) {
+      if (mounted) _flash('Sous-titres : ${e is HttpException ? e.message : 'pas de réponse'}', secs: 4);
+    }
   }
 
   Future<void> _openVoice() async {
@@ -1848,6 +1933,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _rowSeek.dispose();
     _rowChips.dispose();
     actionFocus.dispose();
+    Native.pipReady(false);
+    Native.pip.removeListener(_pipChanged);
     _askTimer?.cancel();
     _askFocus.dispose();
     unawaited(WatchLog.I.flush());
@@ -1985,7 +2072,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return item.urls[urlIndex % item.urls.length];
   }
 
-  TvState _remoteState() => (
+  TvState _remoteState() {
+    PlayerScreen.remoteTitle = [item.title, item.subtitle].where((e) => e.isNotEmpty).join(' · ');
+    return (
         open: true,
         playing: player.state.playing,
         loading: !_loaded || player.state.buffering,
@@ -1993,6 +2082,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         dur: isLive ? 0.0 : player.state.duration.inMilliseconds / 1000,
         error: fatalError ?? '',
       );
+  }
 
   void _remote(String what, double v) {
     if (!mounted) return;
@@ -2082,7 +2172,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _showControls();
   }
 
-  Future<void> _airPlay() async {
+  Future<void> _airPlay({bool pip = false}) async {
     _hideTimer?.cancel();
     final pos = player.state.position;
     // Le lecteur d'Apple ne connaît que le MP4 et le HLS : pour le reste, on cherche une version HLS
@@ -2090,7 +2180,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     if (url == null) {
       _showControls();
-      return _explainAirPlay();
+      return pip ? _flash('L’iPhone ne sait pas mettre ce fichier en mini-fenêtre', secs: 3) : _explainAirPlay();
     }
     // On ferme vraiment le flux : avec un abonnement à une connexion, le serveur refuserait l'autre lecteur
     casting = true;
@@ -2103,6 +2193,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         url,
         userAgent: AppState.I.userAgent,
         start: isLive ? 0 : pos.inMilliseconds / 1000,
+        pip: pip,
       );
       if (!isLive && t > 1) at = Duration(milliseconds: (t * 1000).round());
     } catch (e) {
@@ -2489,6 +2580,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                       if (!Native.isTv) _CtrlChip(icon: Icons.cast_rounded, label: 'Caster', onTap: _openCast),
                       if (Native.airPlaySupported)
                         _CtrlChip(icon: Icons.airplay_rounded, label: 'AirPlay', onTap: _airPlay),
+                      if (Native.canPip || Native.airPlaySupported)
+                        _CtrlChip(icon: Icons.picture_in_picture_alt_rounded, label: 'Mini-fenêtre', onTap: () => Native.canPip ? Native.pipNow() : _airPlay(pip: true)),
                       if (!isLive) _CtrlChip(icon: Icons.speed_rounded, label: 'Vitesse', onTap: _openSpeed),
                       _CtrlChip(icon: Bedtime.on ? Icons.bedtime_rounded : Icons.bedtime_outlined, label: Bedtime.label, onTap: _openBedtime),
                       if (hasNext && !(_hasAction && _activeSeg == null))

@@ -28,7 +28,7 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       let ua = args["userAgent"] as? String ?? ""
       let start = args["start"] as? Double ?? 0
       DispatchQueue.main.async {
-        self.present(url: url, userAgent: ua, start: start, result: result)
+        self.present(url: url, userAgent: ua, start: start, pip: args["pip"] as? Bool ?? false, result: result)
       }
     case "introSound":
       let name = (call.arguments as? [String: Any])?["name"] as? String ?? ""
@@ -213,7 +213,7 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
   }
 
   /// Lecteur iOS natif : bouton AirPlay intégré, lecture HLS / MP4.
-  private func present(url: URL, userAgent: String, start: Double, result: @escaping FlutterResult) {
+  private func present(url: URL, userAgent: String, start: Double, pip: Bool, result: @escaping FlutterResult) {
     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
     try? AVAudioSession.sharedInstance().setActive(true)
     var options: [String: Any] = [:]
@@ -227,7 +227,11 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
 
     let controller = OndePlayerController()
     controller.player = player
-    controller.allowsPictureInPicturePlayback = false
+    controller.allowsPictureInPicturePlayback = pip
+    if pip {
+      controller.delegate = self
+      if #available(iOS 14.2, *) { controller.canStartPictureInPictureAutomaticallyFromInline = true }
+    }
     controller.modalPresentationStyle = .fullScreen
     var answered = false
     controller.onClose = { [weak player] in
@@ -297,4 +301,13 @@ extension OndeNativePlugin: UIDocumentPickerDelegate {
     pickResult?(nil)
     pickResult = nil
   }
+}
+
+/// Mini-fenêtre : le lecteur reste ouvert derrière, on y revient en touchant la fenêtre.
+extension OndeNativePlugin: AVPlayerViewControllerDelegate {
+  public func playerViewControllerShouldAutomaticallyDismissAtPictureInPictureStart(_ c: AVPlayerViewController) -> Bool { false }
+  public func playerViewController(
+    _ c: AVPlayerViewController,
+    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler done: @escaping (Bool) -> Void
+  ) { done(true) }
 }

@@ -13,6 +13,7 @@ import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../widgets/common.dart';
 import '../widgets/panels.dart';
+import 'match_screen.dart';
 
 /// « Surprends-moi » : UTOPIA choisit à ta place un titre bien noté que tu n'as pas vu.
 class SurpriseScreen extends StatefulWidget {
@@ -202,6 +203,7 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
           if (p != null && !busy)
             PillButton(label: p is Movie ? 'Regarder' : 'Voir la série', icon: Icons.play_arrow_rounded, primary: true, focusNode: _play, onTap: () => p is Movie ? Launcher.playMovie(context, p) : _open()),
           PillButton(label: 'Un autre', icon: Icons.casino_rounded, focusNode: _again, onTap: _draw),
+          PillButton(label: 'Choisir à deux', icon: Icons.group_rounded, onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MatchScreen()))),
           if (p is Movie && !busy) PillButton(label: 'Infos', icon: Icons.info_outline_rounded, onTap: _open),
         ]),
       ],

@@ -225,6 +225,12 @@ class Tmdb {
         );
       });
 
+  /// Prochain épisode annoncé d'une série : (saison, numéro, date de diffusion).
+  static Future<(int, int, String)?> nextEpisode(int tv) async {
+    final j = await _get('/tv/$tv', {'language': 'fr-FR'}), n = j?['next_episode_to_air'];
+    return n is Map && asStr(n['air_date']).isNotEmpty ? (asInt(n['season_number']), asInt(n['episode_number']), asStr(n['air_date'])) : null;
+  }
+
   static Map<int, String>? _logos;
 
   /// Logos officiels des plateformes (fournis par TMDB), par identifiant de plateforme.

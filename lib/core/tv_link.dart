@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/widgets.dart';
 
 import '../player/player_screen.dart';
+import '../widgets/tv_text_field.dart';
 import 'app_state.dart';
 import 'errors.dart';
 import 'launcher.dart';
@@ -14,6 +15,11 @@ import 'native.dart';
 
 /// Où en est le lecteur ouvert sur la TV.
 typedef TvState = ({bool open, bool playing, bool loading, double pos, double dur, String error});
+
+class TvFound {
+  final String host, name;
+  const TvFound(this.host, this.name);
+}
 
 /// « Envoyer sur ma TV » : l'appli UTOPIA de la TV écoute sur le Wi-Fi, celle du téléphone la trouve et
 /// lui dit quoi lire. La TV lit avec son propre lecteur : tous les formats passent, sans rien convertir.
@@ -60,7 +66,8 @@ class TvLink {
         return reply({'app': 'utopia', 'name': await Native.deviceName()});
       case '/etat':
         final s = await _state();
-        return reply({'open': s.open, 'playing': s.playing, 'loading': s.loading, 'pos': s.pos, 'dur': s.dur, 'error': s.error});
+        final field = _field();
+        return reply({'champ': field != null, if (field != null) 'texte': field.widget.obscureText ? '' : field.textEditingValue.text, 'titre': s.open ? PlayerScreen.remoteTitle : '', 'open': s.open, 'playing': s.playing, 'loading': s.loading, 'pos': s.pos, 'dur': s.dur, 'error': s.error});
       case '/commande':
         final j = await _body(req);
         final v = (j['v'] as num?)?.toDouble() ?? 0;
@@ -70,11 +77,38 @@ class TvLink {
           PlayerScreen.remote?.call(asStr(j['c']), v);
         }
         return reply({'ok': true});
+      case '/touche':
+        final k = asStr((await _body(req))['k']);
+        if (k == 'accueil') {
+          if (Native.playing) await Native.remote('stop', 0);
+          navigator.currentState?.popUntil((r) => r.isFirst);
+        } else {
+          await Native.key(k);
+        }
+        return reply({'ok': true});
+      case '/texte':
+        final j = await _body(req), f = _field(), t = asStr(j['t']);
+        if (f == null) return reply({'ok': false}, HttpStatus.conflict);
+        f.userUpdateTextEditingValue(TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length)), SelectionChangedCause.keyboard);
+        TvKeyboard.typed.value++;
+        if (j['fini'] == true) {
+          f.widget.onSubmitted?.call(t);
+          if (TvKeyboard.target != null) await Native.key('retour'); // le clavier de la TV se referme
+        }
+        return reply({'ok': true});
       case '/lire':
         final why = await _play(await _body(req));
         return reply({'ok': why == null, 'error': why}, why == null ? 200 : HttpStatus.conflict);
     }
     return reply({}, HttpStatus.notFound);
+  }
+
+  /// Le champ de texte choisi sur la TV, s'il y en a un.
+  static EditableTextState? _field() {
+    final k = TvKeyboard.target;
+    if (k != null && k.mounted) return k;
+    final c = FocusManager.instance.primaryFocus?.context;
+    return c != null && c.mounted ? c.findAncestorStateOfType<EditableTextState>() : null;
   }
 
   static Future<Map<String, dynamic>> _body(HttpRequest req) async {
@@ -116,6 +150,36 @@ class TvLink {
   }
 
   // ---------------- Côté téléphone ----------------
+  static Future<TvFound?> hello(String host) async {
+    final j = await ask(host, '/bonjour', timeout: const Duration(seconds: 3));
+    return j?['app'] == 'utopia' && j?['name'] != null ? TvFound(host, asStr(j!['name'])) : null;
+  }
+
+  /// Les TV du Wi-Fi où UTOPIA est ouverte avec le même abonnement.
+  static Stream<TvFound> find() {
+    final out = StreamController<TvFound>();
+    () async {
+      try {
+        final hosts = await neighbours();
+        var next = 0;
+        Future<void> walk() async {
+          while (next < hosts.length && !out.isClosed) {
+            final h = hosts[next++];
+            if (!await knock(h, port)) continue;
+            final t = await hello(h);
+            if (t != null && !out.isClosed) out.add(t);
+          }
+        }
+
+        await Future.wait([for (var i = 0; i < 40; i++) walk()]);
+      } catch (e) {
+        ErrorLog.add('Recherche de la TV : $e', null, where: 'info');
+      }
+      await out.close();
+    }();
+    return out.stream;
+  }
+
   static Future<Map<String, dynamic>?> ask(String host, String path, {Map<String, Object?>? body, Duration timeout = const Duration(seconds: 6)}) async {
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 3);
     try {
