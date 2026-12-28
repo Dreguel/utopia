@@ -1222,6 +1222,7 @@ class _SectionBody extends StatelessWidget {
     final v = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true, // petit téléphone couché, clavier ouvert
         title: const Text('Clé TMDB'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

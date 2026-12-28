@@ -78,7 +78,7 @@ class _MatchScreenState extends State<MatchScreen> with SingleTickerProviderStat
   MatchCard? hit;
   Timer? _poll;
   bool _sending = false, _dirty = false;
-  final _keys = FocusNode(debugLabel: 'cartes');
+  final _keys = FocusNode(debugLabel: 'cartes'), _launch = FocusNode(debugLabel: 'lancer');
 
   Offset _drag = Offset.zero;
   late final _fly = AnimationController(vsync: this, duration: const Duration(milliseconds: 230));
@@ -89,6 +89,7 @@ class _MatchScreenState extends State<MatchScreen> with SingleTickerProviderStat
     _poll?.cancel();
     _fly.dispose();
     _keys.dispose();
+    _launch.dispose();
     super.dispose();
   }
 
@@ -169,6 +170,7 @@ class _MatchScreenState extends State<MatchScreen> with SingleTickerProviderStat
 
   void _say(String t) {
     setState(() => wait = '');
+    WidgetsBinding.instance.addPostFrameCallback((_) => mounted && isWide(context) ? _launch.requestFocus() : null);
     showToast(context, t, icon: Icons.info_outline_rounded);
   }
 
@@ -309,7 +311,7 @@ class _MatchScreenState extends State<MatchScreen> with SingleTickerProviderStat
               ]),
               const SizedBox(height: 24),
               Wrap(spacing: 12, runSpacing: 12, children: [
-                PillButton(label: 'Lancer une partie', icon: Icons.style_rounded, primary: true, autofocus: true, onTap: _create),
+                PillButton(label: 'Lancer une partie', focusNode: _launch, icon: Icons.style_rounded, primary: true, autofocus: true, onTap: _create),
                 PillButton(label: 'Rejoindre avec un code', icon: Icons.group_add_rounded, onTap: _join),
               ]),
             ]),
