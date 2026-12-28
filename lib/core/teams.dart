@@ -52,8 +52,9 @@ class Sport {
 class Teams {
   static final _strip = RegExp(r'[^a-z0-9]+');
   static final _noise = RegExp(r'\b(fc|cf|sc|afc|sl|cd|club|de|do|da|du|des|la|le|les|l|the|of)\b');
+  static final _initials = RegExp(r'(?<=\b[a-z]) (?=[a-z]\b)'); // « F.C. » → « fc »
   static final _spaces = RegExp(r'\s+');
-  static String norm(String s) => fold(s).replaceAll(_strip, ' ').replaceAll(_noise, ' ').replaceAll(_spaces, ' ').trim();
+  static String norm(String s) => fold(s).replaceAll(_strip, ' ').replaceAll(_initials, '').replaceAll(_noise, ' ').replaceAll(_spaces, ' ').trim();
 
   /// Sport d'un programme, ou rien si le guide ne le dit pas. Le foot en dernier : « Ligue des champions » existe au hand.
   static final _which = <(String, RegExp)>[

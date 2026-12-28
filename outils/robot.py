@@ -371,7 +371,7 @@ def e_equipes():
     if TV: verifie('Football' in ou(), f'sélection : {ou()}'); [touche('bas', pause=1) for _ in range(3) if not ('Clubs' in ou() or 'Sélections' in ou())]; [touche('droite', pause=1) for _ in range(1) if 'Clubs' in ou()]; touche('ok', pause=1); photo('equipes_selections'); verifie('Maroc' in textes() or 'Portugal' in textes(), 'pas les sélections'); touche('bas', 'bas', 'ok', pause=1); photo('equipes_choix'); verifie('Tu suis' in textes(), 'rien de choisi à la télécommande')
     ordre('fermer'); time.sleep(1); [ordre(f'equipes:foot.club.{x}') for x in ('benfica', 'porto', 'paris-saint-germain', 'marseille', 'sporting')]; time.sleep(1); ordre('equipes'); time.sleep(3); photo('equipes_1'); ordre('fermer'); time.sleep(1)
     ordre('matchs'); attendre('mes matchs', lambda e: 'Tes équipes' in textes(e), 60); time.sleep(3); photo('equipes_matchs'); ordre('fermer'); time.sleep(1)
-    if TV: touche('bas', 'bas', pause=1)
+    if TV: time.sleep(45); touche('haut', 'haut', 'haut', 'haut', pause=1)
     attendre("la ligne de l'accueil", lambda e: 'Les matchs de tes équipes' in textes(e), 90); time.sleep(3); photo('equipes_accueil')
 def e_secours():
     """Une chaîne morte : son autre version prend le relais toute seule"""
