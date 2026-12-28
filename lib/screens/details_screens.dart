@@ -260,9 +260,10 @@ Widget _metaLine(List<String> parts) => Wrap(
     );
 
 /// Bouton principal : pleine largeur sur téléphone.
-Widget _mainButton(BuildContext context, String label, VoidCallback onTap) {
+Widget _mainButton(BuildContext context, String label, VoidCallback onTap, {FocusNode? node}) {
   final wide = isWide(context);
   final b = PillButton(
+    focusNode: node,
     label: label,
     icon: Icons.play_arrow_rounded,
     primary: true,
@@ -661,6 +662,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
   // Navigation télécommande : ↓ depuis les boutons = saison en cours, ↑ depuis les saisons = « Ma liste »
   final _favNode = FocusNode(debugLabel: 'ma-liste');
+  final _playNode = FocusNode(debugLabel: 'lecture');
   final Map<int, FocusNode> _seasonNodes = {};
   FocusNode _seasonNode(int n) => _seasonNodes.putIfAbsent(n, () => FocusNode(debugLabel: 'saison-$n'));
 
@@ -676,6 +678,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   void dispose() {
     _trailerTimer?.cancel();
     _favNode.dispose();
+    _playNode.dispose();
     for (final n in _seasonNodes.values) {
       n.dispose();
     }
@@ -717,7 +720,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     if (seasons.length > 1 && !_seasonNodes.values.any((n) => n.hasFocus)) {
       _seasonNode(seasons.length > _maxTabs ? -1 : (season ?? seasons.first)).requestFocus();
     } else {
-      _favNode.requestFocus();
+      (_playNode.context == null ? _favNode : _playNode).requestFocus();
     }
     return KeyEventResult.handled;
   }
@@ -790,6 +793,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   context,
                   '${started ? 'Reprendre' : 'Lecture'}  S${target.season} É${target.number}',
                   () => Launcher.playEpisode(context, s, i, target),
+                  node: _playNode,
                 );
           final about = [
                         if ((i?.plot.isNotEmpty ?? false) || s.plot.isNotEmpty)

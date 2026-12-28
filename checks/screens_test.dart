@@ -287,6 +287,8 @@ void main() {
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
         expect(find.text('Nouveautés'), findsOneWidget);
         await tester.scrollUntilVisible(find.text('Tous les rayons'), 200, scrollable: find.descendant(of: find.byType(ChipRow), matching: find.byType(Scrollable)).first);
+        await tester.ensureVisible(find.text('Tous les rayons'));
+        await settle(tester, 2);
         await tester.tap(find.text('Tous les rayons'));
         await settle(tester);
         if (!d.tv) {
@@ -696,16 +698,19 @@ void main() {
             await tester.pump(const Duration(milliseconds: 300));
           }
 
-          await key(LogicalKeyboardKey.arrowDown);
+          expect(label(), 'lecture');
+          await key(LogicalKeyboardKey.arrowRight);
           expect(label(), 'ma-liste');
-          await key(LogicalKeyboardKey.arrowDown);
+          for (var i = 0; i < 2 && !label()!.startsWith('saison-'); i++) {
+            await key(LogicalKeyboardKey.arrowDown); // (deux rangées de boutons si l'écran est étroit)
+          }
           expect(label(), startsWith('saison-'));
           final before = label();
           await key(LogicalKeyboardKey.arrowRight);
           expect(label(), startsWith('saison-'));
           expect(label(), isNot(before));
           await key(LogicalKeyboardKey.arrowUp);
-          expect(label(), 'ma-liste');
+          expect(label(), 'lecture');
         });
       }
 
@@ -784,7 +789,9 @@ void main() {
           await key(LogicalKeyboardKey.arrowUp);
           expect(pf()?.debugLabel, 'action-continue');
           await key(LogicalKeyboardKey.arrowUp);
-          expect(pf()?.debugLabel, 'action-continue');
+          expect(pf()?.debugLabel, 'action-lire'); // les boutons de la grande image
+          await key(LogicalKeyboardKey.arrowRight);
+          expect(pf()?.debugLabel, 'action-infos');
           await key(LogicalKeyboardKey.arrowDown);
           expect(pf(), same(second));
           await settle(tester, 4);
@@ -803,7 +810,7 @@ void main() {
           expect(find.text('Infos', skipOffstage: false), findsOneWidget);
         });
 
-        testWidgets('télécommande : catégories → affiches → Trier → affiches', (tester) async {
+        testWidgets('télécommande : pastilles → lignes → Tout voir → Trier → affiches → Retour', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
           Future<void> key(LogicalKeyboardKey k) async {
@@ -812,19 +819,29 @@ void main() {
           }
 
           Rect at() => FocusManager.instance.primaryFocus!.rect;
-          for (var i = 0; i < 3; i++) {
-            await key(LogicalKeyboardKey.arrowLeft);
-          }
-          expect(at().left, lessThan(200));
-          await key(LogicalKeyboardKey.arrowRight);
-          expect(at().height, greaterThan(100), reason: 'une affiche, pas un bouton');
-          for (var i = 0; i < 8 && FocusManager.instance.primaryFocus?.debugLabel != 'trier'; i++) {
-            await key(LogicalKeyboardKey.arrowUp);
-          }
-          expect(FocusManager.instance.primaryFocus?.debugLabel, 'trier');
+          String label() => '${FocusManager.instance.primaryFocus?.debugLabel}';
+          expect(at().height, greaterThan(100), reason: 'une affiche au départ');
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(at().height, lessThan(70), reason: 'les pastilles');
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(at().height, greaterThan(100), reason: 'retour aux affiches');
           await key(LogicalKeyboardKey.arrowRight);
           await key(LogicalKeyboardKey.arrowDown);
+          expect(at().height, greaterThan(100), reason: 'ligne suivante');
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), startsWith('tout-'), reason: '« Tout voir » à gauche de la première affiche');
+          final rayon = label();
+          await key(LogicalKeyboardKey.select);
+          await settle(tester);
+          expect(find.text('Trier'), findsOneWidget);
+          expect(at().height, greaterThan(100), reason: 'dans la grille');
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(at().height, lessThan(70), reason: 'Trier, Filtrer…');
+          await key(LogicalKeyboardKey.arrowDown);
           expect(at().height, greaterThan(100));
+          expect(Shell.backHandler!(), isTrue);
+          await settle(tester);
+          expect(label(), rayon, reason: 'Retour : là où on était');
         });
       }
 
