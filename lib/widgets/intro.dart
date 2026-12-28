@@ -28,6 +28,7 @@ import 'sleigh.dart';
 /// Éclipse 3D : la même histoire filmée en vraie 3D, en vidéo sur tous les appareils.
 /// Bibliothèque : film 3D de 27 s, avec un plan dessiné en direct (intro_biblio.dart).
 /// Pellicule : film 3D de 20 s, du projecteur aux lettres d'acier.
+/// Nouvel An : 2026 devient 2027 sous un feu d'artifice, film de 11 s (tool/nouvelan/).
 /// Noël : d'abord la lune et le traîneau du père Noël ([UtopiaIntro.prelude] secondes), puis la même en rouge et or. « Mes films » : voir intro_films.dart.
 class UtopiaIntro extends StatefulWidget {
   final Widget child;
@@ -105,7 +106,7 @@ class _UtopiaIntroState extends State<UtopiaIntro> with TickerProviderStateMixin
       _shot = shot;
       if (shot != null) _followVideo();
     }
-    final cinema = const {'3d': 3.88, 'biblio': BiblioShot.end, 'pelli': 19.9}[_style]; // fin des films rendus d'avance dans Blender (tool/), en large et en hauteur
+    final cinema = const {'3d': 3.88, 'biblio': BiblioShot.end, 'pelli': 19.9, 'nouvelan': 10.6}[_style]; // fin des films rendus d'avance dans Blender (tool/), en large et en hauteur
     if (cinema != null || Native.isTv && _wall == null) {
       setState(() => _video = true);
       final screen = View.of(context).physicalSize;

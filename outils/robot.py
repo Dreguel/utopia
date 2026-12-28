@@ -100,6 +100,11 @@ def e_pellicule():
     ordre('intro:pelli')
     for i, d in enumerate((7, 6, 5, 25)): time.sleep(d); photo(f'pelli_{i}')
     verifie(vivant(), "l'appli tourne encore après l'intro")
+def e_nouvelan():
+    """Intro du Nouvel An : le film entier, puis l'appli"""
+    ordre('intro:nouvelan')
+    for i, d in enumerate((4, 3, 3, 20)): time.sleep(d); photo(f'an_{i}')
+    verifie(vivant(), "l'appli tourne encore après l'intro")
 def e_neige():
     """Ce que coûte la neige, à l'accueil puis en naviguant : sans (0), avec (1)"""
     lancer(); time.sleep(20); touche('bas', pause=1); out = []
@@ -292,7 +297,7 @@ def e_singe():
     return f'{O.touches} touches, {len(vus)} textes différents vus'
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
-ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule')) # le plus lourd pour le simulateur : en dernier
+ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule', 'nouvelan')) # le plus lourd pour le simulateur : en dernier
 def main():
     details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:

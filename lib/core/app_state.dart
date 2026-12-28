@@ -322,7 +322,15 @@ class AppState extends ChangeNotifier {
   ];
   String get introSound => optStr('introSound', 'eclipse');
 
-  /// Animation d'ouverture. « Automatique » : celle de Noël les 24 et 25 décembre et avec la neige.
+  /// Le 31 décembre et le 1er janvier : l'année qui commence. Le film montre « 2026 » devenir « 2027 » :
+  /// il ne passe tout seul que pour cette année-là (tool/nouvelan/ pour fabriquer celui d'après).
+  static const newYearFilm = 2027;
+  static int? newYearOf(DateTime d) => d.month == 12 && d.day == 31 ? d.year + 1 : d.month == 1 && d.day == 1 ? d.year : null;
+  bool get _newYear =>
+      (clock != null || !Platform.environment.containsKey('FLUTTER_TEST')) && newYearOf((clock ?? DateTime.now)()) == newYearFilm;
+
+  /// Animation d'ouverture. « Automatique » : celle du Nouvel An les 31 et 1er, celle de Noël les 24 et
+  /// 25 décembre et avec la neige.
   static const introStyles = [
     MapEntry('auto', 'Automatique'),
     MapEntry('eclipse', 'Éclipse'),
@@ -330,12 +338,13 @@ class AppState extends ChangeNotifier {
     MapEntry('pelli', 'Pellicule'),
     MapEntry('biblio', 'Bibliothèque'),
     MapEntry('noel', 'Noël'),
+    MapEntry('nouvelan', 'Nouvel An'),
     MapEntry('films', 'Mes films'),
   ];
-  /// Les 24 et 25, le choix est rangé à part : l'intro de Noël passe même si une autre est choisie
+  /// Ces jours-là, le choix est rangé à part : l'intro de la fête passe même si une autre est choisie
   /// le reste de l'année, et on peut quand même en changer ces jours-là.
-  String get introKey => 'introStyle$_season';
-  String get introStyle => switch (optStr(introKey, 'auto')) { 'auto' => look.snow || _noel != null ? 'noel' : 'eclipse', final v => v };
+  String get introKey => _newYear ? 'introStyle.an$newYearFilm' : 'introStyle$_season';
+  String get introStyle => switch (optStr(introKey, 'auto')) { 'auto' => _newYear ? 'nouvelan' : look.snow || _noel != null ? 'noel' : 'eclipse', final v => v };
   /// Équilibre entre les voix et les bruitages : 0 = son d'origine, 1 = voix claires, 2 = nuit, 3 = léger
   static const voiceModes = [
     MapEntry(3, 'Léger'),
