@@ -28,6 +28,8 @@ import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:onde/screens/surprise_screen.dart';
+import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_data.dart';
@@ -276,6 +278,53 @@ void main() {
         await tester.testTextInput.receiveAction(TextInputAction.search);
         await settle(tester);
         expect(find.textContaining('Films ('), findsOneWidget);
+      });
+
+      testWidgets('ton année', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, YearScreen(stats: fakeYear()));
+        var pages = 0;
+        while (find.text('Revoir').evaluate().isEmpty && pages++ < 12) {
+          await tester.tapAt(Offset(d.w * .7, d.h * .6));
+          await settle(tester, 8);
+        }
+        expect(find.text('Ton année 2026'), findsOneWidget);
+        await tester.tap(find.text('Revoir'));
+        await settle(tester, 2);
+        expect(find.text('Revoir'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('surprends-moi', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const SurpriseScreen());
+        await settle(tester, 10);
+        expect(find.text('Regarder'), findsOneWidget);
+        await tester.tap(find.text('Un autre'));
+        await settle(tester, 10);
+        expect(find.text('Regarder'), findsOneWidget);
+        await tester.tap(find.text('Film'));
+        await settle(tester, 10);
+        expect(find.text('Voir la série'), findsOneWidget);
+      });
+
+      testWidgets('trier et filtrer', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+        await tester.tap(find.text('Trier'));
+        await settle(tester);
+        await tester.tap(find.text('De A à Z'));
+        await settle(tester);
+        expect(find.text('Tous les films'), findsOneWidget);
+        await tester.tap(find.text('Filtrer'));
+        await settle(tester);
+        await tester.tap(find.text('Note'));
+        await settle(tester);
+        await tester.tap(find.text('8 et plus'));
+        await settle(tester);
+        await tester.tap(find.text('Voir le résultat'));
+        await settle(tester);
+        expect(find.text('Filtrer (1)'), findsOneWidget);
       });
 
       testWidgets('réglages', (tester) async {

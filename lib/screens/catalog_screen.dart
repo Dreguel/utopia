@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/look.dart';
+import '../core/shelf.dart';
+import '../core/genre_tags.dart';
 import '../core/badges.dart';
+import '../core/errors.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/tmdb.dart' show Tmdb;
 import '../widgets/common.dart';
 import '../core/launcher.dart';
+import '../widgets/panels.dart';
+import 'surprise_screen.dart';
 
 enum CatalogKind { movies, series }
 
@@ -49,11 +55,132 @@ class _CatalogScreenState extends State<CatalogScreen> {
   /// Mémorisé : on ne retrie pas des dizaines de milliers de titres à chaque image.
   List<_Entry> _items() {
     final s = AppState.I;
+    if (_sift.active) return _sifted();
     final key = '$selected|${s.catalogVersion}|${s.favorites.length}';
     if (key == _memoKey) return _memo;
     _memoKey = key;
     return _memo = _computeItems();
   }
+
+  // ---------- Trier et filtrer ----------
+  Sift _sift = const Sift();
+  bool _sorting = false;
+  int _sortRun = 0;
+
+  /// Préparé en tâche de fond : l'ancienne grille reste affichée pendant ce temps.
+  List<_Entry> _sifted() {
+    final s = AppState.I;
+    final key = '$selected|${s.catalogVersion}|${selected == '__fav' ? s.favorites.length : 0}|${_sift.key}';
+    if (key == _memoKey) return _memo;
+    _memoKey = key;
+    final run = ++_sortRun, sift = _sift;
+    _sorting = true;
+    () async {
+      var out = <_Entry>[];
+      try {
+        if (isMovies) {
+          final from = selected == '__recent' ? s.movies : s.movies.where((m) => selected == '__fav' ? s.isFav('movie:${m.id}') : m.categoryId == selected).toList();
+          out = [for (final m in await sift.movies(from)) _movieEntry(m)];
+        } else {
+          final from = selected == '__recent' ? s.series : s.series.where((x) => selected == '__fav' ? s.isFav('series:${x.id}') : x.categoryId == selected).toList();
+          out = [for (final x in await sift.series(from)) _seriesEntry(x)];
+        }
+      } catch (e, st) {
+        ErrorLog.add(e, st, where: 'tri');
+      }
+      if (!mounted || run != _sortRun) return;
+      setState(() {
+        _memo = out;
+        _sorting = false;
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }();
+    return _memo;
+  }
+
+  void _setSift(Sift f) {
+    if (!f.active) {
+      _sortRun++;
+      _sorting = false;
+      _memoKey = '';
+    }
+    setState(() => _sift = f);
+  }
+
+  void _pickSort() => showPanel(context, title: 'Trier', sections: [
+        PanelSection('', [
+          for (final e in Sift.sorts.entries)
+            PanelOption(label: e.key.isEmpty && selected == '__recent' ? 'Récents' : e.value, selected: _sift.sort == e.key, onTap: () => _setSift(_sift.copy(sort: e.key))),
+        ]),
+      ]);
+
+  void _pick<T>(String title, Map<T, String> choices, T now, Sift Function(T) make) => showPanel(context, title: title, sections: [
+        PanelSection('', [
+          for (final e in choices.entries)
+            PanelOption(label: e.value, selected: e.key == now, onTap: () {
+              _setSift(make(e.key));
+              _pickFilters(); // on peut enchaîner les filtres
+            }),
+        ]),
+      ]);
+
+  void _pickFilters() {
+    final f = _sift;
+    final genres = {
+      '': 'Tous',
+      for (final g in GenreTags.all)
+        if (!AppState.I.profile.kids || const {'Animation', 'Famille', 'Aventure', 'Comédie', 'Fantastique'}.contains(g.$1)) g.$1: g.$1,
+    };
+    showPanel(context, title: 'Filtrer', subtitle: 'Les filtres se cumulent', sections: [
+      PanelSection('', [
+        PanelOption(label: 'Voir le résultat', icon: Icons.check_rounded, onTap: () {}),
+        PanelOption(label: 'Genre', sublabel: genres[f.genre] ?? 'Tous', icon: Icons.theater_comedy_outlined, onTap: () => _pick('Genre', genres, f.genre, (v) => f.copy(genre: v))),
+        PanelOption(label: 'Note', sublabel: Sift.notes[f.note]!, icon: Icons.star_outline_rounded, onTap: () => _pick('Note minimum', Sift.notes, f.note, (v) => f.copy(note: v))),
+        PanelOption(label: 'Époque', sublabel: Sift.decades[f.decade]!, icon: Icons.event_outlined, onTap: () => _pick('Époque', Sift.decades, f.decade, (v) => f.copy(decade: v))),
+        if (isMovies && Tmdb.available)
+          PanelOption(label: 'Durée', sublabel: Sift.lengths[f.length]!, icon: Icons.schedule_rounded, onTap: () => _pick('Durée', Sift.lengths, f.length, (v) => f.copy(length: v))),
+        PanelOption(
+            label: isMovies ? 'Pas encore vus' : 'Pas encore commencées',
+            sublabel: f.unseen ? 'Oui' : 'Non',
+            icon: Icons.visibility_off_outlined,
+            onTap: () {
+              _setSift(f.copy(unseen: !f.unseen));
+              _pickFilters();
+            }),
+        if (f.filters > 0) PanelOption(label: 'Tout effacer', icon: Icons.filter_alt_off_outlined, danger: true, onTap: () => _setSift(Sift(sort: f.sort))),
+      ]),
+    ]);
+  }
+
+  void _surprise() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SurpriseScreen(movies: isMovies)));
+
+  Widget _tool(IconData icon, String label, VoidCallback onTap, {bool on = false}) => Focusable(
+        onTap: onTap,
+        radius: 18,
+        focusScale: 1.05,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(label.isEmpty ? 10 : 12, 8, label.isEmpty ? 10 : 14, 8),
+          color: on ? C.accent : C.surface2,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 18, color: on ? C.on(C.accent) : null),
+            if (label.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              Text(label, maxLines: 1, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: on ? C.on(C.accent) : null)),
+            ],
+          ]),
+        ),
+      );
+
+  List<Widget> _tools() => [
+        _tool(Icons.swap_vert_rounded, 'Trier', _pickSort, on: _sift.sort.isNotEmpty),
+        const SizedBox(width: 8),
+        _tool(Icons.filter_list_rounded, _sift.filters == 0 ? 'Filtrer' : 'Filtrer (${_sift.filters})', _pickFilters, on: _sift.filters > 0),
+      ];
+
+  _Entry _movieEntry(Movie m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m), () => Menus.movie(context, m),
+      watchedOf: () => AppState.I.isWatched('movie:${m.id}'), tagOf: () => movieTag(m));
+  _Entry _seriesEntry(Series x) =>
+      _Entry(x.name, x.poster, x.rating, () => Menus.openSeries(context, x), () => Menus.series(context, x), tagOf: () => seriesTag(x));
 
   List<_Entry> _computeItems() {
     final s = AppState.I;
@@ -66,11 +193,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       } else {
         list = list.where((m) => m.categoryId == selected);
       }
-      return [
-        ...list.map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
-            () => Menus.movie(context, m),
-            watchedOf: () => s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m))),
-      ];
+      return list.map(_movieEntry).toList();
     }
     Iterable<Series> list = s.series;
     if (selected == '__fav') {
@@ -80,10 +203,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     } else {
       list = list.where((x) => x.categoryId == selected);
     }
-    return list
-        .map((x) => _Entry(x.name, x.poster, x.rating, () => Menus.openSeries(context, x),
-            () => Menus.series(context, x), tagOf: () => seriesTag(x)))
-        .toList();
+    return list.map(_seriesEntry).toList();
   }
 
   Map<String, int> _counts() {
@@ -118,13 +238,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
         final wide = isWide(context);
         final pw = posterWidth(context);
 
-        final grid = items.isEmpty
+        final all = _sift.active && selected == '__recent' ? (isMovies ? 'Tous les films' : 'Toutes les séries') : null;
+        final grid = _sorting && items.isEmpty
+            ? const Center(child: CircularProgressIndicator())
+            : items.isEmpty
             ? EmptyState(
                 isMovies ? Icons.movie_outlined : Icons.video_library_outlined,
-                selected == '__fav' ? 'Rien dans ta liste pour le moment.' : 'Aucun contenu dans cette catégorie.',
+                _sift.filters > 0 ? 'Rien avec ces filtres. Essaie d’en enlever un.' : selected == '__fav' ? 'Rien dans ta liste pour le moment.' : 'Aucun contenu dans cette catégorie.',
               )
             : Appear(
-                key: ValueKey('grid-$selected'),
+                key: ValueKey('grid-$selected-${_sift.key}'),
                 dy: 10,
                 durationMs: 260,
                 child: GridView.builder(
@@ -172,10 +295,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(28, 24, 28, 4),
-                        child: Text(
-                          cats.firstWhere((c) => c.key == selected, orElse: () => cats.first).value,
-                          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-                        ),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text(
+                              all ?? cats.firstWhere((c) => c.key == selected, orElse: () => cats.first).value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (_sorting) const Padding(padding: EdgeInsets.only(right: 12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+                          ..._tools(),
+                          const SizedBox(width: 8),
+                          _tool(Icons.casino_outlined, 'Surprends-moi', _surprise),
+                        ]),
                       ),
                       Expanded(child: FocusTraversalGroup(child: grid)),
                     ],
@@ -196,7 +329,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 children: [
                   Flexible(
                     child: CategoryButton(
-                      label: current.value,
+                      label: all ?? current.value,
                       onTap: () async {
                         final counts = _counts();
                         final pick = await pickFromList(
@@ -215,13 +348,20 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     _MiniChip(label: 'Ma liste', onTap: () => _select('__fav'))
                   else
                     _MiniChip(label: 'Récents', onTap: () => _select('__recent')),
+                  const SizedBox(width: 8),
+                  _tool(Icons.casino_outlined, '', _surprise),
                 ],
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
-              child: Text('${items.length} titre${items.length > 1 ? 's' : ''}',
-                  style: TextStyle(color: C.muted, fontSize: 12)),
+              padding: const EdgeInsets.fromLTRB(20, 2, 16, 0),
+              child: Row(children: [
+                Expanded(
+                  child: Text(_sorting ? 'Je trie…' : '${items.length} titre${items.length > 1 ? 's' : ''}',
+                      maxLines: 1, style: TextStyle(color: C.muted, fontSize: 12)),
+                ),
+                ..._tools(),
+              ]),
             ),
             Expanded(child: grid),
           ],

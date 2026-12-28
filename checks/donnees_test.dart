@@ -9,6 +9,10 @@ import 'package:onde/core/app_state.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
 import 'package:onde/core/secrets.dart';
+import 'package:onde/core/genre_tags.dart';
+import 'package:onde/core/shelf.dart';
+import 'package:onde/core/watch_log.dart';
+import 'package:onde/player/bedtime.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +29,61 @@ void main() {
     expect(yearOf('2020-02-01'), '2020');
     expect(yearOf('12/03/1999'), '1999');
     expect(yearOf('👩‍👩‍👧‍👦🇵🇹'), '');
+  });
+  test('ton année : suivi exact et historique d’avant, sans rien compter deux fois', () async {
+    setupCatalog();
+    final s = AppState.I, w = WatchLog.I;
+    s.progress.clear();
+    final jour = DateTime(2025, 11, 7, 21, 15);
+    const ep = {'type': 'episode', 'seriesId': 5001, 'poster': 'p'};
+    for (var i = 0; i < 360; i++) {
+      await w.watched('ep:1', 'Série 1', '', ep, 10, now: jour);
+    }
+    for (final e in ['ep:1', 'ep:2', 'ep:3']) {
+      await w.finished(e, ep, now: jour);
+    }
+    // Avant le suivi : pris dans l'historique ; après : déjà compté, ignoré
+    s.progress['movie:1001'] = {'type': 'movie', 'id': 1001, 'title': 'FR| Film numéro 1 (2019)', 'pos': 0, 'dur': 7200, 'done': true, 'at': DateTime(2025, 5, 2, 14).millisecondsSinceEpoch};
+    s.progress['movie:1002'] = {'type': 'movie', 'id': 1002, 'title': 'Vieux', 'pos': 0, 'dur': 7200, 'done': true, 'at': DateTime(2024, 5, 2).millisecondsSinceEpoch};
+    s.progress['ep:1'] = {...ep, 'pos': 3600, 'dur': 3600, 'done': true, 'at': jour.millisecondsSinceEpoch};
+    final y = await w.year(2025);
+    expect(y.seconds, 3600 + 7200);
+    expect((y.moviesDone, y.episodesDone, y.days), (1, 3, 2));
+    expect(y.series.single.key, 'series:5001');
+    expect(y.genres.first.$1, 'Drame');
+    expect(y.marathon!.$3, 3);
+    expect(y.bestDay!.$1, DateTime(2025, 5, 2));
+    expect(y.enough, isTrue);
+    // Relu depuis l'appareil
+    w.forget();
+    expect((await w.year(2025)).seconds, y.seconds);
+    expect((await w.year(2023)).enough, isFalse);
+  });
+  test('trier et filtrer', () async {
+    setupCatalog();
+    final s = AppState.I;
+    final az = await const Sift(sort: 'az').movies(s.movies);
+    expect(az.length, s.movies.length);
+    expect(az.first.name, startsWith('Film numéro 1'));
+    final n = await const Sift(sort: 'note', note: 8).movies(s.movies);
+    expect(n.first.rating, 9);
+    expect(n.every((m) => m.rating >= 8), isTrue);
+    expect((await const Sift(unseen: true).movies(s.movies)).any((m) => m.id == 1003), isFalse);
+    expect((await const Sift(genre: 'Drame', decade: 2020).series(s.series)).length, s.series.length);
+    expect(await const Sift(genre: 'Horreur').series(s.series), isEmpty);
+    expect(Sift.inDecade('1975', 1) && Sift.inDecade('1999', 1990) && !Sift.inDecade('', 1), isTrue);
+    expect(GenreTags.of('FR| POLICIER / THRILLER'), ['Policier', 'Thriller']);
+    expect(GenreTags.of('Comédie, Action & Adventure'), ['Action', 'Aventure', 'Comédie']);
+  });
+  test('minuterie', () {
+    final t = DateTime(2026, 12, 28, 23);
+    Bedtime.minutes(30, now: t);
+    expect(Bedtime.due(t.add(const Duration(minutes: 29))), isFalse);
+    expect(Bedtime.due(t.add(const Duration(minutes: 30))), isTrue);
+    Bedtime.afterCurrent();
+    expect((Bedtime.at, Bedtime.on), (null, true));
+    Bedtime.off();
+    expect(Bedtime.on, isFalse);
   });
   test('Noël se met tout seul les 24 et 25, puis l’apparence habituelle revient', () async {
     final s = AppState.I;

@@ -105,6 +105,47 @@ def e_nouvelan():
     ordre('intro:nouvelan')
     for i, d in enumerate((4, 3, 3, 20)): time.sleep(d); photo(f'an_{i}')
     verifie(vivant(), "l'appli tourne encore après l'intro")
+def e_annee():
+    """Ton année UTOPIA : toutes les pages, jusqu'au résumé, puis Fermer"""
+    ordre('annee'); attendre('la première page', lambda e: any('ton année' in t for t in textes(e)), 15); time.sleep(2.5); photo('annee_0')
+    for i in range(1, 9):
+        if any(t == 'Revoir' for t in textes()): break
+        touche('droite') if TV else sh('input tap 900 1200'); time.sleep(2.6); photo(f'annee_{i}')
+    attendre('le résumé', lambda e: 'Revoir' in textes(e), 12); time.sleep(2); photo('annee_fin')
+    if TV: verifie('Fermer' in ou(), f'sélection : {ou()}')
+    touche('ok') if TV else touche('retour'); attendre('la fermeture', lambda e: 'Revoir' not in textes(e), 8)
+def e_surprise():
+    """Surprends-moi : un titre sort, un autre au second tirage"""
+    ordre('surprise'); attendre('un titre', lambda e: 'Regarder' in textes(e), 40); time.sleep(2); photo('surprise'); a = textes()
+    if TV: touche('droite', 'ok'); time.sleep(5); attendre('un autre titre', lambda e: 'Regarder' in textes(e), 25); photo('surprise_2'); verifie(textes() != a, 'toujours le même titre')
+    ordre('fermer')
+def e_tri():
+    """Films : trier de A à Z et filtrer par note, à la télécommande"""
+    ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Trier' in textes(), 'bouton Trier absent')
+    if TV:
+        for _ in range(4):
+            if 'Trier' in ou() or 'Filtrer' in ou() or 'Surprends' in ou(): break
+            touche('haut', pause=1)
+        for _ in range(4):
+            if 'Trier' in ou(): break
+            touche('gauche', pause=1)
+        verifie('Trier' in ou(), f'bouton Trier inaccessible : {ou()}'); touche('ok', pause=2); photo('tri_panneau'); touche('bas', 'bas', 'bas', 'bas', pause=.5); touche('ok', pause=5)
+        attendre('le titre « Tous les films »', lambda e: 'Tous les films' in textes(e), 15); photo('tri_az')
+    ordre('fermer')
+def e_minuterie():
+    """Minuterie : l'avertissement, on repousse, puis elle coupe vraiment"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); ordre('minuterie:25')
+    attendre("l'avertissement", lambda e: any('Bonne nuit' in t for t in textes(e)), 20); time.sleep(1); photo('minuterie')
+    if TV: verifie('Encore' in ou(), f'sélection : {ou()}'); touche('ok')
+    else: ordre('minuterie:1000'); t = [x for x in etat()['textes'] if x['t'].startswith('Encore')][0]; sh(f"input tap {t['x']} {t['y']}")
+    attendre('la suite du film', lambda e: joue(e, 5) and not any('Bonne nuit' in t for t in textes(e)), 15); time.sleep(3); ordre('minuterie:7')
+    attendre("l'arrêt", lambda e: 'lecteur' not in e, 40)
+def e_pause():
+    """En pause : résumé, acteurs, heure de fin"""
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); time.sleep(6)
+    touche('pause') if TV else sh('input keyevent 127'); time.sleep(4); photo('pause')
+    if not TV: sh('input tap 700 500'); time.sleep(1); photo('pause_tel')
+    attendre("l'heure de fin", lambda e: any(t.startswith('Fin à') for t in textes(e)), 8); fermer()
 def e_neige():
     """Ce que coûte la neige, à l'accueil puis en naviguant : sans (0), avec (1)"""
     lancer(); time.sleep(20); touche('bas', pause=1); out = []

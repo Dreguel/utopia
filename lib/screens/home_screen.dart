@@ -18,6 +18,8 @@ import 'platform_screen.dart';
 import 'mcu_screen.dart';
 import '../core/mcu.dart';
 import '../core/theme.dart';
+import '../core/watch_log.dart';
+import 'year_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/snow.dart';
 
@@ -153,6 +155,20 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Series> topSeries = [];
   int _topVersion = -1;
 
+  YearStats? _year;
+  String _yearFor = '';
+
+  /// Fin décembre et début janvier : la carte « Ton année ».
+  void _loadYear() {
+    if (!yearSeason()) return;
+    final s = AppState.I, key = '${s.scope}|${s.catalogVersion}';
+    if (key == _yearFor) return;
+    _yearFor = key;
+    WatchLog.I.year(yearToTell()).then((y) {
+      if (mounted && _yearFor == key) setState(() => _year = y.enough ? y : null);
+    });
+  }
+
   Future<void> _loadTop() async {
     final s = AppState.I;
     if (!Tmdb.available || s.hiddenRails.contains('top10')) return;
@@ -264,6 +280,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _topVersion = s.catalogVersion;
           Future.microtask(() => _loadTop().whenComplete(_loadGenres));
         }
+        _loadYear();
+        final year = _year;
         final hidden = s.hiddenRails;
         bool show(String id) => !hidden.contains(id);
         // Séries suivies (en cours ou dans Ma liste) avec de nouveaux épisodes
@@ -280,6 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Première ligne affichée = celle qui reçoit le focus au lancement (TV)
         final order = <String, int>{
           'continue': show('continue') ? cont.length : 0,
+          'year': year == null ? 0 : 1,
           'top10m': show('top10') ? topMovies.length : 0,
           'top10s': show('top10') ? topSeries.length : 0,
           'newepisodes': show('newepisodes') ? newEps.length : 0,
@@ -291,7 +310,8 @@ class _HomeScreenState extends State<HomeScreen> {
           'newmovies': show('newmovies') ? recentMovies.length : 0,
           'newseries': show('newseries') ? recentSeries.length : 0,
         };
-        String groupOf(String id) => id.startsWith('top10') ? 'top10' : id;
+        // « Ton année » : juste sous « Continuer à regarder »
+        String groupOf(String id) => id.startsWith('top10') ? 'top10' : id == 'year' ? 'continue' : id;
         final orderedIds = order.keys.toList()
           ..sort((a, b) {
             final ra = Look.cur.railOrder.indexOf(groupOf(a)), rb = Look.cur.railOrder.indexOf(groupOf(b));
@@ -393,6 +413,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   onLongPress: () => Menus.continueEntry(context, e.key, e.value),
                 );
               },
+            ),
+            Rail(
+              title: 'Ton année UTOPIA',
+              group: 'year',
+              count: year == null ? 0 : 1,
+              itemWidth: wideW * 1.35,
+              height: wideH,
+              builder: (_, i) => YearCard(stats: year!, width: wideW, autofocus: first('year', i), scrollAlignment: align),
             ),
             Rail(
               title: 'Top 10 des films cette semaine',
@@ -523,7 +551,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Ordre des rubriques choisi dans Personnalisation > Accueil (tri stable)
         final railOrder = Look.cur.railOrder;
         int rank(Widget w) {
-          final r = railOrder.indexOf(w is Rail ? w.group : '');
+          final r = railOrder.indexOf(w is Rail ? groupOf(w.group) : '');
           return r < 0 ? railOrder.length : r;
         }
 

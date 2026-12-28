@@ -23,6 +23,7 @@ import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
+import 'year_screen.dart';
 
 /// Une rubrique des réglages.
 class _Sec {
@@ -445,6 +446,13 @@ class _SectionBody extends StatelessWidget {
             ),
           ),
           _Row(
+            icon: Icons.auto_graph_rounded,
+            title: 'Ton année ${yearToTell()}',
+            subtitle: 'Tes heures, tes films, tes séries et tes records',
+            chevron: true,
+            onTap: () => openYear(context),
+          ),
+          _Row(
             icon: Icons.manage_accounts_rounded,
             title: 'Ajouter ou modifier des profils',
             subtitle: 'Nom, couleur, profil enfant. Chaque profil a sa liste et son historique.',
@@ -560,6 +568,13 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Un compte à rebours apparaît pendant le générique de fin',
             toggle: s.autoNext,
             onTap: () => s.setOpt('autoNext', !s.autoNext),
+          ),
+          _Row(
+            icon: Icons.weekend_outlined,
+            title: '« Tu regardes toujours ? »',
+            subtitle: 'Pose la question après 2 heures d\'épisodes enchaînés sans toucher à rien',
+            toggle: s.stillThere,
+            onTap: () => s.setOpt('stillThere', !s.stillThere),
           ),
           _Row(
             icon: Icons.timer_outlined,
