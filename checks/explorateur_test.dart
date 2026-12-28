@@ -188,7 +188,7 @@ class Explorateur {
     final f = FocusManager.instance.primaryFocus;
     if (f == null || f is FocusScopeNode || f.context == null) return true;
     final r = f.rect;
-    return f.debugLabel != 'player-root' && f.debugLabel != 'bande-annonce' && r.width * r.height > taille.width * taille.height * .9;
+    return f.debugLabel != 'player-root' && f.debugLabel != 'bande-annonce' && f.debugLabel != 'deux chaînes' && r.width * r.height > taille.width * taille.height * .9;
   }
 
   Future<void> telecommande() async {
