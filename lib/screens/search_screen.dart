@@ -66,10 +66,14 @@ class _SearchScreenState extends State<SearchScreen> {
   List<Series> sr = [];
   List<MyVideo> mine = [];
   String query = '';
+  bool _mic = false; // le micro arrive après le champ : en ouvrant la recherche, la sélection va sur le champ
 
   @override
   void initState() {
     super.initState();
+    if (Native.canListen && Native.isTv) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? setState(() => _mic = true) : null);
+    }
     _SearchIndex.ensure(); // prépare l'index pendant que tu tapes
     MyVideos.I.init();
   }
@@ -203,7 +207,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
               ),
             )),
-              if (Native.canListen && Native.isTv)
+              if (_mic)
                 Padding(
                   padding: const EdgeInsets.only(left: 12),
                   child: Focusable(

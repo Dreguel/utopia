@@ -458,6 +458,34 @@ void main() {
       });
 
       if (d.tv) {
+        testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient puis ouvre le menu', (tester) async {
+          await setDevice(tester, d);
+          Native.canListen = true;
+          addTearDown(() => Native.canListen = false);
+          await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: buildTheme(), shortcuts: tvShortcuts, home: const Shell()));
+          await settle(tester, 10);
+          final loupes = find.byIcon(Icons.search_rounded).hitTestable().evaluate().toList()
+            ..sort((a, b) => (a.renderObject! as RenderBox).localToGlobal(Offset.zero).dx.compareTo((b.renderObject! as RenderBox).localToGlobal(Offset.zero).dx));
+          await tester.tapAt(tester.getCenter(find.byElementPredicate((e) => e == loupes.first)));
+          await settle(tester, 10);
+          FocusNode f() => FocusManager.instance.primaryFocus!;
+          bool champ() => f().context!.findAncestorStateOfType<EditableTextState>() != null;
+          expect(champ(), isTrue, reason: 'ouverture');
+          Future<void> touche(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 700));
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+
+          await touche(LogicalKeyboardKey.arrowRight);
+          expect(champ(), isFalse, reason: 'le micro');
+          await touche(LogicalKeyboardKey.arrowLeft);
+          expect(champ(), isTrue, reason: 'retour au champ');
+          await touche(LogicalKeyboardKey.arrowLeft);
+          expect('${f().debugLabel}', startsWith('menu-'));
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 2));
+        });
         testWidgets('accueil : une ligne qui apparaît au-dessus ne chasse pas la sélection', (tester) async {
           await setDevice(tester, d);
           final s = AppState.I;

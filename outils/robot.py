@@ -297,7 +297,7 @@ def e_themes():
     """Thèmes de fête à l'accueil et leurs intros"""
     for t in ('valentin', 'paques', 'ete', 'halloween'): ordre(f'theme:{t}'); time.sleep(9); photo(f'theme_{t}')
     ordre('theme:original'); time.sleep(4)
-    for t in ('valentin', 'halloween'): ordre(f'intro:{t}'); time.sleep(3.2); photo(f'fete_{t}'); time.sleep(12)
+    for t in ('valentin', 'halloween'): ordre(f'intro:{t}'); time.sleep(3.2); photo(f'fete_{t}'); time.sleep(2.5); photo(f'fete_{t}_1'); time.sleep(2.5); photo(f'fete_{t}_2'); time.sleep(9)
     verifie(vivant(), "l'appli tourne encore")
 def e_accueil():
     """Toutes les lignes de l'accueil, dans l'ordre"""

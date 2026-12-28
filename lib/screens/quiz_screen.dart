@@ -128,7 +128,7 @@ class _QuizScreenState extends State<QuizScreen> with SingleTickerProviderStateM
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(color: i == who ? _colors[i] : C.surface2, borderRadius: BorderRadius.circular(20)),
-            child: Text('${players == 1 ? 'Score' : 'Joueur ${i + 1}'}  ${scores[i]}', style: TextStyle(fontWeight: FontWeight.w800, color: i == who ? C.on(_colors[i]) : null, fontFeatures: const [FontFeature.tabularFigures()])),
+            child: Text('${players == 1 ? 'Score' : 'Joueur ${i + 1}'}  ${scores[i]}', style: TextStyle(fontWeight: FontWeight.w800, color: i == who ? C.on(_colors[i]) : null, shadows: i == who ? const [] : null, fontFeatures: const [FontFeature.tabularFigures()])),
           ),
       ]);
 

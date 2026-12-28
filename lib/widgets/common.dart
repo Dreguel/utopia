@@ -613,7 +613,7 @@ class PosterCard extends StatelessWidget {
                             ),
                             child: Text(tag!.text,
                                 style: TextStyle(
-                                    color: tag!.fg, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
+                                    color: tag!.fg, shadows: const [], fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 0.6)),
                           ),
                         ),
                       if (watched)

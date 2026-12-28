@@ -40,6 +40,11 @@ class TvTextField extends StatelessWidget {
             const DirectionalFocusIntent(TraversalDirection.down, ignoreTextFields: false),
         const SingleActivator(LogicalKeyboardKey.arrowUp):
             const DirectionalFocusIntent(TraversalDirection.up, ignoreTextFields: false),
+        // Sur TV on écrit avec le clavier de l'appli : ← → quittent le champ (micro à droite, menu à gauche)
+        if (Native.isTv) ...{
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): const DirectionalFocusIntent(TraversalDirection.left, ignoreTextFields: false),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): const DirectionalFocusIntent(TraversalDirection.right, ignoreTextFields: false),
+        },
         const SingleActivator(LogicalKeyboardKey.select): const _ShowKeyboardIntent(),
         if (Native.isTv) const SingleActivator(LogicalKeyboardKey.enter): const _ShowKeyboardIntent(),
         if (Native.isTv) const SingleActivator(LogicalKeyboardKey.numpadEnter): const _ShowKeyboardIntent(),
