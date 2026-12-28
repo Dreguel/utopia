@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/errors.dart';
 import '../core/launcher.dart';
-import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 
@@ -94,7 +93,10 @@ class SpeedTest {
     });
     await step(film, () async {
       final m = s.recentMovieForTest;
-      if (m == null) return film.text = 'Aucun film à essayer';
+      if (m == null) {
+        film.text = 'Aucun film à essayer';
+        return;
+      }
       final (mbps, ms) = await measure(Uri.parse(Launcher.movieItem(m).urls.first), secs: 7);
       film.value = mbps;
       film.ok = mbps >= 8;
@@ -103,7 +105,10 @@ class SpeedTest {
     await step(channel, () async {
       final id = s.recentChannels.where(s.channelById.containsKey).firstOrNull ?? s.channels.firstOrNull?.id;
       final c = s.channelById[id];
-      if (c == null) return channel.text = 'Aucune chaîne à essayer';
+      if (c == null) {
+        channel.text = 'Aucune chaîne à essayer';
+        return;
+      }
       final (mbps, ms) = await measure(Uri.parse(s.api!.liveUrls(c.id, preferHls: false).first), secs: 6);
       channel.value = mbps;
       // Un direct n'envoie que ce qu'il faut : c'est le fait que ça arrive sans attendre qui compte
