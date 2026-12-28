@@ -572,7 +572,7 @@ class _SectionBody extends StatelessWidget {
           _Row(
             icon: Icons.weekend_outlined,
             title: '« Tu regardes toujours ? »',
-            subtitle: 'Pose la question après 2 heures d\'épisodes enchaînés sans toucher à rien',
+            subtitle: 'Pour les séries seulement, après 8 épisodes et 5 heures sans toucher à rien',
             toggle: s.stillThere,
             onTap: () => s.setOpt('stillThere', !s.stillThere),
           ),

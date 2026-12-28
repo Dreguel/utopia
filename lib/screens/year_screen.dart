@@ -411,7 +411,7 @@ class _Bars extends StatelessWidget {
   Widget build(BuildContext context) {
     final most = math.max(1, items.first.$2);
     return Padding(
-      padding: const EdgeInsets.only(top: 22),
+      padding: EdgeInsets.only(top: 22, right: MediaQuery.sizeOf(context).width < 600 ? 0 : 200),
       child: Column(
         children: [
           for (final (i, g) in items.indexed)

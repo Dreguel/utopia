@@ -191,7 +191,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   void _focusRow(FocusNode row) {
     final last = _lastInRow[row];
-    if (last != null && last.context != null && last.canRequestFocus) {
+    // (toujours dans la ligne : un bouton redessiné entre-temps ne peut plus être sélectionné)
+    if (last != null && row.traversalDescendants.contains(last)) {
       last.requestFocus();
       return;
     }
@@ -1235,9 +1236,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _lastTouch = DateTime.now();
   }
 
-  /// Suivant tout seul. Au bout de 3 épisodes et 2 h sans un geste, on demande d'abord.
+  /// Suivant tout seul. Séries seulement : au bout de 8 épisodes et 5 h sans un geste, on demande d'abord.
   void _autoNext() {
-    if (AppState.I.stillThere && ++_autoRow > 3 && DateTime.now().difference(_lastTouch) > const Duration(hours: 2)) {
+    if (AppState.I.stillThere && _isEpisode && ++_autoRow > 8 && DateTime.now().difference(_lastTouch) > const Duration(hours: 5)) {
       _saveProgress(ended: true);
       player.pause();
       return _askUser(_Ask.still, 600);
@@ -2496,7 +2497,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         builder: (context, snap) {
           final dur = player.state.duration;
           if ((snap.data ?? true) || !_loaded || dur <= Duration.zero || seekPreview.value != null) return const SizedBox.shrink();
-          _loadAbout();
+          if (_aboutKey != item.key) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _loadAbout() : null);
           final end = DateTime.now().add((dur - player.state.position) * (1 / player.state.rate));
           final h = MediaQuery.sizeOf(context).height;
           final w = math.min(420.0, MediaQuery.sizeOf(context).width * .30);
