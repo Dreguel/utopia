@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/shelves.dart';
+import '../core/theme.dart';
 import '../player/player_screen.dart';
 import '../widgets/chips.dart';
 import '../widgets/common.dart';

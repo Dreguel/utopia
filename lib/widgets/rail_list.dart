@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/look.dart';
+import '../core/theme.dart';
 import 'common.dart';
 
 /// Des lignes d'affiches l'une sous l'autre, à la télécommande : ↑/↓ passent d'une ligne à l'autre en revenant

@@ -374,7 +374,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final s = AppState.I;
     if (_recentFor == s.catalogVersion) return _recentTop;
     _recentFor = s.catalogVersion;
-    return _recentTop = isMovies ? topBy(s.movies, 18, (m) => m.added) : topBy(s.series, 18, (x) => x.lastModified);
+    return _recentTop = isMovies ? topBy<Movie>(s.movies, 18, (m) => m.added) : topBy<Series>(s.series, 18, (x) => x.lastModified);
   }
 
   void _chip(String id) {
