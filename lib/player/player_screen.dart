@@ -285,6 +285,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _subs.add(player.stream.playing.listen((p) {
       if (!mounted) return;
       if (p) {
+        // Temps d'écran déjà fini pendant l'ouverture : le film ne démarre pas derrière le message
+        if (_ask == _Ask.kids) return unawaited(player.pause());
         _lastProgressAt = DateTime.now();
         _scheduleHide();
       } else {
@@ -2843,7 +2845,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
             children: [
               const Icon(Icons.fast_forward_rounded, color: Colors.black, size: 26),
               const SizedBox(width: 10),
-              Text(g.label, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 18)),
+              Text(g.label, style: const TextStyle(color: Colors.black, shadows: [], fontWeight: FontWeight.w800, fontSize: 18)),
               if (Native.isTv) ...[const SizedBox(width: 12), const _OkHint(dark: true)],
             ],
           ),
@@ -3118,6 +3120,7 @@ class _CtrlChip extends StatelessWidget {
               Text(label,
                   style: TextStyle(
                     color: focused ? Colors.black : Colors.white,
+                    shadows: focused ? const [] : null,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   )),

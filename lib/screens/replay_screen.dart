@@ -232,6 +232,7 @@ class _ProgramsState extends State<_Programs> {
                       child: Text(_dayLabel(back(d)),
                           style: TextStyle(
                               color: d == day ? Colors.black : Colors.white70,
+                              shadows: d == day ? const [] : null,
                               fontWeight: d == day ? FontWeight.w800 : FontWeight.w600)),
                     ),
                   ),

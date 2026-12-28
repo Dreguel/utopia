@@ -283,7 +283,7 @@ class _Chips extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                 color: i == value ? Colors.white : Colors.white.withValues(alpha: 0.06),
                 child: Text(labels[i],
-                    style: TextStyle(fontWeight: FontWeight.w700, color: i == value ? Colors.black : Colors.white)),
+                    style: TextStyle(fontWeight: FontWeight.w700, color: i == value ? Colors.black : Colors.white, shadows: i == value ? const [] : null)),
               ),
             ),
         ],

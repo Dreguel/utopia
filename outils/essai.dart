@@ -63,7 +63,7 @@ Future<void> _raconte() async {
   if (_occupe) return;
   _occupe = true;
   try {
-    final r = await http.post(Uri.parse('$serveur/etat'), body: jsonEncode(_etat())).timeout(const Duration(seconds: 4));
+    final r = await http.post(Uri.parse('$serveur/etat'), body: jsonEncode(_etat())).timeout(const Duration(seconds: 25)) /* un simulateur figé ne perd pas les ordres */;
     for (final o in jsonDecode(r.body) as List) {
       _obeit('$o');
     }

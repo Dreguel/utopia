@@ -933,6 +933,7 @@ class PillButton extends StatelessWidget {
                       maxLines: 1,
                       style: TextStyle(
                         color: primary ? C.buttonText : Colors.white,
+                        shadows: primary ? const [] : null,
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                         letterSpacing: -0.1,
@@ -979,7 +980,7 @@ class CategoryChips extends StatelessWidget {
               color: sel ? Colors.white : C.surface2,
               child: Text(
                 e.value,
-                style: TextStyle(color: sel ? Colors.black : C.text, fontWeight: FontWeight.w600, fontSize: 13),
+                style: TextStyle(shadows: sel ? const [] : null, color: sel ? Colors.black : C.text, fontWeight: FontWeight.w600, fontSize: 13),
               ),
             ),
           );

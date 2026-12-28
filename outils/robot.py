@@ -273,8 +273,8 @@ def e_match():
     touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
     attendre('les cartes', lambda e: any(t.startswith('Donne ce code') for t in textes(e)), 60); time.sleep(2); photo('match_1')
     if TV: touche('droite', 'gauche', pause=1.2)
-    else: sh('input swipe 500 1100 1050 1150 250'); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
-    attendre('la troisième carte', lambda e: any(t.startswith('3 / ') for t in textes(e)), 8); photo('match_2'); ordre('fermer')
+    else: sh('input swipe 500 1100 1050 1150 250'); attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
+    attendre('la troisième carte', lambda e: any(t.startswith('3 / ') for t in textes(e)), 15); photo('match_2'); ordre('fermer')
 def e_synchro():
     """Synchro : créer un code (vrai serveur), l'écran relié, puis tout effacer"""
     ordre('synchro'); time.sleep(4); photo('synchro_0'); t = [x for x in etat()['textes'] if x['t'] == 'Créer un code'][0]

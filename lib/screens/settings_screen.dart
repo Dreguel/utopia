@@ -444,7 +444,7 @@ class _SectionBody extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(s.profile.name,
-                          style: TextStyle(color: f ? Colors.black : Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                          style: TextStyle(color: f ? Colors.black : Colors.white, shadows: f ? const [] : null, fontSize: 18, fontWeight: FontWeight.w800)),
                       Text(
                           s.profile.kids
                               ? 'Profil enfant · appuie pour changer de profil'

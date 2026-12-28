@@ -280,7 +280,7 @@ class _Pad extends StatelessWidget {
                 height: size * .36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(shape: BoxShape.circle, color: C.button),
-                child: Text('OK', style: TextStyle(color: C.buttonText, fontWeight: FontWeight.w900, fontSize: 20)),
+                child: Text('OK', style: TextStyle(color: C.buttonText, shadows: const [], fontWeight: FontWeight.w900, fontSize: 20)),
               ),
             ),
           ),
