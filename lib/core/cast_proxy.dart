@@ -72,7 +72,7 @@ class CastProxy {
           if (t.startsWith('#')) return l.replaceAllMapped(RegExp(r'URI="([^"]+)"'), (m) => 'URI="${via(m[1]!)}"');
           return via(t);
         }).join('\n'));
-        return res.close();
+        return await res.close();
       }
       res.statusCode = up.statusCode;
       for (final h in const ['content-type', 'content-range', 'accept-ranges']) {
