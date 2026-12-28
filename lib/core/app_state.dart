@@ -907,6 +907,29 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reçu des autres appareils (synchro) : tout d'un coup, un seul rafraîchissement.
+  Future<void> applySync({
+    required Map<String, Map<String, dynamic>> progress,
+    required Set<String> favorites,
+    required Map<String, int> tastes,
+    required List<UserList> lists,
+    required List<int> recent,
+  }) async {
+    final before = jsonEncode([this.progress, this.favorites.toList(), this.tastes, this.lists.map((l) => l.toJson()).toList(), recentChannels]);
+    this.progress = progress;
+    this.favorites = favorites;
+    this.tastes = tastes;
+    this.lists = lists;
+    recentChannels = recent;
+    if (jsonEncode([progress, favorites.toList(), tastes, lists.map((l) => l.toJson()).toList(), recent]) == before) return;
+    await _prefs.setString('progress|$_scope', jsonEncode(progress));
+    await _prefs.setStringList('fav|$_scope', favorites.toList());
+    await _prefs.setString('taste|$_scope', jsonEncode(tastes));
+    await _prefs.setString('lists|$_scope', jsonEncode([for (final l in lists) l.toJson()]));
+    await _prefs.setStringList('recent|$_scope', [for (final c in recent) '$c']);
+    notifyListeners();
+  }
+
   // ---------------- J'aime / pas pour moi ----------------
   Map<String, int> tastes = {}; // « movie:12 » -> 1 ou -1
 

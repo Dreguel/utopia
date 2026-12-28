@@ -14,6 +14,7 @@ import '../core/look.dart';
 import '../core/models.dart';
 import '../core/native.dart';
 import '../core/reminders.dart';
+import '../core/sync.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
@@ -25,6 +26,7 @@ import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
 import 'speed_screen.dart';
+import 'sync_screen.dart';
 import 'year_screen.dart';
 
 /// Une rubrique des réglages.
@@ -453,6 +455,16 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Tes heures, tes films, tes séries et tes records',
             chevron: true,
             onTap: () => openYear(context),
+          ),
+          ListenableBuilder(
+            listenable: Sync.I,
+            builder: (_, __) => _Row(
+              icon: Icons.sync_rounded,
+              title: 'Synchroniser mes appareils',
+              subtitle: Sync.I.on ? 'Activée. Même progression et mêmes listes partout.' : 'Reprends sur ton téléphone ce que tu as commencé sur la TV',
+              chevron: true,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncScreen())),
+            ),
           ),
           _Row(
             icon: Icons.manage_accounts_rounded,

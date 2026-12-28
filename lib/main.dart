@@ -14,6 +14,7 @@ import 'core/errors.dart';
 import 'core/fluidity.dart';
 import 'core/native.dart';
 import 'core/reminders.dart';
+import 'core/sync.dart';
 import 'core/theme.dart';
 import 'core/tv_link.dart';
 import 'screens/login_screen.dart';
@@ -60,6 +61,7 @@ Future<void> main() async {
       systemNavigationBarColor: C.bg,
     ));
     Fluidity.start();
+    Sync.I.start();
     Reminders.I
       ..onDue = showDue
       ..start();

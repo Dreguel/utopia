@@ -103,11 +103,46 @@ class WatchLog {
     _data = {};
   }
 
+  /// Ce que cet appareil a compté, par année (pour la synchro : chacun n'envoie que le sien).
+  Future<Map<String, dynamic>> raw() async {
+    await flush();
+    final prefs = await SharedPreferences.getInstance(), now = DateTime.now().year, out = <String, dynamic>{};
+    for (final y in [now - 1, now]) {
+      final t = prefs.getString(keyOf(y));
+      if (t != null) out['$y'] = jsonDecode(t);
+    }
+    return out;
+  }
+
+  /// Ajoute ce qui a été regardé sur les autres appareils reliés.
+  static void _addOthers(Map<String, dynamic> d, String? others, int year) {
+    if (others == null) return;
+    try {
+      for (final dev in (jsonDecode(others) as Map).values) {
+        final y = (dev as Map)['$year'];
+        if (y is! Map) continue;
+        final o = _decode(jsonEncode(y));
+        if (asInt(o['from']) < asInt(d['from'])) d['from'] = o['from'];
+        for (final part in const ['d', 'h']) {
+          (o[part] as Map).forEach((k, v) => (d[part] as Map)[k] = asInt((d[part] as Map)[k]) + asInt(v));
+        }
+        (o['t'] as Map).forEach((k, v) {
+          final mine = (d['t'] as Map)[k];
+          (d['t'] as Map)[k] = {...(v as Map), 's': asInt(v['s']) + (mine is Map ? asInt(mine['s']) : 0)};
+        });
+        (o['f'] as Map).forEach((k, v) => (d['f'] as Map).putIfAbsent(k, () => v));
+      }
+    } catch (e) {
+      ErrorLog.add(e, null, where: 'année, autres appareils');
+    }
+  }
+
   Future<YearStats> year(int year) async {
     await flush();
     final prefs = await SharedPreferences.getInstance();
     final d = _decode(prefs.getString(keyOf(year)));
     if (prefs.getString(keyOf(year)) == null) d['from'] = 1 << 52; // jamais suivi : tout vient de l'historique
+    _addOthers(d, prefs.getString('watchx|${AppState.I.scope}'), year);
     return YearStats.build(year, d, AppState.I.progress);
   }
 }

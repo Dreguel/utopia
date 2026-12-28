@@ -1,6 +1,7 @@
 // Lecture de réponses abîmées : aucune ne doit faire perdre tout un catalogue ni planter.
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,7 +14,9 @@ import 'package:onde/core/genre_tags.dart';
 import 'package:onde/core/matches.dart';
 import 'package:onde/core/reco.dart';
 import 'package:onde/core/reminders.dart';
+import 'package:onde/core/room.dart';
 import 'package:onde/core/spare.dart';
+import 'package:onde/core/sync.dart';
 import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/core/shelf.dart';
 import 'package:onde/core/tmdb.dart';
@@ -189,6 +192,105 @@ void main() {
     expect(t(true, true, false, true, film: 2).verdict, contains('envoie lentement'));
     expect(t(true, true, false, false, film: 0).verdict, contains('refuse'));
     expect(t(true, true, true, false).verdict, contains('sauf cette chaîne'));
+  });
+  group('synchro', () {
+    Map<String, dynamic> e(int at, {int pos = 100}) => {'type': 'movie', 'pos': pos, 'dur': 6000, 'done': false, 'at': at};
+    Map<String, dynamic> v({Map p = const {}, List f = const [], Map t = const {}, List l = const [], List c = const []}) => {'p': p, 'f': f, 't': t, 'l': l, 'c': c, 'w': {}, 'd': {}};
+    Map liste(String id, String n, List<String> k) => {'id': id, 'name': n, 'keys': k};
+
+    test('première liaison : tout est réuni, le plus récent gagne', () {
+      final m = SyncMerge.all(null, v(p: {'a': e(5, pos: 50), 'b': e(1)}, f: ['x', 'y'], l: [liste('1', 'Dimanche', ['a'])]), v(p: {'a': e(9, pos: 90), 'c': e(2)}, f: ['y', 'z'], l: [liste('2', 'dimanche', ['b'])]));
+      expect((m['p'] as Map).keys.toSet(), {'a', 'b', 'c'});
+      expect(m['p']['a']['pos'], 90);
+      expect((m['f'] as List).toSet(), {'x', 'y', 'z'});
+      expect(m['l'], [{'id': '2', 'name': 'dimanche', 'keys': ['a', 'b']}]);
+    });
+    test('ensuite : ajouts et retraits des deux côtés', () {
+      final commun = v(p: {'a': e(5), 'b': e(5), 'c': e(5)}, f: ['x', 'y'], t: {'k': 1}, l: [liste('1', 'A', ['m', 'n'])]);
+      final base = SyncMerge.base(commun);
+      final moi = v(p: {'b': e(5), 'c': e(8)}, f: ['x', 'n'], t: {'k': -1}, l: [liste('1', 'Renommée', ['m', 'n', 'o'])]);
+      final lui = v(p: {'a': e(5), 'c': e(5), 'd': e(9)}, f: ['x', 'y', 'z'], t: {'k': 1, 'q': 1}, l: [liste('1', 'A', ['n']), liste('9', 'B', ['w'])]);
+      final m = SyncMerge.all(base, moi, lui);
+      expect((m['p'] as Map).keys.toSet(), {'c', 'd'}, reason: 'a retiré ici, b retiré là-bas');
+      expect(m['p']['c']['at'], 8);
+      expect((m['f'] as List).toSet(), {'x', 'n', 'z'});
+      expect(m['t'], {'k': -1, 'q': 1});
+      expect((m['l'] as List).first, {'id': '1', 'name': 'Renommée', 'keys': ['n', 'o']});
+      expect((m['l'] as List).length, 2);
+      // Relancé depuis : le retrait de l'autre ne l'efface pas
+      expect((SyncMerge.all(base, v(p: {'a': e(7)}), v())['p'] as Map).keys, ['a']);
+      // Dans l'autre sens, même résultat ; et refaire la fusion ne change plus rien
+      expect(SyncMerge.same(SyncMerge.all(SyncMerge.base(m), m, m), m), isTrue);
+    });
+    test('chiffrement : illisible sans le code, codes propres', () async {
+      final r = await Room.open('7KQ2M-X9FTP', 'compte'), autre = await Room.open('7KQ2MX9FTQ', 'compte'), ailleurs = await Room.open('7KQ2MX9FTP', 'autre compte');
+      expect(r.id.length, 64);
+      expect({r.id, autre.id, ailleurs.id}.length, 3);
+      expect((await Room.open(' 7kq2mx9ftp ', 'compte')).id, r.id);
+      final t = await Room.seal({'titre': 'Secret'}, r.secret);
+      expect(t, isNot(contains('Secret')));
+      expect(await Room.unseal(t, r.secret), {'titre': 'Secret'});
+      expect(() => Room.unseal(t, autre.secret), throwsA(anything));
+      expect(Room.newCode(10), matches(RegExp('^[${Room.alphabet}]{10}\$')));
+    });
+    test('deux appareils, une coupure et un effacement', () async {
+      setupCatalog();
+      final salles = <String, (int, String)>{};
+      var coupe = false;
+      Room.debugCall = (f, a) async {
+        if (coupe) throw const SocketException('coupé');
+        final id = a['p_id'] as String, s = salles[id];
+        if (f == 'utopia_effacer') return salles.remove(id) == null ? null : null;
+        if (f == 'utopia_lire') return s == null ? null : {'rev': s.$1, if (s.$1 > (a['p_rev'] as int)) 'contenu': s.$2};
+        if ((s?.$1 ?? 0) != a['p_rev']) return {'ok': false, 'rev': s!.$1, 'contenu': s.$2};
+        salles[id] = ((s?.$1 ?? 0) + 1, a['p_contenu'] as String);
+        return {'ok': true, 'rev': salles[id]!.$1};
+      };
+      final s = AppState.I, y = Sync.I;
+      addTearDown(() {
+        y.stop();
+        Room.debugCall = null;
+      });
+      await y.open();
+      expect(y.on, isFalse);
+      expect(await y.link('ABCDE'), contains('10'));
+      expect(await y.link('7KQ2MX9FTP'), contains('n’existe pas'));
+      expect(await y.link('7KQ2MX9FTP', create: true), isNull);
+      expect(y.on, isTrue);
+      final salle = await Room.open('7KQ2MX9FTP', s.current!.id);
+      var (rev, data) = await salle.read();
+      expect((data['p'] as Map).containsKey('movie:1007'), isTrue);
+      expect(jsonEncode(data), isNot(contains(s.current!.password)));
+      // L'autre appareil avance un film, en retire un et ajoute un favori
+      data['p']['movie:1050'] = {'type': 'movie', 'id': 1050, 'title': 'De la chambre', 'pos': 900, 'dur': 6000, 'done': false, 'at': DateTime.now().millisecondsSinceEpoch};
+      (data['p'] as Map).remove('movie:1007');
+      (data['f'] as List).add('movie:1050');
+      (data['w'] as Map)['autre'] = {'2024': {'from': 1, 'd': {'0101': 7200}, 'h': {'1-20': 7200}, 't': {'movie:1050': {'n': 'De la chambre', 'i': '', 's': 7200}}, 'f': {}}};
+      expect((await salle.write(rev, data)).$1, isTrue);
+      await y.sync();
+      expect(s.progressFor('movie:1050')?['pos'], 900);
+      expect(s.progressFor('movie:1007'), isNull);
+      expect(s.isFav('movie:1050'), isTrue);
+      expect((await WatchLog.I.year(2024)).seconds, 7200);
+      // Rien de neuf : rien n'est renvoyé
+      final avant = salles[salle.id]!.$1;
+      await y.sync();
+      expect(salles[salle.id]!.$1, avant);
+      // Coupure, changement, retour
+      coupe = true;
+      await s.toggleFav('movie:1060');
+      await y.sync();
+      expect(y.error, isNotEmpty);
+      coupe = false;
+      await y.sync();
+      (rev, data) = await salle.read();
+      expect(data['f'], contains('movie:1060'));
+      // Effacé depuis l'autre appareil : on garde tout ici
+      final n = s.progress.length;
+      await salle.erase();
+      await y.sync();
+      expect((y.on, s.progress.length), (false, n));
+    });
   });
   test('minuterie', () {
     final t = DateTime(2026, 12, 28, 23);

@@ -20,7 +20,7 @@ class Backup {
   static const fileName = 'utopia-sauvegarde.json';
 
   // Données purement techniques, inutiles dans une sauvegarde
-  static bool _keep(String k) => !RegExp(r'^(flutter\.)?(errorLog|tmdb\.|skip\.\d|movieArt|myVideos\.list)').hasMatch(k);
+  static bool _keep(String k) => !RegExp(r'^(flutter\.)?(errorLog|sync\.device|tmdb\.|skip\.\d|movieArt|myVideos\.list)').hasMatch(k);
 
   static String _encode() {
     final prefs = AppState.I.exportPrefs();

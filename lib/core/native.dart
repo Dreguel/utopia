@@ -90,6 +90,15 @@ class Native {
     }
   }
 
+  static String _short = '';
+
+  /// « Fire TV Salon », « iPhone »… : pour reconnaître ses appareils dans la synchro.
+  static Future<String> shortName() async {
+    if (_short.isNotEmpty) return _short;
+    if (_isAndroid) return _short = await deviceName();
+    return _short = _isIOS ? 'iPhone ou iPad' : 'Appareil';
+  }
+
   /// Aperçus demandés par le lecteur natif : position en ms, -1 quand on a fini d'avancer.
   static set onThumb(void Function(int)? f) {
     if (_isAndroid) _android.setMethodCallHandler(f == null ? null : (c) async => c.method == 'apercu' ? f(c.arguments as int) : null);

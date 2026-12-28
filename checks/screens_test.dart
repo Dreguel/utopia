@@ -33,7 +33,9 @@ import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
+import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/screens/surprise_screen.dart';
+import 'package:onde/screens/sync_screen.dart';
 import 'package:onde/screens/year_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -362,6 +364,16 @@ void main() {
         await settle(tester, 8);
         await tester.pumpWidget(const SizedBox());
         await settle(tester, 12); // le petit message s'efface
+      });
+
+      testWidgets('synchro et test de connexion', (tester) async {
+        await setDevice(tester, d);
+        await pumpScreen(tester, const SyncScreen());
+        expect(find.text('Créer un code'), findsOneWidget);
+        await pumpScreen(tester, const SpeedScreen());
+        await settle(tester, 6);
+        await tester.pumpWidget(const SizedBox());
+        await settle(tester, 40);
       });
 
       testWidgets('avis et listes', (tester) async {
