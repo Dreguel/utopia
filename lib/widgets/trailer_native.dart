@@ -24,12 +24,19 @@ class TrailerSource {
 const _iosUa = 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)';
 
 final _resolved = <String, Future<TrailerSource?>>{};
+final _when = <String, DateTime>{};
 
 /// Résolution gardée en mémoire : lancée dès qu'on se place sur « Bande-annonce »,
 /// elle est en général déjà prête quand on appuie sur OK.
 Future<TrailerSource?> resolveTrailer(String id) {
   final key = '$id@${AppState.I.trailerMaxHeight}';
+  // Les adresses vidéo de YouTube expirent au bout de quelques heures
+  if (DateTime.now().difference(_when[key] ?? DateTime(2000)).inHours >= 3) {
+    _resolved.remove(key);
+    _when.remove(key);
+  }
   final f = _resolved[key] ??= _resolve(id);
+  _when.putIfAbsent(key, DateTime.now);
   f.then((r) {
     if (r == null) _resolved.remove(key); // on pourra réessayer
   });
@@ -162,11 +169,14 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
       'demuxer-lavf-analyzeduration': '1',
     };
     for (final e in props.entries) {
+      if (!mounted) return; // page quittée pendant la préparation : le lecteur est déjà fermé
       try {
         await (p.platform as dynamic).setProperty(e.key, e.value);
       } catch (_) {}
     }
+    if (!mounted) return;
     await p.open(Media(src.video), play: src.audio == null);
+    if (!mounted) return;
     if (src.audio != null) {
       await p.setAudioTrack(AudioTrack.uri(src.audio!));
       await p.play();

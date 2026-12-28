@@ -25,7 +25,9 @@ class EpgCache {
         _fetchedAt[streamId] = DateTime.now();
         // Les dernières chaînes demandées (celles qu'on voit) passent en premier
         _queue.insert(0, streamId);
-        if (_queue.length > 40) _queue.removeRange(40, _queue.length);
+        while (_queue.length > 40) {
+          _fetchedAt.remove(_queue.removeLast()); // jamais demandée : le guide restait vide 10 minutes si on y revenait
+        }
         _pump();
       }
     }

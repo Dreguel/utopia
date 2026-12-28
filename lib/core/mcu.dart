@@ -176,11 +176,12 @@ class Mcu {
 
   /// Les titres de la liste avec, pour chacun, le film ou la série de ton serveur.
   static Future<List<McuMatch>> matches() async {
-    final s = AppState.I;
-    if (_version == s.catalogVersion && _list.isNotEmpty) return _list;
+    final s = AppState.I, version = s.catalogVersion;
+    if (_version == version && _list.isNotEmpty) return _list;
     await TitleIndex.ensure();
     final out = <McuMatch>[];
-    for (final e in mcuOrder) {
+    for (final (i, e) in mcuOrder.indexed) {
+      await TitleIndex.breathe(i * 3 + 1);
       Movie? m;
       Series? x;
       if (e.kind != 'x') {
@@ -196,7 +197,7 @@ class Mcu {
       }
       out.add(McuMatch(e, movie: m, series: x));
     }
-    _version = s.catalogVersion;
+    _version = version;
     return _list = out;
   }
 

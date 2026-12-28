@@ -8,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/tmdb.dart' show showTitle;
 import '../widgets/common.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/tv_text_field.dart';
@@ -295,11 +296,11 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     for (final m in s.movies.take(3000)) {
       final info = s.cachedMovieInfo(m.id);
       if (info != null && info.backdrop.isNotEmpty) {
-        movies.add(_Featured(m.name, info.backdrop, m.rating, yearOf(info.releaseDate), 'Film'));
+        movies.add(_Featured(showTitle(m.name), info.backdrop, m.rating, yearOf(info.releaseDate), 'Film'));
       }
     }
     final all = <_Featured>[
-      for (final x in (series..shuffle(r)).take(20)) _Featured(x.name, x.backdrop, x.rating, yearOf(x.year), 'Série'),
+      for (final x in (series..shuffle(r)).take(20)) _Featured(showTitle(x.name), x.backdrop, x.rating, yearOf(x.year), 'Série'),
       ...(movies..shuffle(r)).take(20),
     ];
     all.shuffle(r);

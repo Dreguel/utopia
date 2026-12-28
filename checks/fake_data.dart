@@ -210,3 +210,29 @@ void setupCatalog() {
   s.progress['movie:1003'] = {'pos': 0, 'dur': 5000, 'done': true, 'at': 1};
   s.favorites.addAll({'movie:1001', 'series:5002', 'live:1', 'live:4'});
 }
+
+/// La taille d'un vrai abonnement.
+void grosCatalogue() {
+  setupCatalog();
+  const mots = ['Aventure', 'Nuit', 'Retour', 'Maison', 'Guerre', 'Amour', 'Secret', 'Dernier', 'Monde', 'Rouge', 'Ombre', 'Course'];
+  final account = AppState.I.current!;
+  AppState.I.debugSetup(
+    account: account,
+    fakeApi: FakeApi(account),
+    liveCats: [for (var i = 0; i < 180; i++) XCategory('$i', i % 9 == 0 ? 'SPORTS | Pays $i' : 'FR | Bouquet $i')],
+    live: [
+      for (var i = 1; i <= 12000; i++)
+        LiveChannel(id: i, name: _sportNames[i % 40] ?? 'FR | Chaîne ${mots[i % 12]} $i HD', logo: 'test://logo/${i % 8}', categoryId: '${i % 180}', epgId: '', num: i, hasArchive: i % 4 == 0, archiveDays: i % 4 == 0 ? 5 : 0),
+    ],
+    vodCats: [for (var i = 0; i < 150; i++) XCategory('v$i', i % 6 == 0 ? 'NETFLIX $i' : '${mots[i % 12]} $i')],
+    movies: [
+      for (var i = 1; i <= 60000; i++)
+        Movie(id: 1000 + i, name: 'FR - Film ${mots[i % 12]} et ${mots[i % 7]} $i (${1980 + i % 46})', poster: 'test://poster/${i % 8}', categoryId: 'v${i % 150}', rating: (i % 90) / 10, extension: 'mkv', added: 1700000000 + i * 60),
+    ],
+    seriesCats: [for (var i = 0; i < 90; i++) XCategory('s$i', i % 6 == 0 ? 'ANIMES $i' : 'Séries ${mots[i % 12]} $i')],
+    series: [
+      for (var i = 1; i <= 15000; i++)
+        Series(id: 500000 + i, name: 'FR - Série ${mots[i % 12]} $i', poster: 'test://poster/${i % 8}', categoryId: 's${i % 90}', rating: 7.5, plot: 'Résumé', genre: i % 3 == 0 ? 'Drame' : 'Comédie', year: '2020', backdrop: i % 2 == 0 ? 'test://backdrop/${i % 6}' : '', lastModified: 1700000000 + i * 60),
+    ],
+  );
+}

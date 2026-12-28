@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -150,6 +151,7 @@ class MyVideos extends ChangeNotifier {
     if (!configured || loading) return;
     loading = true;
     error = '';
+    final folder = folderId;
     notifyListeners();
     try {
       final r = await http
@@ -175,11 +177,22 @@ class MyVideos extends ChangeNotifier {
         found.add(old[id] ?? MyVideo(id, name));
       }
       // Sous-titres : un fichier qui commence par le nom de la vidéo (ou le seul film du dossier)
+      // (« Film 2.srt » va à « Film 2 », pas à « Film »)
+      String? owner(String sub) {
+        final n = sub.toLowerCase();
+        String? best;
+        for (final v in found) {
+          final b = MyVideo.stripExt(v.fileName).toLowerCase();
+          if (n.startsWith(b) && b.length > (best?.length ?? 0)) best = b;
+        }
+        return best;
+      }
+
       for (final v in found) {
         final base = MyVideo.stripExt(v.fileName).toLowerCase();
         v.subs = [
           for (final (id, name) in subFiles)
-            if (name.toLowerCase().startsWith(base) || found.length == 1)
+            if (found.length == 1 || owner(name) == base)
               {'url': MyVideo.driveUrl(id), 'lang': subLangOf(name), 'title': MyVideo.stripExt(name)},
         ];
       }
@@ -189,6 +202,7 @@ class MyVideos extends ChangeNotifier {
             : '';
       }
       found.sort((a, b) => a.shownTitle.toLowerCase().compareTo(b.shownTitle.toLowerCase()));
+      if (folder != folderId) return; // dossier changé entre-temps
       list = found;
       await _save();
       for (final v in list) {
@@ -200,6 +214,7 @@ class MyVideos extends ChangeNotifier {
     } finally {
       loading = false;
       notifyListeners();
+      if (folder != folderId) unawaited(load());
     }
   }
 

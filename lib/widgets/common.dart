@@ -887,9 +887,11 @@ class PillButton extends StatelessWidget {
   final bool primary;
   final bool autofocus;
   final bool expand;
+  final FocusNode? focusNode;
 
   const PillButton({
     super.key,
+    this.focusNode,
     required this.label,
     required this.onTap,
     this.icon,
@@ -902,6 +904,7 @@ class PillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Focusable(
       onTap: onTap,
+      focusNode: focusNode,
       autofocus: autofocus,
       radius: 10,
       focusScale: 1.06,

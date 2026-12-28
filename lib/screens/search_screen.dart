@@ -57,6 +57,7 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
+  static final _tag = RegExp(r'^\s*(\|[^|]{1,8}\||\[[^\]]{1,10}\]|[a-z0-9]{2,5}\s*[-:|])\s*');
   final _ctrl = TextEditingController();
   Timer? _debounce;
   List<LiveChannel> ch = [];
@@ -117,10 +118,16 @@ class _SearchScreenState extends State<SearchScreen> {
     List<T> find<T>(List<T> items, List<String> names, int max) {
       final out = <T>[];
       final n = names.length == items.length ? names : [for (final _ in items) ''];
-      for (var i = 0; i < items.length && out.length < max; i++) {
-        if (words.every(n[i].contains)) out.add(items[i]);
+      final score = <T, int>{};
+      for (var i = 0; i < items.length && out.length < 600; i++) {
+        final name = n[i];
+        if (!words.every(name.contains)) continue;
+        out.add(items[i]);
+        // Le titre cherché d'abord (« Avatar »), puis ceux qui commencent par lui, puis les autres
+        final t = name.replaceFirst(_tag, '');
+        score[items[i]] = t == q || t.startsWith('$q (') || t.startsWith('$q [') ? 3 : t.startsWith(q) ? 2 : name.contains(' $q') ? 1 : 0;
       }
-      return out;
+      return topBy(out, max, (x) => score[x]!);
     }
 
     setState(() {

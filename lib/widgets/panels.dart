@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/look.dart';
+import '../core/models.dart' show fold;
+import '../core/native.dart';
 import '../core/theme.dart';
 
 /// Une option dans un panneau.
@@ -209,10 +213,13 @@ class _Panel extends StatelessWidget {
                 ),
             ],
           )
-        : ListView(
-            shrinkWrap: !side,
-            padding: EdgeInsets.zero,
-            children: [for (var i = 0; i < sections.length; i++) _section(context, sections[i], i == 0)],
+        // (tout construit d'un coup : dans une liste paresseuse, un choix loin en bas n'existait pas encore
+        //  et rien n'était sélectionné à la télécommande)
+        : SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (var i = 0; i < sections.length; i++) _section(context, sections[i], i == 0)],
+            ),
           );
 
     return _sheetFrame(
@@ -240,6 +247,17 @@ class _OptionRow extends StatefulWidget {
 class _OptionRowState extends State<_OptionRow> {
   bool focused = false;
   bool pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Le choix actuel, même loin dans la liste, est à l'écran dès l'ouverture
+    if (widget.autofocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Scrollable.ensureVisible(context, alignment: 0.5);
+      });
+    }
+  }
 
   void _activate() {
     if (widget.onActivate != null) {
@@ -351,16 +369,41 @@ class _PickPanel extends StatefulWidget {
 
 class _PickPanelState extends State<_PickPanel> {
   String q = '';
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Longue liste : on va directement au choix actuel (toutes les lignes ont la même hauteur)
+    final at = widget.items.indexWhere((e) => e.key == widget.selected);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || at < 4 || !_scroll.hasClients) return;
+      final p = _scroll.position;
+      final row = (p.maxScrollExtent + p.viewportDimension - 16) / widget.items.length;
+      if (p.maxScrollExtent > 0) _scroll.jumpTo((at * row - p.viewportDimension / 3).clamp(0.0, p.maxScrollExtent));
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final ql = q.toLowerCase();
-    final list = q.isEmpty ? widget.items : widget.items.where((e) => e.value.toLowerCase().contains(ql)).toList();
-    return _sheetFrame(
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final ql = fold(q);
+    final list = q.isEmpty ? widget.items : widget.items.where((e) => fold(e.value).contains(ql)).toList();
+    // Choix actuel absent de la liste : la première ligne prend la sélection
+    final known = list.any((e) => e.key == widget.selected);
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboard), // la liste reste au-dessus du clavier
+      child: _sheetFrame(
       side: widget.side,
       width: widget.side ? (size.width * 0.42).clamp(340.0, 460.0) : 640,
-      height: widget.side ? size.height : size.height * 0.75,
+      height: widget.side ? size.height : math.min(size.height * 0.75, size.height - keyboard - 60),
       children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 12, 8),
@@ -378,7 +421,8 @@ class _PickPanelState extends State<_PickPanel> {
                 ],
               ),
             ),
-            if (widget.items.length > 8)
+            // (TV : pas de filtre, le clavier passerait par-dessus la liste)
+            if (widget.items.length > 8 && !Native.isTv)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: TextField(
@@ -389,6 +433,8 @@ class _PickPanelState extends State<_PickPanel> {
               ),
             Expanded(
               child: ListView.builder(
+                controller: _scroll,
+                prototypeItem: _OptionRow(option: PanelOption(label: 'A', sublabel: widget.counts.isEmpty ? '' : '1', onTap: () {})),
                 keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.only(bottom: 16),
                 itemCount: list.length,
@@ -396,7 +442,7 @@ class _PickPanelState extends State<_PickPanel> {
                   final e = list[i];
                   final n = widget.counts[e.key];
                   return _OptionRow(
-                    autofocus: e.key == widget.selected,
+                    autofocus: known ? e.key == widget.selected : i == 0 && q.isEmpty,
                     option: PanelOption(
                       label: e.value,
                       sublabel: n == null ? '' : '$n',
@@ -409,6 +455,6 @@ class _PickPanelState extends State<_PickPanel> {
               ),
             ),
       ],
-    );
+    ));
   }
 }

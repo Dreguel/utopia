@@ -530,7 +530,7 @@ class LecteurActivity : Activity() {
     private val hide = Runnable { if (player?.isPlaying == true && panel == null) hideControls() }
     private fun hideSoon() {
         main.removeCallbacks(hide)
-        main.postDelayed(hide, 4000)
+        main.postDelayed(hide, 6000) // comme le lecteur UTOPIA sur TV
     }
 
     private fun showControls(focus: View?) {

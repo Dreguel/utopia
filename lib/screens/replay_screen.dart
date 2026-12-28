@@ -12,7 +12,8 @@ const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'ao�
 String _dayLabel(DateTime d) {
   final today = DateTime.now();
   final t = DateTime(today.year, today.month, today.day);
-  final diff = t.difference(DateTime(d.year, d.month, d.day)).inDays;
+  // (en UTC : un jour de changement d'heure dure 23 h, « Hier » devenait « Aujourd'hui »)
+  final diff = DateTime.utc(t.year, t.month, t.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
   if (diff == 0) return "Aujourd'hui";
   if (diff == 1) return 'Hier';
   final name = _days[d.weekday - 1];
@@ -152,7 +153,7 @@ class _Programs extends StatefulWidget {
 }
 
 class _ProgramsState extends State<_Programs> {
-  static final Map<int, (DateTime, List<EpgEntry>)> _cache = {};
+  static final Map<String, (DateTime, List<EpgEntry>)> _cache = {};
   List<EpgEntry>? list;
   int day = 0; // 0 = aujourd'hui, 1 = hier…
 
@@ -163,8 +164,8 @@ class _ProgramsState extends State<_Programs> {
   }
 
   Future<void> _load() async {
-    final id = widget.channel.id;
-    final c = _cache[id];
+    final id = widget.channel.id, key = '${AppState.I.current?.id}|$id';
+    final c = _cache[key];
     // Gardé 15 minutes (les programmes du jour s'ajoutent au fil de la journée)
     if (c != null && DateTime.now().difference(c.$1) < const Duration(minutes: 15)) {
       list = c.$2;
@@ -172,7 +173,7 @@ class _ProgramsState extends State<_Programs> {
     }
     final api = AppState.I.api;
     final l = api == null ? <EpgEntry>[] : await api.archiveEpg(id);
-    _cache[id] = (DateTime.now(), l);
+    if (l.isNotEmpty) _cache[key] = (DateTime.now(), l); // vide = souvent le réseau : on redemandera
     if (mounted) setState(() => list = l);
   }
 
@@ -199,8 +200,8 @@ class _ProgramsState extends State<_Programs> {
     final maxDays = widget.channel.archiveDays > 0 ? widget.channel.archiveDays.clamp(1, 14) : 7;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final dayStart = today.subtract(Duration(days: day));
-    final dayEnd = dayStart.add(const Duration(days: 1));
+    DateTime back(int n) => DateTime(today.year, today.month, today.day - n);
+    final dayStart = back(day), dayEnd = back(day - 1);
     final items = (list ?? [])
         .where((e) => e.start.isBefore(now) && !e.start.isBefore(dayStart) && e.start.isBefore(dayEnd))
         .toList()
@@ -228,7 +229,7 @@ class _ProgramsState extends State<_Programs> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
                       color: d == day ? Colors.white : Colors.white.withValues(alpha: 0.08),
-                      child: Text(_dayLabel(today.subtract(Duration(days: d))),
+                      child: Text(_dayLabel(back(d)),
                           style: TextStyle(
                               color: d == day ? Colors.black : Colors.white70,
                               fontWeight: d == day ? FontWeight.w800 : FontWeight.w600)),

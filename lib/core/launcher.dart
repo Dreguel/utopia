@@ -109,18 +109,22 @@ class Launcher {
     if (meta['type'] == 'episode') {
       final s = findSeries(asInt(meta['seriesId']));
       if (s == null) return showToast(context, "Cette série n'est plus dans ton abonnement", icon: Icons.info_outline_rounded);
-      final info = await withLoading(context, _s.api!.seriesInfo(s.id));
-      if (info == null || !context.mounted) return;
+      final api = _s.api;
+      if (api == null) return;
+      // La ligne d'accueil peut se reconstruire pendant l'attente : on continue depuis la page, pas depuis l'affiche
+      final page = Navigator.of(context).context;
+      final info = await withLoading(context, api.seriesInfo(s.id));
+      if (info == null || !page.mounted) return;
       final all = flatEpisodes(info);
       var ep = all.where((e) => e.id == asStr(meta['epId'])).firstOrNull;
       if (ep == null) {
         // Le serveur a renuméroté ses fichiers : même saison, même épisode, au même endroit
         ep = all.where((e) => e.season == asInt(meta['season']) && e.number == asInt(meta['ep'])).firstOrNull;
-        if (ep == null) return Menus.openSeries(context, s);
+        if (ep == null) return Menus.openSeries(page, s);
         await _s.moveProgress(key, 'ep:${ep.id}', episodeItem(s, ep).meta);
-        if (!context.mounted) return;
+        if (!page.mounted) return;
       }
-      return playEpisode(context, s, info, ep);
+      return playEpisode(page, s, info, ep);
     }
   }
 }
@@ -178,10 +182,10 @@ class Menus {
       if (!mine) MenuEntry(Icons.info_outline_rounded, isSeries ? 'Voir les épisodes' : 'Infos', () {
         if (isSeries) {
           final x = Launcher.findSeries(asInt(meta['seriesId']));
-          if (x != null) openSeries(context, x);
+          x != null ? openSeries(context, x) : showToast(context, "Cette série n'est plus dans ton abonnement", icon: Icons.info_outline_rounded);
         } else {
           final m = Launcher.findMovie(asInt(meta['id']));
-          if (m != null) openMovie(context, m);
+          m != null ? openMovie(context, m) : showToast(context, "Ce film n'est plus dans ton abonnement", icon: Icons.info_outline_rounded);
         }
       }),
       if (!mine) MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
@@ -226,6 +230,8 @@ class Menus {
 
 /// Affiche un chargement pendant une requête ; renvoie null en cas d'erreur.
 Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
+  // Gardés d'avance : si l'élément touché disparaît pendant l'attente, il faut quand même fermer le chargement
+  final nav = Navigator.of(context, rootNavigator: true), bar = ScaffoldMessenger.of(context);
   showDialog(
     context: context,
     barrierDismissible: false,
@@ -245,13 +251,11 @@ Future<T?> withLoading<T>(BuildContext context, Future<T> future) async {
   );
   try {
     final r = await future;
-    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (nav.mounted) nav.pop();
     return r;
   } catch (e) {
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erreur : $e')));
-    }
+    if (nav.mounted) nav.pop();
+    if (bar.mounted) bar.showSnackBar(SnackBar(content: Text('Erreur : $e')));
     return null;
   }
 }

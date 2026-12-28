@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import 'app_state.dart';
 import 'models.dart';
 
@@ -19,11 +21,32 @@ class Sports {
 
   static void _ensure(AppState s) {
     if (_version == s.catalogVersion) return;
-    _version = s.catalogVersion;
+    final version = _version = s.catalogVersion;
     final names = {for (final c in s.liveCats) c.id: c.name};
-    _packs = sportPacks(s.channels, names);
-    _flat = [for (final p in _packs) ...p.channels];
+    if (s.channels.length < 2500) return _set(sportPacks(s.channels, names));
+    // Des milliers de chaînes à reconnaître par leur nom : hors du fil d'affichage (« Direct » mettait
+    // jusqu'à une demi-seconde à s'ouvrir). La catégorie Sport arrive juste après.
+    compute(_inBackground, (s.channels, names)).then((r) {
+      if (version != s.catalogVersion) return;
+      _set([
+        for (final (title, countries, ids) in r)
+          SportPack(title, countries, [for (final i in ids) if (s.channelById[i] != null) s.channelById[i]!]),
+      ]);
+      s.touch();
+    }).catchError((Object _) {});
   }
+
+  static List<(String, List<String>, List<int>)> _inBackground((List<LiveChannel>, Map<String, String>) a) =>
+      [for (final p in sportPacks(a.$1, a.$2)) (p.title, p.countries, [for (final c in p.channels) c.id])];
+
+  static void _set(List<SportPack> packs) {
+    _packs = packs;
+    _flat = [for (final p in packs) ...p.channels];
+    ready++;
+  }
+
+  /// Change quand la liste est prête (les écrans qui gardent leurs catégories en mémoire la relisent).
+  static int ready = 0;
 
   static List<SportPack> packs(AppState s) {
     _ensure(s);

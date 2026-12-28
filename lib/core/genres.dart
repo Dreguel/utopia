@@ -29,6 +29,12 @@ class Genres {
     ('Horreur', 'movie', '27', r'horreur|horror|[eé]pouvante'),
   ];
 
+  /// Profil enfant : pas d'horreur ni de policiers sur l'accueil.
+  static const _kids = [
+    ('À voir en famille', 'movie', '10751', r'famil|enfant|animation|kids|jeunesse'),
+    ('Séries pour enfants', 'tv', '10762|16', r'enfant|kids|jeunesse|dessins?.anim|animation'),
+  ];
+
   static const _least = 6, _most = 30;
 
   /// Rangements techniques du serveur : jamais une ligne de l'accueil.
@@ -42,12 +48,13 @@ class Genres {
     // Un titre n'apparaît qu'une fois : la même affiche sur trois lignes de suite n'apporte rien
     final seenM = <int>{}, seenS = <int>{};
     if (Tmdb.available) await TitleIndex.ensure();
-    for (final (title, type, ids, words) in _all) {
+    for (final (title, type, ids, words) in s.profile.kids ? _kids : _all) {
       if (version != s.catalogVersion) return const [];
       final movies = <Movie>[], series = <Series>[];
       if (Tmdb.available) {
         final found = await Tmdb.discover(type, {'with_genres': ids, 'vote_count.gte': type == 'tv' ? '80' : '250', if (type == 'tv' || ids == '10751') 'without_original_language': 'ja'}, pages: 3);
-        for (final it in found) {
+        for (final (i, it) in found.indexed) {
+          await TitleIndex.breathe(i);
           if (type == 'movie') {
             final m = TitleIndex.movie(it);
             if (m != null && !seenM.contains(m.id) && !movies.contains(m)) movies.add(m);

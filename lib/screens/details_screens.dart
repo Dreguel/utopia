@@ -1201,6 +1201,7 @@ class _SimilarRailState extends State<SimilarRail> {
           image: f.poster,
           badge: f.rating > 0 ? '★ ${f.rating.toStringAsFixed(1)}' : '',
           onTap: () => Menus.openSeries(context, f),
+          onLongPress: () => Menus.series(context, f),
         );
       },
     );

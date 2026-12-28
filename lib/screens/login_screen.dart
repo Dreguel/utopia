@@ -58,9 +58,28 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = "Remplis l'URL du serveur, l'identifiant et le mot de passe.");
       return;
     }
-    final name = _name.text.trim().isEmpty ? Uri.parse(server).host : _name.text.trim();
+    final host = Uri.tryParse(server)?.host ?? '';
+    if (host.isEmpty) {
+      setState(() => _error = "Cette adresse de serveur n'est pas valide. Exemple : http://exemple.com:8080");
+      return;
+    }
+    final name = _name.text.trim().isEmpty ? host : _name.text.trim();
     _login(Account(name: name, server: server, username: _user.text.trim(), password: _pass.text));
   }
+
+  Future<bool> _confirmDelete(Account a) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('Supprimer « ${a.name} » ?'),
+          content: const Text('Il faudra retaper le serveur, l\'identifiant et le mot de passe pour le remettre.'),
+          actions: [
+            TextButton(autofocus: true, onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: Text('Supprimer', style: TextStyle(color: C.danger))),
+          ],
+        ),
+      ) ??
+      false;
 
   @override
   Widget build(BuildContext context) {
@@ -124,6 +143,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     tooltip: 'Supprimer',
                                     icon: Icon(Icons.delete_outline, color: C.muted),
                                     onPressed: () async {
+                                      if (!await _confirmDelete(accounts[i])) return;
                                       await AppState.I.removeAccount(accounts[i]);
                                       if (!mounted) return;
                                       setState(() => _showForm = AppState.I.accounts.isEmpty);

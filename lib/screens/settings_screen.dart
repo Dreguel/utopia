@@ -21,6 +21,7 @@ import '../widgets/common.dart';
 import '../widgets/look_panel.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
+import '../widgets/tv_text_field.dart';
 import 'profiles_screen.dart';
 
 /// Une rubrique des réglages.
@@ -490,7 +491,6 @@ class _SectionBody extends StatelessWidget {
             onTap: s.refreshing || s.loading
                 ? null
                 : () {
-                    s.status = null;
                     s.loadCatalog();
                   },
           ),
@@ -967,7 +967,6 @@ class _SectionBody extends StatelessWidget {
             onTap: s.refreshing || s.loading
                 ? null
                 : () {
-                    s.status = null;
                     s.loadCatalog(force: true);
                     showToast(context, 'Téléchargement du catalogue…', icon: Icons.cloud_download_rounded);
                   },
@@ -1078,7 +1077,10 @@ class _SectionBody extends StatelessWidget {
             Text('Clé « API v3 » gratuite de themoviedb.org. Laisse vide pour utiliser la clé intégrée.',
                 style: TextStyle(color: C.muted, fontSize: 13)),
             const SizedBox(height: 12),
-            TextField(controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'Clé API v3')),
+            TvTextField(
+              child: TextField(
+                  keyboardType: tvKeyboardType(), controller: c, autofocus: true, decoration: const InputDecoration(hintText: 'Clé API v3')),
+            ),
           ],
         ),
         actions: [
@@ -1126,9 +1128,7 @@ class _HiddenCatsPageState extends State<_HiddenCatsPage> {
                 onTap: hiddenHere.isEmpty
                     ? null
                     : () async {
-                        for (final c in hiddenHere) {
-                          await s.setCatHidden('${widget.type}:${c.id}', false);
-                        }
+                        await s.setCatsHidden([for (final c in hiddenHere) '${widget.type}:${c.id}'], false);
                       },
               ),
               const _Group('Appuie sur une catégorie pour la masquer ou l\'afficher'),

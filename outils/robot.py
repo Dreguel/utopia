@@ -111,7 +111,7 @@ def e_neige():
     return ' / '.join(l[7:] for l in sh("logcat -d | grep -o 'MESURE .*'").strip().split('\n')[-8:])
 def e_profils():
     """Choix du profil : une grande image derrière, dès le démarrage à froid"""
-    ordre('profil:Lea'); time.sleep(2)
+    ordre('profil:Lea'); time.sleep(8)
     for k in range(2): # la première fois, l'appli retient les images ; ensuite elles sont là tout de suite
         lancer(); time.sleep(6); touche('haut', pause=2.5); photo(f'profils_{k}_debut'); time.sleep(6); photo(f'profils_{k}')
         attendre('« Qui regarde ? »', lambda e: any('Qui regarde' in t['t'] for t in e['textes']), 25)
@@ -122,6 +122,7 @@ def e_format():
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); suivi = [ou()]; time.sleep(6); suivi.append(ou())
     touche('haut', pause=.6)
     for tour in range(5):
+        touche('bas', pause=.6) # les commandes repartent pour 6 s
         aller_sur('Original', 'Remplir', 'Étirer', 'Forcer'); touche('ok', pause=2); e = attendre('le panneau du format', lambda e: any("Format de l'image" in t for t in textes(e)), 8); photo(f'format_{tour}'); a = ou(e)
         verifie(e['focus'] and not e['focus']['fige'] and e['focus']['textes'], f'rien de sélectionné dans le panneau : {a}')
         touche('bas', pause=.8); b = ou(); verifie(a != b, f'la sélection ne bouge pas dans le panneau : {a}'); touche('ok', pause=[.2, 1.5, 5.5, .2, 1.5][tour]); e = etat(); c = ou(e); photo(f'format_{tour}_apres'); print(f'      tour {tour} : {a} > {b} > choix > {c}', flush=True)
@@ -225,6 +226,20 @@ def e_direct():
     ordre('chaine:0'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(5)
     if TV: touche('bas'); attendre('le zapping', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30)
     photo('direct'); mode('panne'); time.sleep(16); photo('direct_coupe'); mode('normal'); attendre('le retour après la coupure', lambda e: joue(e) and not e['lecteur']['reconnexion'] and not e['lecteur']['erreur'], 90); fermer()
+def e_erreur():
+    """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
+    mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()
+    if TV: verifie('Réessayer' in o, f'sélection sur {o}'); touche('droite'); r = ou(); verifie('Retour' in r, f'→ mène à {r}'); touche('gauche')
+    mode('normal')
+    if TV: touche('ok')
+    else:
+        b = next(t for t in etat()['textes'] if t['t'] == 'Réessayer'); sh(f"input tap {b['x']} {b['y']}")
+    attendre('la reprise', lambda e: joue(e, 2), 60); fermer(); return o
+def e_chaines():
+    """Liste des chaînes ouverte pendant le direct : la chaîne en cours est sélectionnée, on en change"""
+    if not TV: return 'à la télécommande seulement'
+    ordre('chaine:3'); a = attendre('la chaîne', lambda e: joue(e, 1), 45)['lecteur']['titre']; time.sleep(8); touche('gauche', pause=1.5); o = ou(); photo('chaines'); verifie(a[:12] in o, f'chaîne {a}, sélection sur {o}')
+    touche('bas', 'ok', pause=.8); e = attendre('la chaîne suivante', lambda e: e['lecteur']['titre'] != a and joue(e, .5), 30); b = e['lecteur']['titre']; fermer(); return f'{a} > {b}'
 def e_une_connexion():
     """Serveur à une seule connexion : la reprise marche"""
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 2), 45); ordre('aller:900'); attendre('le saut', lambda e: joue(e, 904), 30); time.sleep(4); fermer()
@@ -261,6 +276,7 @@ def e_singe():
         if i % 5 == 4:
             time.sleep(.5)
             if not vivant():
+                if 'remove task' in sh(f"logcat -d -t 4000 | grep 'Killing.*{P}' | tail -1"): lancer(); time.sleep(14); continue # deux Retour à l'accueil : l'appli se ferme, c'est voulu
                 if sh('dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity"').find(P) < 0 and 'retour' in faites[-5:]: lancer(); time.sleep(14); continue # sortie normale par Retour
                 raise Rate(f'plantage après : {faites[-12:]}')
             e = etat()
