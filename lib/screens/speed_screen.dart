@@ -175,16 +175,16 @@ class _SpeedScreenState extends State<SpeedScreen> {
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView(
               shrinkWrap: true,
-              padding: EdgeInsets.fromLTRB(side, 20, side, 30),
+              padding: EdgeInsets.fromLTRB(side, 14, side, 20),
               children: [
                 if (wide) const Text('Test de connexion', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -.6)),
                 const SizedBox(height: 14),
                 for (final t in test.all)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    padding: const EdgeInsets.symmetric(vertical: 3.5),
                     child: Container(
                       decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(12)),
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                       child: Row(children: [
                         SizedBox(
                           width: 26,

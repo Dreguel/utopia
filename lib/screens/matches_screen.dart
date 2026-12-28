@@ -38,7 +38,18 @@ class MatchesScreen extends StatefulWidget {
 }
 
 class _MatchesScreenState extends State<MatchesScreen> {
-  late final List<LiveChannel> _from = MatchesScreen.channels(AppState.I);
+  List<LiveChannel> _from = [];
+  int _sports = -1;
+
+  /// Les paquets de sport se préparent en fond sur un gros abonnement : relus quand ils sont là.
+  void _channels() {
+    _from = MatchesScreen.channels(AppState.I);
+    _sports = Sports.ready;
+    for (final c in _from.reversed) {
+      EpgCache.day.listen(c.id); // les premières de la liste passent en premier
+    }
+  }
+
   List<Fixture> list = [];
   Timer? _poll;
   int _quiet = 0;
@@ -46,13 +57,15 @@ class _MatchesScreenState extends State<MatchesScreen> {
   @override
   void initState() {
     super.initState();
-    for (final c in _from.reversed) {
-      EpgCache.day.listen(c.id); // les premières de la liste passent en premier
-    }
+    _channels();
     Reminders.I.load();
     _read();
     _poll = Timer.periodic(const Duration(milliseconds: 1500), (_) {
       if (!mounted) return;
+      if (Sports.ready != _sports) {
+        _channels();
+        _quiet = 0;
+      }
       // Tout est lu : une mise à jour par minute suffit
       if (EpgCache.day.waiting == 0 && ++_quiet % 40 != 1) return;
       setState(_read);

@@ -16,6 +16,8 @@ class Matches {
   static final _sport = RegExp(
       r'foot|ligue|liga|league|champions|europa|conf[eé]rence|coupe|\bcup\b|copa|ta[cç]a|serie a|bundesliga|premier|mondial|\beuro\b|rugby|top 14|pro d2|basket|nba|euroleague|\bbetclic|hand|starligue|volley|hockey|nhl|nfl|tennis|\batp\b|\bwta\b|roland|futebol|f[uú]tbol|futsal|match|jogo|amical|nations',
       caseSensitive: false);
+  /// Un nom de compétition n'est pas une équipe.
+  static final _league = RegExp(r'foot|futebol|f[uú]tbol|\bligue\b|\bleague\b|\bliga\b|\bcup\b|\bcoupe\b|\bcopa\b|champions|rugby|tennis|basket|top 14|serie a|bundesliga|journ[eé]e|match', caseSensitive: false);
   static final _not = RegExp(
       r'magazine|r[eé]sum[eé]|highlights|rediff|\breplay\b|best of|meilleur|d[eé]brief|after|avant-match|pr[eé]sentation|conf[eé]rence de presse|documentaire|classique|legend|hist[oó]ri|resumo|repeti|zapping|multiplex',
       caseSensitive: false);
@@ -27,9 +29,7 @@ class Matches {
   /// (domicile, extérieur, compétition), ou rien si ce n'est pas un match.
   static (String, String, String)? parse(String title, String description) {
     if (_not.hasMatch(title)) return null;
-    (String, String, String)? read(String text, String context) {
-      final m = _versus.firstMatch(text);
-      if (m == null) return null;
+    (String, String, String)? split(String text, Match m, String context) {
       // À gauche : « Football : Ligue 1. PSG » → la compétition puis l'équipe
       var left = text.substring(0, m.start), comp = '';
       final cut = left.lastIndexOf(RegExp(r'[:.,|·]\s|\s-\s'));
@@ -45,9 +45,21 @@ class Matches {
       }
       final a = _team(left), b = _team(right);
       if (a.length < 2 || b.length < 2 || a.length > 32 || b.length > 32 || a.split(' ').length > 5 || b.split(' ').length > 5) return null;
+      if (_league.hasMatch(a) || _league.hasMatch(b)) return null;
       if (RegExp(r'^\d').hasMatch(a) && RegExp(r'^\d').hasMatch(b)) return null;
       if (!_sport.hasMatch('$context $comp')) return null;
       return (a, b, _team(comp));
+    }
+
+    (String, String, String)? read(String text, String context) {
+      // « vs », « x » et « contre » ne trompent pas ; un simple tiret peut séparer autre chose
+      final all = _versus.allMatches(text).toList();
+      bool sure(Match m) => RegExp('[a-z]', caseSensitive: false).hasMatch(m[0]!);
+      for (final m in [...all.where(sure), ...all.where((m) => !sure(m))]) {
+        final r = split(text, m, context);
+        if (r != null) return r;
+      }
+      return null;
     }
 
     final own = read(title, '$title $description');

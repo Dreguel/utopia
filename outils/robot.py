@@ -298,7 +298,7 @@ def e_guide():
     if TV:
         touche('bas', 'bas', 'droite', 'droite', 'bas', pause=1); time.sleep(3); photo('guide_1'); touche('ok', pause=2); photo('guide_panneau'); verifie(any('Me le rappeler' in t for t in textes()), 'panneau du rappel absent'); touche('ok', pause=2); photo('guide_rappel')
     else: sh('input swipe 900 1200 300 1200 300'); time.sleep(2); photo('guide_1')
-    ordre('fermer'); time.sleep(1); ordre('matchs'); attendre('des matchs', lambda e: any(' – ' in t for t in textes(e)), 60); time.sleep(4); photo('matchs')
+    ordre('fermer'); time.sleep(1); ordre('matchs'); attendre('des matchs', lambda e: 'Matchs du jour' in textes(e) and any(' – ' in t and 'SG' in t or ' – Porto' in t or 'Benfica' in t for t in textes(e)), 60); time.sleep(4); photo('matchs')
     ordre('fermer'); time.sleep(1); ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); ordre('rappel')
     attendre('le bandeau', lambda e: 'Le match de ce soir' in textes(e), 45); time.sleep(1); photo('rappel')
     if TV: verifie('Non merci' in ou(), f'sélection : {ou()}'); touche('ok', pause=2); verifie('lecteur' in etat(), 'le film a été coupé')

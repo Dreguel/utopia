@@ -975,13 +975,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   /// Deux autres versions au plus : si elles échouent aussi, c'est le serveur ou internet.
-  bool _useSpare() {
+  Future<bool> _useSpare() async {
     if (!AppState.I.spareChannel || _spareTried.length > 2) return false;
     final now = AppState.I.channelById[item.streamId];
     if (now == null) return false;
     _spareTried.add(now.id);
     final next = Spare.of(now).where((c) => !_spareTried.contains(c.id)).firstOrNull;
     if (next == null || _spareTried.length > 2) return false;
+    // Tout le serveur est tombé : changer de chaîne n'y ferait rien
+    final gen = _gen;
+    try {
+      await AppState.I.api!.authenticate().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      _spareTried.remove(now.id);
+      return false;
+    }
+    if (!mounted || gen != _gen) return true;
     ErrorLog.add('« ${now.name} » ne répond pas, « ${next.name} » prend le relais', null, where: 'lecteur');
     _openCurrent(instead: Launcher.liveItem(next));
     _flash('${now.name} ne répond pas : voici ${next.name}', secs: 5);
@@ -996,7 +1005,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     retries++;
     debugPrint('[UTOPIA] reconnexion #$retries : ${sansSecrets(reason)}');
     if (!isLive) ErrorLog.add('Lecture « ${item.title} » : reconnexion n°$retries ($reason)', null, where: 'lecteur');
-    if (isLive && retries > 3 && _useSpare()) return;
+    if (isLive && retries > 3 && await _useSpare()) return;
+    if (!mounted || gen != _gen) return;
     if (retries > 6) {
       setState(() {
         fatalError = sansSecrets(reason);

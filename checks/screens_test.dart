@@ -344,7 +344,7 @@ void main() {
         await pumpScreen(tester, const GuideScreen());
         await settle(tester, 6);
         expect(find.textContaining('Journal de 20 heures'), findsWidgets);
-        for (final k in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight]) {
+        for (final k in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowRight, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowLeft]) {
           await tester.sendKeyEvent(k);
           await tester.pump(const Duration(milliseconds: 250));
         }
