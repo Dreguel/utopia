@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'dart:math' as math;
 import 'dart:async';
 
 import '../core/app_state.dart';
@@ -523,7 +524,7 @@ class _SideNavState extends State<_SideNav> {
   Widget _row({required Widget leading, required Widget label, bool selected = false}) {
     return SizedBox(
       height: _tight ? 40 : 46,
-      child: Row(
+      child: LayoutBuilder(builder: (_, box) => Row(
         children: [
           AnimatedContainer(
             duration: Look.cur.dur(220),
@@ -533,7 +534,7 @@ class _SideNavState extends State<_SideNav> {
           ),
           // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
           SizedBox(
-            width: _SideNav.collapsed - 10,
+            width: math.min(_SideNav.collapsed - 10, box.maxWidth - 3), // bordure de sélection épaisse : un peu moins
             child: Center(
               child: selected && (Look.cur.navIndicator == 1 || Look.cur.navIndicator == 3)
                   ? Container(
@@ -561,7 +562,7 @@ class _SideNavState extends State<_SideNav> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 

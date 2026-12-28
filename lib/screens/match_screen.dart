@@ -278,7 +278,7 @@ class _MatchScreenState extends State<MatchScreen> with SingleTickerProviderStat
             focusNode: _keys,
             onKeyEvent: _onKey,
             child: wait.isNotEmpty
-                ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 18), Text(wait)]))
+                ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 18), Text(wait), const SizedBox(height: 22), PillButton(label: 'Annuler', autofocus: true, onTap: () => Navigator.of(context).maybePop())]))
                 : code.isEmpty
                     ? _start()
                     : hit != null

@@ -51,7 +51,8 @@ class _QuizScreenState extends State<QuizScreen> with SingleTickerProviderStateM
       if (!mounted) return;
       if (l.length < n * 3) {
         setState(() => loading = false);
-        return showDialog<void>(context: context, builder: (c) => AlertDialog(content: const Text('Pas assez de titres pour jouer. Vérifie ta connexion.'), actions: [TextButton(autofocus: true, onPressed: () => Navigator.pop(c), child: const Text('OK'))]));
+        await showDialog<void>(context: context, builder: (c) => AlertDialog(content: const Text('Pas assez de titres pour jouer. Vérifie ta connexion.'), actions: [TextButton(autofocus: true, onPressed: () => Navigator.pop(c), child: const Text('OK'))]));
+        return;
       }
       setState(() {
         asks = l.sublist(0, l.length - l.length % n); // autant de questions pour chacun
