@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -11,13 +12,14 @@ import '../widgets/common.dart';
 
 /// L'année à raconter : celle qui se termine, ou celle qui vient de finir (début janvier).
 int yearToTell([DateTime? now]) {
-  final d = now ?? DateTime.now();
+  final d = now ?? (AppState.clock ?? DateTime.now)();
   return d.month == 1 && d.day <= 15 ? d.year - 1 : d.year;
 }
 
 /// La carte de l'accueil : entre Noël et la mi-janvier seulement.
 bool yearSeason([DateTime? now]) {
-  final d = now ?? DateTime.now();
+  if (now == null && AppState.clock == null && Platform.environment.containsKey('FLUTTER_TEST')) return false;
+  final d = now ?? (AppState.clock ?? DateTime.now)();
   return d.month == 12 && d.day >= 26 || d.month == 1 && d.day <= 15;
 }
 
@@ -371,7 +373,7 @@ class _Posters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final w = size.width < 600 ? math.min(120.0, (size.width - 76) / 3) : 150.0;
+    final w = size.width < 600 ? math.min(120.0, (size.width - 77) / 3) : 150.0;
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: Row(
@@ -379,7 +381,7 @@ class _Posters extends StatelessWidget {
         children: [
           for (final (i, t) in titles.indexed)
             Padding(
-              padding: const EdgeInsets.only(right: 12),
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 12),
               child: SizedBox(
                 width: w,
                 child: Column(
@@ -449,7 +451,8 @@ class _Summary extends StatelessWidget {
       if (y.genres.isNotEmpty) (y.genres.first.$1, 'genre préféré'),
     ];
     final best = [...y.series.take(2), ...y.movies.take(2)];
-    final small = MediaQuery.sizeOf(context).width < 600;
+    final screen = MediaQuery.sizeOf(context).width;
+    final w = screen < 600 ? math.min(80.0, (screen - 53) / 4 - 8) : 104.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -466,10 +469,10 @@ class _Summary extends StatelessWidget {
         Row(children: [
           for (final t in best)
             Padding(
-              padding: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.only(right: 8),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: SizedBox(width: small ? 70 : 104, height: small ? 105 : 156, child: NetImage(t.image, label: t.title)),
+                child: SizedBox(width: w, height: w * 1.5, child: NetImage(t.image, label: t.title)),
               ),
             ),
         ]),

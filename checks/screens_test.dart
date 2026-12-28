@@ -224,6 +224,18 @@ void main() {
         expect(find.text('Continuer à regarder'), findsOneWidget);
       });
 
+      testWidgets('accueil fin décembre : carte « Ton année »', (tester) async {
+        addTearDown(() => AppState.clock = null);
+        AppState.clock = () => DateTime(2026, 12, 28, 20);
+        for (var i = 1001; i < 1006; i++) {
+          AppState.I.progress['movie:$i'] = {'type': 'movie', 'id': i, 'title': 'Film $i', 'image': '', 'pos': 0, 'dur': 7200, 'done': true, 'at': DateTime(2026, 3, i - 1000).millisecondsSinceEpoch};
+        }
+        await setDevice(tester, d);
+        await pumpScreen(tester, const HomeScreen());
+        await tester.scrollUntilVisible(find.byType(YearCard, skipOffstage: false), 150, scrollable: find.byType(Scrollable).first);
+        expect(find.byType(YearCard), findsOneWidget);
+      });
+
       testWidgets('direct', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const LiveScreen());
@@ -300,9 +312,11 @@ void main() {
         await pumpScreen(tester, const SurpriseScreen());
         await settle(tester, 10);
         expect(find.text('Regarder'), findsOneWidget);
+        await tester.ensureVisible(find.text('Un autre'));
         await tester.tap(find.text('Un autre'));
         await settle(tester, 10);
         expect(find.text('Regarder'), findsOneWidget);
+        await tester.ensureVisible(find.text('Film'));
         await tester.tap(find.text('Film'));
         await settle(tester, 10);
         expect(find.text('Voir la série'), findsOneWidget);
@@ -483,6 +497,30 @@ void main() {
           await tester.sendKeyUpEvent(LogicalKeyboardKey.select);
           await settle(tester);
           expect(find.text('Infos', skipOffstage: false), findsOneWidget);
+        });
+
+        testWidgets('télécommande : catégories → affiches → Trier → affiches', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+          Future<void> key(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+
+          Rect at() => FocusManager.instance.primaryFocus!.rect;
+          for (var i = 0; i < 3; i++) {
+            await key(LogicalKeyboardKey.arrowLeft);
+          }
+          expect(at().left, lessThan(200));
+          await key(LogicalKeyboardKey.arrowRight);
+          expect(at().height, greaterThan(100), reason: 'une affiche, pas un bouton');
+          for (var i = 0; i < 8 && FocusManager.instance.primaryFocus?.debugLabel != 'trier'; i++) {
+            await key(LogicalKeyboardKey.arrowUp);
+          }
+          expect(FocusManager.instance.primaryFocus?.debugLabel, 'trier');
+          await key(LogicalKeyboardKey.arrowRight);
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(at().height, greaterThan(100));
         });
       }
 

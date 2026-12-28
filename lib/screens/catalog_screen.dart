@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/app_state.dart';
 import '../core/look.dart';
@@ -61,6 +62,41 @@ class _CatalogScreenState extends State<CatalogScreen> {
     _memoKey = key;
     return _memo = _computeItems();
   }
+
+  // ---------- Télécommande : catégories, boutons du haut et grille ----------
+  final _gridArea = FocusNode(debugLabel: 'grille', canRequestFocus: false, skipTraversal: true);
+  final _sortNode = FocusNode(debugLabel: 'trier');
+
+  /// L'affiche la plus proche de la sélection, en partant du bord gauche ou du haut.
+  bool _toGrid({required bool fromLeft}) {
+    final now = FocusManager.instance.primaryFocus?.rect, seen = _gridArea.rect;
+    if (now == null) return false;
+    FocusNode? best;
+    var least = double.infinity;
+    for (final n in _gridArea.traversalDescendants) {
+      final r = n.rect;
+      if (r.bottom < seen.top + 4 || r.top > seen.bottom - 4) continue;
+      final d = fromLeft ? (r.center.dy - now.center.dy).abs() + (r.left - seen.left) * 4 : (r.top - seen.top).abs() * 4 + (r.center.dx - now.center.dx).abs();
+      if (d < least) (best, least) = (n, d);
+    }
+    best?.requestFocus();
+    return best != null;
+  }
+
+  KeyEventResult _gridKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowUp) return KeyEventResult.ignored;
+    final now = FocusManager.instance.primaryFocus?.rect;
+    if (now == null || _gridArea.traversalDescendants.any((n) => n.rect.top < now.top - 8)) return KeyEventResult.ignored;
+    _sortNode.requestFocus(); // première rangée : les boutons, jamais une catégorie au hasard
+    return KeyEventResult.handled;
+  }
+
+  Widget _keyTo(LogicalKeyboardKey key, bool Function() go, Widget child) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (_, e) => e is! KeyUpEvent && e.logicalKey == key && go() ? KeyEventResult.handled : KeyEventResult.ignored,
+        child: child,
+      );
 
   // ---------- Trier et filtrer ----------
   Sift _sift = const Sift();
@@ -154,7 +190,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   void _surprise() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SurpriseScreen(movies: isMovies)));
 
-  Widget _tool(IconData icon, String label, VoidCallback onTap, {bool on = false}) => Focusable(
+  Widget _tool(IconData icon, String label, VoidCallback onTap, {bool on = false, FocusNode? node}) => Focusable(
+        focusNode: node,
         onTap: onTap,
         radius: 18,
         focusScale: 1.05,
@@ -172,7 +209,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       );
 
   List<Widget> _tools() => [
-        _tool(Icons.swap_vert_rounded, 'Trier', _pickSort, on: _sift.sort.isNotEmpty),
+        _tool(Icons.swap_vert_rounded, 'Trier', _pickSort, on: _sift.sort.isNotEmpty, node: _sortNode),
         const SizedBox(width: 8),
         _tool(Icons.filter_list_rounded, _sift.filters == 0 ? 'Filtrer' : 'Filtrer (${_sift.filters})', _pickFilters, on: _sift.filters > 0),
       ];
@@ -222,6 +259,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   void dispose() {
+    _gridArea.dispose();
+    _sortNode.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -283,9 +322,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
             children: [
               SizedBox(
                 width: 200,
-                child: FocusTraversalGroup(
+                child: _keyTo(LogicalKeyboardKey.arrowRight, () => _toGrid(fromLeft: true), FocusTraversalGroup(
                   child: CategoryList(cats: cats, selected: selected, onSelect: _select),
-                ),
+                )),
               ),
               Expanded(
                 child: SafeArea(
@@ -295,7 +334,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(28, 24, 28, 4),
-                        child: Row(children: [
+                        child: _keyTo(LogicalKeyboardKey.arrowDown, () => _toGrid(fromLeft: false), Row(children: [
                           Expanded(
                             child: Text(
                               all ?? cats.firstWhere((c) => c.key == selected, orElse: () => cats.first).value,
@@ -308,9 +347,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                           ..._tools(),
                           const SizedBox(width: 8),
                           _tool(Icons.casino_outlined, 'Surprends-moi', _surprise),
-                        ]),
+                        ])),
                       ),
-                      Expanded(child: FocusTraversalGroup(child: grid)),
+                      Expanded(child: Focus(focusNode: _gridArea, canRequestFocus: false, skipTraversal: true, onKeyEvent: _gridKey, child: FocusTraversalGroup(child: grid))),
                     ],
                   ),
                 ),
