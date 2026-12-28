@@ -49,7 +49,11 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
   static bool sameCatalogue(Map? theirs) {
     final s = AppState.I;
     if (theirs == null || theirs.length < 10 || s.movies.length < 10) return true;
-    final n = theirs.entries.where((e) => s.movieById[int.tryParse('${e.key}')] case final m? when _short(m.name) == e.value).length;
+    var n = 0;
+    for (final e in theirs.entries) {
+      final m = s.movieById[int.tryParse('${e.key}')];
+      if (m != null && _short(m.name) == e.value) n++;
+    }
     return n * 2 >= theirs.length;
   }
 
