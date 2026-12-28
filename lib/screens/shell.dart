@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'dart:math' as math;
 import 'dart:async';
 
 import '../core/app_state.dart';
@@ -16,7 +15,6 @@ import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
-import '../widgets/look_panel.dart';
 import 'catalog_screen.dart';
 import 'home_screen.dart';
 import 'live_screen.dart';
@@ -32,7 +30,7 @@ class _NavItem {
   const _NavItem(this.icon, this.iconOn, this.label);
 }
 
-// TV / tablette : menu latéral avec tout. Téléphone : 4 onglets + icônes en haut.
+// TV / tablette : menu du haut avec tout. Téléphone : cinq onglets en bas.
 const _items = [
   _NavItem(Icons.home_outlined, Icons.home_rounded, 'Accueil'),
   _NavItem(Icons.live_tv_outlined, Icons.live_tv_rounded, 'Direct'),
@@ -43,11 +41,23 @@ const _items = [
   _NavItem(Icons.settings_outlined, Icons.settings_rounded, 'Réglages'),
 ];
 
+/// Onglets du téléphone, dans l'ordre : Accueil, Films, Séries, Direct, Recherche.
+const _phoneTabs = [0, 3, 4, 1, 5];
+
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
   /// Un écran peut intercepter « Retour » (ex. : sortir d'un paquet de Sport) ; true = géré.
   static bool Function()? backHandler;
+
+  /// Hauteur du menu du haut (TV, tablette).
+  static const bar = 62.0;
+
+  /// ↑ tout en haut d'une page : la sélection passe dans le menu.
+  static bool toMenu() {
+    _TopNav.focusMenu();
+    return true;
+  }
 
   @override
   State<Shell> createState() => _ShellState();
@@ -117,13 +127,13 @@ class _ShellState extends State<Shell> {
   }
 
   /// Retour sur l'écran principal.
-  /// TV : 1er appui = menu de gauche (+ message), 2e appui = on quitte.
+  /// TV : 1er appui = menu du haut (+ message), 2e appui = on quitte.
   /// Téléphone : retour à l'accueil, puis 2 appuis rapides = on quitte.
   void _onBack() {
     if (Shell.backHandler?.call() == true) return;
     final now = DateTime.now();
     if (now.difference(TvLink.phoneBack) < const Duration(seconds: 1)) {
-      if (isWide(context) && !_SideNav.isOpen.value) _SideNav.focusMenu();
+      if (isWide(context) && !_TopNav.isOpen.value) _TopNav.focusMenu();
       return;
     }
     final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
@@ -132,7 +142,7 @@ class _ShellState extends State<Shell> {
       return;
     }
     if (isWide(context)) {
-      if (!_SideNav.isOpen.value) _SideNav.focusMenu();
+      if (!_TopNav.isOpen.value) _TopNav.focusMenu();
     } else if (tab != 0) {
       setState(() {
         tab = 0;
@@ -181,8 +191,8 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final wide = isWide(context);
-    // Le téléphone n'a que 4 onglets : Recherche et Réglages passent en haut
-    if (!wide && tab > 4) tab = 0;
+    // Téléphone : le Replay est dans le Direct, les réglages en haut
+    if (!wide && (tab == 2 || tab == 6)) tab = tab == 2 ? 1 : 0;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -194,44 +204,24 @@ class _ShellState extends State<Shell> {
           final s = AppState.I;
           final body = _body(s);
           if (wide) {
-            // TV : menu compact (icônes) posé par-dessus le contenu, qui s'ouvre au focus
+            // TV, tablette : le menu en haut. L'accueil passe dessous (sa grande image), les autres pages commencent plus bas.
+            final top = MediaQuery.paddingOf(context).top;
             return Scaffold(
               body: Stack(
                 children: [
-                  Padding(
-                    padding: EdgeInsets.only(left: _SideNav.contentInset + MediaQuery.paddingOf(context).left),
-                    // (l'encoche de gauche est déjà comptée par le menu)
+                  Positioned.fill(
+                    top: tab == 0 && s.hasCatalog ? 0 : Shell.bar + top,
                     child: MediaQuery.removePadding(
                       context: context,
-                      removeLeft: true,
+                      removeTop: tab != 0,
                       child: Focus(focusNode: _content, child: body),
-                    ),
-                  ),
-                  // Menu ouvert : voile dégradé sur le contenu (comme Netflix)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: _SideNav.isOpen,
-                        builder: (context, o, child) => AnimatedOpacity(
-                          opacity: o ? 1 : 0,
-                          duration: const Duration(milliseconds: 260),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                stops: [0, 0.35, 0.8],
-                                colors: [C.bg.withAlpha(0xF2), C.bg.withAlpha(0xB3), C.bg.withAlpha(0x00)],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     ),
                   ),
                   Positioned(
                     left: 0,
                     top: 0,
-                    bottom: 0,
-                    child: _SideNav(
+                    right: 0,
+                    child: _TopNav(
                       selected: tab,
                       content: _content,
                       onSelect: (i) => setState(() {
@@ -275,18 +265,6 @@ class _ShellState extends State<Shell> {
                     child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                   ),
                 IconButton(
-                  tooltip: 'Recherche',
-                  icon: const Icon(Icons.search_rounded, size: 26),
-                  onPressed: () => _push(const SearchScreen(), 'Recherche'),
-                ),
-                // (très petits écrans : pas la place, l'apparence reste dans les réglages)
-                if (MediaQuery.sizeOf(context).width >= 360)
-                  IconButton(
-                    tooltip: 'Apparence',
-                    icon: const Icon(Icons.palette_outlined, size: 24),
-                    onPressed: () => showLookPanel(context),
-                  ),
-                IconButton(
                   tooltip: 'Changer de profil',
                   onPressed: s.askProfile,
                   icon: ProfileAvatar(profile: s.profile, size: 28),
@@ -312,15 +290,15 @@ class _ShellState extends State<Shell> {
             bottomNavigationBar: NavigationBar(
               backgroundColor: Look.cur.snow ? C.navBg : const Color(0xF20E0E16),
               indicatorColor: C.accent.withValues(alpha: 0.28),
-              selectedIndex: tab,
+              selectedIndex: _phoneTabs.indexOf(tab).clamp(0, 4),
               height: 64,
               labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               onDestinationSelected: (i) => setState(() {
-                tab = i;
+                tab = _phoneTabs[i];
                 _scrolled = false;
               }),
               destinations: [
-                for (final it in _items.take(5))
+                for (final it in _phoneTabs.map((i) => _items[i]))
                   NavigationDestination(icon: Icon(it.icon), selectedIcon: Icon(it.iconOn), label: it.label),
               ],
             ),
@@ -331,19 +309,12 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// Menu latéral pour la TV : colonne d'icônes qui s'élargit quand on y navigue.
-class _SideNav extends StatefulWidget {
-  // Dimensions selon Navigation (Personnalisation) : classique 76, compacte 64, toujours ouverte
-  static double get collapsed => Look.cur.navStyle == 1 ? 64 : 76;
-  static double get expanded => Look.cur.navWidth;
-
-  /// Marge à gauche du contenu : le menu fermé, ou ouvert en permanence (style « toujours ouvert »).
-  static double get contentInset => Look.cur.navStyle == 3 ? expanded : collapsed;
-
+/// Menu du haut (TV, tablette) : les pages à gauche, la recherche, les réglages et le profil à droite.
+class _TopNav extends StatefulWidget {
   final int selected;
   final ValueChanged<int> onSelect;
   final FocusNode content;
-  const _SideNav({required this.selected, required this.onSelect, required this.content});
+  const _TopNav({required this.selected, required this.onSelect, required this.content});
 
   static VoidCallback? _focusMenu;
 
@@ -355,20 +326,22 @@ class _SideNav extends StatefulWidget {
 
   static DateTime? _allowEnter;
 
-  /// Menu ouvert ou non (pour le voile posé sur le contenu)
+  /// La sélection est dans le menu.
   static final isOpen = ValueNotifier<bool>(false);
 
+  /// Ordre à l'écran : Accueil, Films, Séries, Direct, Replay.
+  static const tabs = [0, 3, 4, 1, 2];
+
   @override
-  State<_SideNav> createState() => _SideNavState();
+  State<_TopNav> createState() => _TopNavState();
 }
 
-class _SideNavState extends State<_SideNav> {
-  bool open = false;
+class _TopNavState extends State<_TopNav> {
   final _navNode = FocusNode(debugLabel: 'menu', canRequestFocus: false, skipTraversal: true);
   final _itemNodes = List.generate(_items.length, (i) => FocusNode(debugLabel: 'menu-$i'));
   FocusNode? _lastOutside; // dernier élément du contenu qui avait le focus
   final _profileNode = FocusNode(debugLabel: 'menu-profil');
-  final _lookNode = FocusNode(debugLabel: 'menu-apparence');
+  bool _in = false;
 
   @override
   void initState() {
@@ -376,12 +349,12 @@ class _SideNavState extends State<_SideNav> {
     FocusManager.instance.addListener(_track);
     HardwareKeyboard.instance.addHandler(_spyKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_SideNav.isOpen.value && !_navNode.hasFocus) _SideNav.isOpen.value = false;
+      if (_TopNav.isOpen.value && !_navNode.hasFocus) _TopNav.isOpen.value = false;
     });
-    _SideNav._focusMenu = () => _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)].requestFocus();
+    _TopNav._focusMenu = () => _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)].requestFocus();
   }
 
-  // Dernière touche pressée : le menu ne s'ouvre que si on y va exprès (← ou Retour)
+  // Dernière touche pressée : on n'entre dans le menu que si on y va exprès (↑ ou Retour)
   LogicalKeyboardKey? _lastKey;
   DateTime _lastKeyAt = DateTime(2000);
   bool _spyKey(KeyEvent e) {
@@ -394,21 +367,20 @@ class _SideNavState extends State<_SideNav> {
 
   bool get _wantedEntry {
     final now = DateTime.now();
-    final allow = _SideNav._allowEnter;
+    final allow = _TopNav._allowEnter;
     if (allow != null && now.difference(allow) < const Duration(milliseconds: 800)) return true;
     // Au doigt / à la souris : pas de garde
     if (FocusManager.instance.highlightMode == FocusHighlightMode.touch) return true;
-    return _lastKey == LogicalKeyboardKey.arrowLeft && now.difference(_lastKeyAt) < const Duration(milliseconds: 600);
+    return _lastKey == LogicalKeyboardKey.arrowUp && now.difference(_lastKeyAt) < const Duration(milliseconds: 600);
   }
 
   @override
   void dispose() {
-    _SideNav._focusMenu = null;
+    _TopNav._focusMenu = null;
     HardwareKeyboard.instance.removeHandler(_spyKey);
     FocusManager.instance.removeListener(_track);
     _navNode.dispose();
     _profileNode.dispose();
-    _lookNode.dispose();
     for (final n in _itemNodes) {
       n.dispose();
     }
@@ -421,16 +393,15 @@ class _SideNavState extends State<_SideNav> {
   }
 
   void _onFocusChange(bool f) {
-    if (f && !open && !_wantedEntry) {
-      // Le focus est tombé dans le menu tout seul (élément disparu, ↑ tout en haut…) :
-      // on le renvoie dans la page au lieu d'ouvrir le menu.
+    if (f && !_in && !_wantedEntry) {
+      // Le focus est tombé dans le menu tout seul (élément disparu…) : on le renvoie dans la page
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_navNode.hasFocus) return;
         _leave();
       });
       return;
     }
-    if (f && !open) {
+    if (f && !_in) {
       // On entre dans le menu : directement sur l'onglet actif
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final target = _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)];
@@ -441,26 +412,24 @@ class _SideNavState extends State<_SideNav> {
         }
       });
     }
-    setState(() => open = f);
-    // Voile sur le contenu seulement quand le menu s'ouvre par-dessus
-    _SideNav.isOpen.value = f && Look.cur.navStyle <= 1;
+    _in = f;
+    _TopNav.isOpen.value = f;
   }
 
-  /// Flèches gérées à la main dans le menu : sinon la TV pouvait « sauter » dans
-  /// le contenu caché derrière le menu ouvert (impossible d'aller de Séries à Films).
+  /// Flèches gérées à la main dans le menu : l'ordre de l'écran, et ↓ revient là où on était.
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
-    if (k == LogicalKeyboardKey.arrowRight) {
+    if (k == LogicalKeyboardKey.arrowDown) {
       if (e is KeyDownEvent) _leave();
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
-    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
-      final order = [_profileNode, ..._itemNodes, _lookNode];
+    if (k == LogicalKeyboardKey.arrowUp) return KeyEventResult.handled;
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      final order = [for (final i in _TopNav.tabs) _itemNodes[i], _itemNodes[5], _itemNodes[6], _profileNode];
       final cur = order.indexWhere((n) => n.hasPrimaryFocus);
       if (cur < 0) return KeyEventResult.ignored;
-      final next = (cur + (k == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, order.length - 1);
+      final next = (cur + (k == LogicalKeyboardKey.arrowRight ? 1 : -1)).clamp(0, order.length - 1);
       order[next].requestFocus();
       return KeyEventResult.handled;
     }
@@ -520,199 +489,82 @@ class _SideNavState extends State<_SideNav> {
     });
   }
 
-  // Écran peu haut (TV en 960×540) : lignes un peu plus serrées pour que tout tienne
-  bool _tight = false;
-
-  /// Libellés visibles : selon le style (icônes seules = jamais, toujours ouvert = toujours).
-  bool get _shown => switch (Look.cur.navStyle) { 2 => false, 3 => true, _ => open };
-
-  Widget _row({required Widget leading, required Widget label, bool selected = false}) {
-    return SizedBox(
-      height: _tight ? 40 : 46,
-      child: LayoutBuilder(builder: (_, box) => Row(
-        children: [
-          AnimatedContainer(
-            duration: Look.cur.dur(220),
-            width: 3,
-            height: selected && (Look.cur.navIndicator == 0 || Look.cur.navIndicator == 3) ? 22 : 0,
-            decoration: BoxDecoration(color: C.navSelected, borderRadius: BorderRadius.circular(2)),
-          ),
-          // 66 px : rentre aussi dans un élément focusable avec bordure (76 − 4 px de marge intérieure)
-          SizedBox(
-            width: math.min(_SideNav.collapsed - 10, box.maxWidth - 3), // bordure de sélection épaisse : un peu moins
-            child: Center(
-              child: selected && (Look.cur.navIndicator == 1 || Look.cur.navIndicator == 3)
-                  ? Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                          color: C.navSelected.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(10 * Look.cur.radius)),
-                      child: leading,
-                    )
-                  : leading,
-            ),
-          ),
-          // Le libellé est mis en page sur 200 px puis découpé : la ligne garde la largeur réelle du menu
-          Expanded(
-            child: ClipRect(
-              child: OverflowBox(
-                alignment: Alignment.centerLeft,
-                minWidth: 0,
-                maxWidth: 200,
-                child: AnimatedOpacity(
-                  opacity: _shown ? 1 : 0,
-                  duration: Look.cur.dur(180),
-                  child: Align(alignment: Alignment.centerLeft, child: label),
+  Widget _tab(int i) {
+    final on = i == widget.selected;
+    return Pressable(
+      key: ValueKey('nav-$i'),
+      focusNode: _itemNodes[i],
+      onTap: () => _select(i),
+      builder: (f) => AnimatedContainer(
+        duration: Look.cur.dur(140),
+        height: 38,
+        padding: EdgeInsets.symmetric(horizontal: i > 4 ? 0 : 16),
+        width: i > 4 ? 38 : null,
+        alignment: i > 4 ? Alignment.center : null,
+        decoration: BoxDecoration(
+          color: f ? C.button : on ? Colors.white.withValues(alpha: .17) : Colors.transparent,
+          borderRadius: BorderRadius.circular(19),
+        ),
+        child: i > 4
+            ? Icon(on ? _items[i].iconOn : _items[i].icon, size: 23, color: f ? C.buttonText : Colors.white)
+            : Center(
+                widthFactor: 1,
+                child: Text(
+                  _items[i].label,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: f ? C.buttonText : on ? Colors.white : const Color(0xFFD3DAE4), shadows: f ? const [] : null),
                 ),
               ),
-            ),
-          ),
-        ],
-      )),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = AppState.I;
-    _tight = MediaQuery.sizeOf(context).height < 620;
     return Focus(
       focusNode: _navNode,
       onFocusChange: _onFocusChange,
       onKeyEvent: _onKey,
-      child: AnimatedContainer(
-        duration: Look.cur.dur(260),
-        curve: Curves.easeOutCubic,
-        // + l'encoche du téléphone couché, sinon elle mangeait la place des icônes
-        width: (_shown ? _SideNav.expanded : _SideNav.collapsed) + MediaQuery.paddingOf(context).left,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: _shown && Look.cur.navStyle != 3
-                ? [C.navOpen, C.navOpen.withAlpha(0xF5)]
-                : [C.navBg, C.navBg],
-          ),
-        ),
-        child: ClipRect(
-          child: SafeArea(
-              right: false,
-              child: FocusTraversalGroup(
-                // Téléphone couché : le menu défile (le bas était coupé, Réglages compris)
-                child: LayoutBuilder(
-                  builder: (_, box) => SingleChildScrollView(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: box.maxHeight),
-                child: IntrinsicHeight(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 12),
-                    _row(
-                      leading: const BrandLogo(size: 30, withText: false),
-                      label: ShaderMask(
-                        shaderCallback: (r) =>
-                            LinearGradient(colors: [C.accent2, C.accent, C.pink]).createShader(r),
-                        child: const Text('UTOPIA',
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, letterSpacing: 2.5, color: Colors.white)),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Profil : même surlignage que les onglets (sinon on ne voyait pas qu'on était dessus)
-                    _NavButton(
-                      key: const ValueKey('nav-profile'),
-                      focusNode: _profileNode,
-                      onTap: s.askProfile,
-                      child: _row(
-                        leading: ProfileAvatar(profile: s.profile, size: 30),
-                        label: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s.profile.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                            Text('Changer de profil', style: TextStyle(color: C.muted, fontSize: 11.5)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var i = 0; i < _items.length; i++)
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: Look.cur.navGap),
-                        child: _NavButton(
-                          key: ValueKey('nav-$i'),
-                          focusNode: _itemNodes[i],
-                          onTap: () => _select(i),
-                          child: _row(
-                            selected: i == widget.selected,
-                            leading: Icon(i == widget.selected ? _items[i].iconOn : _items[i].icon,
-                                size: Look.cur.navIcon + 1, color: i == widget.selected ? Colors.white : C.muted),
-                            label: Text(
-                              _items[i].label,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: i == widget.selected ? FontWeight.w800 : FontWeight.w500,
-                                color: i == widget.selected ? Colors.white : const Color(0xFFC9C9D6),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    // Apparence rapide (couleur, fond, taille) sans passer par les réglages
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: Look.cur.navGap),
-                      child: _NavButton(
-                        key: const ValueKey('nav-look'),
-                        focusNode: _lookNode,
-                        onTap: () => showLookPanel(context),
-                        child: _row(
-                          leading: Icon(Icons.palette_outlined, size: Look.cur.navIcon, color: C.muted),
-                          label: const Text('Apparence',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: Color(0xFFC9C9D6))),
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    if (s.refreshing)
-                      _row(
-                        leading: const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                        label: Text('Mise à jour…', style: TextStyle(color: C.muted, fontSize: 12)),
-                      ),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-                ),
-                ),
+      child: FocusTraversalGroup(
+        child: SafeArea(
+          bottom: false,
+          child: SizedBox(
+            height: Shell.bar,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(pageSide(context), 12, pageSide(context) - 6, 0),
+              child: Row(children: [
+                Text('UTOPIA', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, letterSpacing: 2.6, color: C.text)),
+                const SizedBox(width: 22),
+                // Grand texte ou écran étroit : les onglets rétrécissent ensemble
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(children: [
+                      for (final i in _TopNav.tabs) Padding(padding: const EdgeInsets.only(right: 4), child: _tab(i)),
+                    ]),
                   ),
                 ),
-              ),
+                if (s.refreshing) const Padding(padding: EdgeInsets.only(right: 12), child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))),
+                _tab(5),
+                const SizedBox(width: 6),
+                _tab(6),
+                const SizedBox(width: 8),
+                Pressable(
+                  key: const ValueKey('nav-profile'),
+                  focusNode: _profileNode,
+                  onTap: s.askProfile,
+                  builder: (f) => Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(width: 2.5, color: f ? C.focus : Colors.transparent)),
+                    child: ProfileAvatar(profile: s.profile, size: 32),
+                  ),
+                ),
+              ]),
+            ),
           ),
         ),
       ),
-    );
-  }
-}
-
-/// Élément du menu : surlignage doux au focus (pas de zoom dans une liste verticale).
-class _NavButton extends StatelessWidget {
-  final Widget child;
-  final VoidCallback onTap;
-  final FocusNode? focusNode;
-  const _NavButton({super.key, required this.child, required this.onTap, this.focusNode});
-
-  @override
-  Widget build(BuildContext context) {
-    return Pressable(
-      focusNode: focusNode,
-      onTap: onTap,
-      builder: (focused) => AnimatedContainer(
-          duration: Look.cur.dur(160),
-          decoration: BoxDecoration(
-            color: focused ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
-            borderRadius: BorderRadius.horizontal(right: Radius.circular(12 * Look.cur.radius)),
-          ),
-          child: child,
-        ),
     );
   }
 }

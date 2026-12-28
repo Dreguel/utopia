@@ -118,8 +118,8 @@ class _Header extends StatelessWidget {
         Positioned(
           right: 0,
           top: 0,
-          width: size.width * 0.7,
-          height: math.min(480, size.height * 0.85),
+          width: size.width * 0.8,
+          height: math.min(620, size.height * 0.95),
           // L'image se fond à gauche et en bas dans le fond d'ambiance (pas de bord visible).
           // Mode léger : simples dégradés par-dessus (pas de calque hors écran à chaque image).
           child: !AppState.I.fades
@@ -176,11 +176,12 @@ class _Header extends StatelessWidget {
           ),
         SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(40, 70, 40, 16),
+            padding: EdgeInsets.fromLTRB(pageSide(context), 74, pageSide(context), 16),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (poster.isNotEmpty)
+                // L'affiche seulement quand il n'y a pas de grande image
+                if (poster.isNotEmpty && image.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(right: 28),
                     child: ClipRRect(
@@ -190,7 +191,7 @@ class _Header extends StatelessWidget {
                   ),
                 Expanded(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 640),
+                    constraints: const BoxConstraints(maxWidth: 680),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
                   ),
                 ),
@@ -267,6 +268,7 @@ Widget _mainButton(BuildContext context, String label, VoidCallback onTap) {
     primary: true,
     autofocus: true,
     expand: !wide,
+    round: wide,
     onTap: onTap,
   );
   return wide ? b : SizedBox(width: double.infinity, child: b);
@@ -274,12 +276,13 @@ Widget _mainButton(BuildContext context, String label, VoidCallback onTap) {
 
 /// Rangée de petits boutons : alignés à gauche sur TV, répartis sur toute la largeur au téléphone.
 class _Actions extends StatelessWidget {
+  final Widget? main; // « Lecture », sur la même ligne si l'écran est large
   final List<Widget> children;
-  const _Actions({required this.children});
+  const _Actions({required this.children, this.main});
 
   @override
   Widget build(BuildContext context) {
-    if (isWide(context)) return Wrap(spacing: 4, children: children);
+    if (isWide(context)) return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [if (main != null) main!, ...children]);
     // Beaucoup de boutons : deux rangées lisibles plutôt qu'une rangée écrasée
     if (children.length > 4) {
       final per = (children.length / 2).ceil();
@@ -310,6 +313,7 @@ class _ActionIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final wide = isWide(context);
     return Focusable(
       focusNode: focusNode,
       onTap: onTap,
@@ -318,9 +322,25 @@ class _ActionIcon extends StatelessWidget {
           : (f) {
               if (f) onFocus!();
             },
-      radius: 10,
+      radius: wide ? 22 : 10,
       focusScale: 1.05,
-      child: SizedBox(
+      child: wide
+          ? Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              color: const Color(0x2EFFFFFF),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                AnimatedSwitcher(
+                  duration: Duration(milliseconds: Look.cur.animations ? 320 : 0),
+                  switchInCurve: Curves.easeOutBack,
+                  transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                  child: Icon(icon, key: ValueKey(icon), size: 19, color: active == true ? C.accent2 : Colors.white),
+                ),
+                const SizedBox(width: 8),
+                Text(label, maxLines: 1, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              ]),
+            )
+          : SizedBox(
         width: 96,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -466,6 +486,21 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           final dur = p == null ? 0 : asInt(p['dur']);
           final fav = s.isFav(key);
           final rating = (i?.rating ?? 0) > 0 ? i!.rating : m.rating;
+          final wide = isWide(context), title = shortTitle(m.name);
+          final main = _mainButton(context, pos > 0 ? 'Reprendre' : 'Lecture', () => Launcher.playMovie(context, m));
+          final about = [
+            if (wide) const SizedBox(height: 12),
+                    if ((i?.plot ?? '').isNotEmpty) Text(i!.plot, maxLines: wide ? 4 : null, overflow: wide ? TextOverflow.ellipsis : null, style: const TextStyle(fontSize: 15, height: 1.45)),
+                    if ((i?.cast ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text('Avec : ${i!.cast}',
+                          maxLines: wide ? 1 : 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
+                    ],
+                    if ((i?.director ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text('Réalisation : ${i!.director}', style: TextStyle(color: C.muted)),
+                    ],
+          ];
           return Stack(
             children: [
               _Ambient(image: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster),
@@ -477,11 +512,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                   poster: (i?.poster.isNotEmpty ?? false) ? i!.poster : m.poster,
                   title: m.name,
                   children: [
-                    Text(m.name,
-                        maxLines: 4,
+                    Text(title,
+                        maxLines: wide ? 2 : 4,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                            fontSize: isWide(context) ? (m.name.length > 40 ? 30 : 36) : (m.name.length > 40 ? 21 : 26),
+                            fontSize: wide ? (title.length > 40 ? 34 : 46) : (title.length > 40 ? 21 : 26),
                             fontWeight: FontWeight.w900,
                             height: 1.1,
                             letterSpacing: -0.5)),
@@ -489,15 +524,17 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     _metaLine([
                       yearOf(i?.releaseDate ?? ''),
                       i?.duration ?? '',
+                      if (wide) i?.genre ?? '',
                       if (rating > 0) '★ ${rating.toStringAsFixed(1)}',
                       if (watched) '✓ Vu',
                     ]),
-                    if ((i?.genre ?? '').isNotEmpty) ...[
+                    if (!wide && (i?.genre ?? '').isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(i!.genre, style: TextStyle(color: C.muted, fontSize: 13)),
                     ],
+                    if (wide) ...about,
                     const SizedBox(height: 16),
-                    _mainButton(context, pos > 0 ? 'Reprendre' : 'Lecture', () => Launcher.playMovie(context, m)),
+                    if (!wide) main,
                     if (pos > 0 && dur > 0) ...[
                       const SizedBox(height: 10),
                       Row(
@@ -521,6 +558,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     ],
                     const SizedBox(height: 12),
                     _Actions(
+                      main: main,
                       children: [
                         _ActionIcon(
                           icon: fav ? Icons.check_rounded : Icons.add_rounded,
@@ -570,16 +608,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                     ),
                     const SizedBox(height: 14),
                     if (loading) const LinearProgressIndicator(minHeight: 2),
-                    if ((i?.plot ?? '').isNotEmpty) Text(i!.plot, style: const TextStyle(fontSize: 15, height: 1.45)),
-                    if ((i?.cast ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text('Avec : ${i!.cast}',
-                          maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
-                    ],
-                    if ((i?.director ?? '').isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text('Réalisation : ${i!.director}', style: TextStyle(color: C.muted)),
-                    ],
+                    if (!wide) ...about,
                     const SizedBox(height: 30),
                   ],
                 ),
@@ -655,7 +684,10 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
 
   bool _isDown(KeyEvent e) => e is KeyDownEvent || e is KeyRepeatEvent;
 
-  KeyEventResult _onActionsKey(FocusNode _, KeyEvent e, List<int> seasons) {
+  KeyEventResult _onActionsKey(FocusNode n, KeyEvent e, List<int> seasons) {
+    // Deux rangées de boutons : ↓ passe d'abord à la deuxième
+    final now = FocusManager.instance.primaryFocus?.rect;
+    if (now != null && n.traversalDescendants.any((x) => x.rect.center.dy > now.bottom)) return KeyEventResult.ignored;
     if (!_isDown(e) || e.logicalKey != LogicalKeyboardKey.arrowDown || seasons.length < 2) return KeyEventResult.ignored;
     _seasonNode(seasons.length > _maxTabs ? -1 : (season ?? seasons.first)).requestFocus();
     return KeyEventResult.handled;
@@ -751,6 +783,28 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
           final episodes = (i != null && season != null) ? (i.seasons[season] ?? <Episode>[]) : <Episode>[];
           final inProgress = st.progress.values.any((v) => v['seriesId'] == s.id && v['done'] != true);
 
+          final title = shortTitle(s.name);
+          final main = i == null || target == null
+              ? null
+              : _mainButton(
+                  context,
+                  '${started ? 'Reprendre' : 'Lecture'}  S${target.season} É${target.number}',
+                  () => Launcher.playEpisode(context, s, i, target),
+                );
+          final about = [
+                        if ((i?.plot.isNotEmpty ?? false) || s.plot.isNotEmpty)
+                          Text(
+                            (i?.plot.isNotEmpty ?? false) ? i!.plot : s.plot,
+                            maxLines: wide ? 3 : 6,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 15, height: 1.45),
+                          ),
+                        if ((i?.cast ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Text('Avec : ${i!.cast}',
+                              maxLines: wide ? 1 : 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
+                        ],
+          ];
           return Stack(
             children: [
               _Ambient(image: (i?.backdrop.isNotEmpty ?? false) ? i!.backdrop : (s.backdrop.isNotEmpty ? s.backdrop : s.poster)),
@@ -763,11 +817,11 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       poster: s.poster,
                       title: s.name,
                       children: [
-                        Text(s.name,
-                            maxLines: 4,
+                        Text(title,
+                            maxLines: wide ? 2 : 4,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                fontSize: wide ? (s.name.length > 40 ? 30 : 36) : (s.name.length > 40 ? 21 : 26),
+                                fontSize: wide ? (title.length > 40 ? 34 : 46) : (title.length > 40 ? 21 : 26),
                                 fontWeight: FontWeight.w900,
                                 height: 1.1,
                                 letterSpacing: -0.5)),
@@ -782,19 +836,16 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                           Text((i?.genre.isNotEmpty ?? false) ? i!.genre : s.genre,
                               style: TextStyle(color: C.muted, fontSize: 13)),
                         ],
+                        if (wide) ...[const SizedBox(height: 12), ...about],
                         const SizedBox(height: 16),
-                        if (i != null && target != null)
-                          _mainButton(
-                            context,
-                            '${started ? 'Reprendre' : 'Lecture'}  S${target.season} É${target.number}',
-                            () => Launcher.playEpisode(context, s, i, target),
-                          ),
+                        if (!wide && main != null) main,
                         const SizedBox(height: 10),
                         Focus(
                           canRequestFocus: false,
                           skipTraversal: true,
                           onKeyEvent: (n, e) => _onActionsKey(n, e, seasons),
                           child: _Actions(
+                            main: main,
                             children: [
                               _ActionIcon(
                                 focusNode: _favNode,
@@ -840,19 +891,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        if ((i?.plot.isNotEmpty ?? false) || s.plot.isNotEmpty)
-                          Text(
-                            (i?.plot.isNotEmpty ?? false) ? i!.plot : s.plot,
-                            maxLines: wide ? 5 : 6,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 15, height: 1.45),
-                          ),
-                        if ((i?.cast ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Text('Avec : ${i!.cast}',
-                              maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted)),
-                        ],
+                        if (!wide) ...[const SizedBox(height: 12), ...about],
                       ],
                     ),
                   ),

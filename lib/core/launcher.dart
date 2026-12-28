@@ -5,8 +5,10 @@ import '../screens/details_screens.dart';
 import '../screens/my_videos_screen.dart';
 import '../widgets/item_menu.dart';
 import '../widgets/list_menu.dart';
+import '../widgets/panels.dart';
 import 'app_state.dart';
 import 'models.dart';
+import 'shelves.dart';
 import 'theme.dart';
 
 /// Fabrique les éléments de lecture et ouvre le lecteur.
@@ -16,7 +18,7 @@ class Launcher {
   static PlayItem liveItem(LiveChannel c) => PlayItem(
         kind: MediaKind.live,
         key: 'live:${c.id}',
-        title: c.name,
+        title: LiveShelves.cleanName(c.name),
         image: c.logo,
         urls: _s.api!.liveUrls(c.id, preferHls: _s.preferHls),
         streamId: c.id,
@@ -210,18 +212,28 @@ class Menus {
   }
 
   static Future<void> channel(BuildContext context, List<LiveChannel> list, int i) {
-    final c = list[i];
-    final key = 'live:${c.id}';
+    final c = list[i], g = LiveShelves.groupOf(c);
+    // Favorite dans une autre qualité : c'est la même chaîne
+    final key = 'live:${g.all.where((x) => _s.isFav('live:${x.id}')).firstOrNull?.id ?? c.id}';
     final fav = _s.isFav(key);
-    return showItemMenu(context, title: c.name, entries: [
+    return showItemMenu(context, title: g.name, entries: [
       MenuEntry(Icons.play_arrow_rounded, 'Regarder', () => Launcher.playChannels(context, list, i)),
       MenuEntry(fav ? Icons.star_rounded : Icons.star_outline_rounded,
           fav ? 'Retirer des favoris' : 'Ajouter aux favoris', () => _s.toggleFav(key)),
+      if (g.all.length > 1) MenuEntry(Icons.high_quality_outlined, 'Qualité : ${LiveShelves.qualityOf(c.name)}', () => _quality(context, g, c)),
       if (_s.recentChannels.contains(c.id))
         MenuEntry(Icons.history_toggle_off_rounded, 'Retirer des chaînes récentes', () => _s.removeRecentChannel(c.id),
             danger: true),
     ]);
   }
+
+  /// Choix de la version d'une chaîne (Full HD, HD, 4K…), retenu pour la prochaine fois.
+  static Future<void> _quality(BuildContext context, ChannelGroup g, LiveChannel now) => showPanel(context, title: g.name, subtitle: 'La qualité choisie est retenue', sections: [
+        PanelSection('', [
+          for (final x in g.all)
+            PanelOption(label: LiveShelves.qualityOf(x.name), sublabel: x.name, selected: x.id == now.id, onTap: () => _s.pickChannel(g.key, x.id)),
+        ]),
+      ]);
 
   static Future<void> episode(BuildContext context, Series s, SeriesInfo info, Episode e) {
     final key = 'ep:${e.id}';

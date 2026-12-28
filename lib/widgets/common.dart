@@ -10,6 +10,7 @@ import '../core/image_cache.dart';
 import '../core/look.dart';
 import '../core/native.dart';
 import '../core/theme.dart';
+import '../core/tmdb.dart' show showTitle;
 import 'panels.dart';
 
 bool _isOkKey(LogicalKeyboardKey k) =>
@@ -492,6 +493,9 @@ TextStyle get sectionStyle => TextStyle(
 
 String sectionText(String t) => Look.cur.titleCaps ? t.toUpperCase() : t;
 
+/// Marge gauche des lignes d'affiches.
+double railSide(BuildContext context) => isWide(context) ? 42 : 20;
+
 class SectionTitle extends StatelessWidget {
   final String text;
   final EdgeInsets padding;
@@ -499,13 +503,14 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: Look.cur.density == 1
-            ? padding
-            : EdgeInsets.fromLTRB(padding.left * Look.cur.density, padding.top * Look.cur.density, padding.right,
-                padding.bottom * Look.cur.density),
+        padding: EdgeInsets.fromLTRB((padding.left == 20 ? railSide(context) : padding.left) * Look.cur.density, padding.top * Look.cur.density,
+            padding.right, padding.bottom * Look.cur.density),
         child: Text(sectionText(text), style: sectionStyle),
       );
 }
+
+/// Marge des pages : large sur TV et tablette.
+double pageSide(BuildContext context) => isWide(context) ? 42 : 16;
 
 double posterWidth(BuildContext context) => (isWide(context) ? 136 : 112) * Look.cur.posterScale;
 
@@ -534,6 +539,14 @@ Widget _touch(VoidCallback onTap, VoidCallback? onLongPress, Widget child) => Na
     ? child
     : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, onLongPress: onLongPress, child: child);
 
+final Map<String, String> _short = {};
+
+/// Nom à montrer sous une affiche, sans les étiquettes du serveur (« (MULTI) FHD »). Retenu : ces noms sont relus sans arrêt.
+String shortTitle(String raw) {
+  if (_short.length > 4000) _short.clear();
+  return _short[raw] ??= showTitle(raw);
+}
+
 class PosterCard extends StatelessWidget {
   final String title;
   final String image;
@@ -548,7 +561,13 @@ class PosterCard extends StatelessWidget {
   final double scrollAlignment;
   final Tag? tag;
 
+  /// Petite ligne sous le nom (année…) ; [bare] : l'affiche seule, sans texte dessous.
+  final String sub;
+  final bool bare;
+
   const PosterCard({
+    this.sub = '',
+    this.bare = false,
     super.key,
     required this.title,
     required this.image,
@@ -642,14 +661,16 @@ class PosterCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (Look.cur.showTitles) const SizedBox(height: 7),
-            if (Look.cur.showTitles)
-            Flexible(
-              child: Text(title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, color: Color(0xFFB8B8C6), fontWeight: FontWeight.w500, height: 1.25)),
-            ),
+            if (Look.cur.showTitles && !bare) const SizedBox(height: 7),
+            if (Look.cur.showTitles && !bare)
+              Flexible(
+                child: Text(shortTitle(title),
+                    maxLines: sub.isEmpty ? 2 : 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, color: Color(0xFFE4E8EE), fontWeight: FontWeight.w700, height: 1.25)),
+              ),
+            if (Look.cur.showTitles && !bare && sub.isNotEmpty)
+              Flexible(child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFFA7AEBB), height: 1.3))),
           ],
         ),
       ),
@@ -811,6 +832,9 @@ class Rail extends StatelessWidget {
   /// Rubrique de l'accueil à laquelle appartient la ligne (pour l'ordre choisi par l'utilisateur).
   final String group;
 
+  /// L'action est un « Tout voir » discret : ← depuis la première affiche y mène (↑ change de ligne).
+  final bool more;
+
   const Rail({
     super.key,
     required this.title,
@@ -823,6 +847,7 @@ class Rail extends StatelessWidget {
     this.actionNode,
     this.actionIcon = Icons.tune_rounded,
     this.group = '',
+    this.more = false,
   });
 
   @override
@@ -838,7 +863,7 @@ class Rail extends StatelessWidget {
           SectionTitle(title)
         else
           Padding(
-            padding: EdgeInsets.fromLTRB(20 * Look.cur.density, 14 * Look.cur.density, 14, 2),
+            padding: EdgeInsets.fromLTRB(railSide(context) * Look.cur.density, 14 * Look.cur.density, isWide(context) ? railSide(context) - 8 : 14, 2),
             child: Row(
               children: [
                 Expanded(child: Text(sectionText(title), style: sectionStyle)),
@@ -849,13 +874,13 @@ class Rail extends StatelessWidget {
                   focusScale: 1.05,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    color: Colors.white.withValues(alpha: 0.08),
+                    color: Colors.white.withValues(alpha: more ? 0 : 0.08),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(actionIcon, size: 16, color: C.muted),
-                        const SizedBox(width: 6),
-                        Text(actionLabel!, maxLines: 1, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        if (!more) Icon(actionIcon, size: 16, color: C.muted),
+                        if (!more) const SizedBox(width: 6),
+                        Text(actionLabel!, maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: more ? const Color(0xFFA7AEBB) : null)),
                       ],
                     ),
                   ),
@@ -871,7 +896,7 @@ class Rail extends StatelessWidget {
             addAutomaticKeepAlives: false,
             // Prépare quelques cartes d'avance : les images sont déjà prêtes quand on avance
             cacheExtent: AppState.I.fades ? 640 : 300,
-            padding: EdgeInsets.symmetric(horizontal: 20 * Look.cur.density, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: railSide(context) * Look.cur.density, vertical: 8),
             itemCount: count,
             itemBuilder: (c, i) => Padding(padding: EdgeInsets.only(left: i == 0 ? 0 : Look.cur.cardGap), child: builder(c, i)),
           ),
@@ -889,6 +914,7 @@ class PillButton extends StatelessWidget {
   final bool primary;
   final bool autofocus;
   final bool expand;
+  final bool round;
   final FocusNode? focusNode;
 
   const PillButton({
@@ -900,6 +926,7 @@ class PillButton extends StatelessWidget {
     this.primary = false,
     this.autofocus = false,
     this.expand = false,
+    this.round = false,
   });
 
   @override
@@ -908,7 +935,7 @@ class PillButton extends StatelessWidget {
       onTap: onTap,
       focusNode: focusNode,
       autofocus: autofocus,
-      radius: 10,
+      radius: round ? 24 : 10,
       focusScale: 1.06,
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: expand ? 10 : 20, vertical: 12),
@@ -945,46 +972,6 @@ class PillButton extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class CategoryChips extends StatelessWidget {
-  final List<MapEntry<String, String>> items; // id -> nom
-  final String selected;
-  final ValueChanged<String> onSelect;
-
-  const CategoryChips({super.key, required this.items, required this.selected, required this.onSelect});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 52,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        clipBehavior: Clip.none,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final e = items[i];
-          final sel = e.key == selected;
-          return Focusable(
-            radius: 18,
-            focusScale: 1.05,
-            onTap: () => onSelect(e.key),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              color: sel ? Colors.white : C.surface2,
-              child: Text(
-                e.value,
-                style: TextStyle(shadows: sel ? const [] : null, color: sel ? Colors.black : C.text, fontWeight: FontWeight.w600, fontSize: 13),
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -1198,49 +1185,6 @@ class VeilIn extends StatelessWidget {
         duration: Look.cur.dur(ms),
         builder: (_, t, __) => t == 0 ? const SizedBox.shrink() : ColoredBox(color: C.bg.withValues(alpha: t)),
       );
-}
-
-/// Colonne des catégories (films, séries, direct sur grand écran).
-class CategoryList extends StatelessWidget {
-  final List<MapEntry<String, String>> cats;
-  final String selected;
-  final ValueChanged<String> onSelect;
-
-  const CategoryList({required this.cats, required this.selected, required this.onSelect});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: C.panel,
-      child: ListView.builder(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
-        itemCount: cats.length,
-        itemBuilder: (_, i) {
-          final c = cats[i];
-          final sel = c.key == selected;
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Focusable(
-              radius: 8,
-              focusScale: 1.02,
-              autofocus: sel,
-              onTap: () => onSelect(c.key),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                color: sel ? C.accent.withValues(alpha: 0.22) : Colors.transparent,
-                child: Text(
-                  c.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: sel ? Colors.white : C.muted, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
 
 /// Zone cliquable au doigt, à la souris ou avec OK ; `builder` reçoit « sélectionné ou non ».

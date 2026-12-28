@@ -118,7 +118,7 @@ def e_fiche():
     """Fiche d'un film : avis, listes, saga, acteurs, page d'un acteur ; fiche série : « où j'en étais »"""
     ordre('tmdb'); time.sleep(3); ordre('fiche:1'); attendre('la fiche', lambda e: 'Ton avis' in textes(e), 20); time.sleep(3); photo('fiche')
     if TV:
-        touche('bas', pause=1); touche('droite', pause=1); verifie('Ton avis' in ou(), f'sélection : {ou()}'); touche('ok', pause=1.5); photo('fiche_avis'); touche('ok', pause=1.5); verifie('J’aime' in ou(), f'après le choix : {ou()}')
+        touche('droite', pause=1); touche('droite', pause=1); verifie('Ton avis' in ou(), f'sélection : {ou()}'); touche('ok', pause=1.5); photo('fiche_avis'); touche('ok', pause=1.5); verifie('J’aime' in ou(), f'après le choix : {ou()}')
         for _ in range(8):
             if any(t.startswith('Acteur Num') for t in etat()['focus'].get('textes', [])) or 'AN' in ou(): break
             touche('bas', pause=1); photo('fiche_saga') if 'fiche_saga' not in vus_photos else None; vus_photos.add('fiche_saga')
@@ -137,9 +137,9 @@ def e_surprise():
     ordre('fermer')
 def e_tri():
     """Films : trier de A à Z et filtrer par note, à la télécommande"""
-    ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Trier' in textes(), 'bouton Trier absent')
+    ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Nouveautés' in textes(), 'lignes absentes')
     if TV:
-        touche('droite', pause=1); verifie(not any(x in ou() for x in ('Trier', 'Surprends')), f'à droite des catégories : {ou()}')
+        touche('gauche', pause=1); verifie('Tout voir' in ou(), f'à gauche de la première affiche : {ou()}'); touche('ok', pause=3); photo('rayon')
         for _ in range(4):
             if 'Trier' in ou() or 'Filtrer' in ou() or 'Surprends' in ou(): break
             touche('haut', pause=1)
@@ -248,10 +248,10 @@ def e_telephone():
     def appuie(*n, pause=.7):
         for k in n: dit('/touche', {'k': k}); time.sleep(pause)
     a = ou(); appuie('bas'); b = ou(); verifie(a != b, f'les flèches ne bougent rien : {a}')
-    appuie('gauche', 'gauche', 'gauche', 'gauche'); verifie('menu' in ou(), f'menu de gauche : {ou()}')
+    appuie('haut', 'haut', 'haut'); verifie('menu' in ou(), f'menu du haut : {ou()}')
     for _ in range(9):
         if 'Recherche' in ou() or ou().startswith('menu-5'): break
-        appuie('bas')
+        appuie('droite')
     appuie('ok', pause=2.5); photo('telephone_recherche')
     for _ in range(4):
         if dit('/etat').get('champ'): break
@@ -376,7 +376,7 @@ def e_equipes():
     attendre("la ligne de l'accueil", lambda e: 'Les matchs de tes équipes' in textes(e), 90); time.sleep(3); photo('equipes_accueil')
 def e_secours():
     """Une chaîne morte : son autre version prend le relais toute seule"""
-    mode('morte'); ordre('chaine:1'); attendre('le relais', lambda e: joue(e, 1) and 'Télé Une HD' in e['lecteur']['titre'], 90); photo('secours'); mode('normal'); fermer()
+    mode('morte'); ordre('chaine:1'); attendre('le relais', lambda e: joue(e, 1) and e['lecteur']['cle'] == 'live:100008', 90); photo('secours'); mode('normal'); fermer()
 def e_debit():
     """Test de connexion"""
     ordre('debit'); attendre('le verdict', lambda e: 'Recommencer' in textes(e), 90); time.sleep(1); photo('debit'); t = [x for x in textes() if 'Mb/s' in x or 'ms' in x]; ordre('fermer'); return ' · '.join(t)

@@ -7,42 +7,6 @@ import '../core/theme.dart';
 import 'common.dart';
 import 'intro_films.dart';
 
-/// Apparence rapide (bouton palette du menu / de la barre du haut, et Réglages > Apparence) :
-/// thème, couleur, fond, taille, contour. Chaque choix s'applique tout de suite, pour ce profil.
-Future<void> showLookPanel(BuildContext context) {
-  final wide = isWide(context);
-  Widget body() => ListenableBuilder(
-        listenable: AppState.I,
-        builder: (context, _) => ListView(
-          padding: EdgeInsets.fromLTRB(wide ? 26 : 14, wide ? 22 : 0, wide ? 26 : 14, 28),
-          children: [
-            Text('Apparence · ${AppState.I.profile.name}',
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('Seulement pour ce profil. Ça change tout de suite.', style: TextStyle(color: C.muted)),
-            ),
-            ...lookPickers(context),
-          ],
-        ),
-      );
-  if (wide) {
-    return showDialog(
-      context: context,
-      builder: (_) => Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 60, vertical: 30),
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 980), child: body()),
-      ),
-    );
-  }
-  return showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => SizedBox(height: MediaQuery.sizeOf(context).height * 0.85, child: body()),
-  );
-}
-
 /// Les réglages d'apparence (même contenu dans le panneau rapide et dans les réglages).
 List<Widget> lookPickers(BuildContext context, {bool autofocus = true}) {
   final s = AppState.I;
@@ -352,7 +316,6 @@ class _MiniPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     const w = 136.0, h = 76.0;
     final r = look.cardRadius / 3;
-    final navW = look.navStyle == 3 ? 30.0 : (look.navStyle == 2 || look.navStyle == 1 ? 12.0 : 16.0);
     Widget card(Color a, Color b) => Container(
           width: 20 * look.posterScale,
           height: 30 * look.posterScale,
@@ -371,22 +334,22 @@ class _MiniPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.white24),
       ),
-      child: Row(
+      child: Column(
         children: [
           Container(
-            width: navW,
+            height: 14,
             color: look.c('nav'),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            child: Row(
               children: [
-                for (var i = 0; i < 3; i++)
+                for (var i = 0; i < 4; i++)
                   Container(
-                    margin: const EdgeInsets.symmetric(vertical: 2),
-                    width: 5,
+                    margin: const EdgeInsets.only(right: 5),
+                    width: 13,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: i == 1 ? look.c('navSelected') : look.c('muted').withValues(alpha: 0.6),
-                      shape: BoxShape.circle,
+                      color: i == 0 ? look.c('navSelected') : look.c('muted').withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
               ],

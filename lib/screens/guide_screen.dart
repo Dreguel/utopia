@@ -9,6 +9,7 @@ import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/reminders.dart';
+import '../core/shelves.dart';
 import '../core/sports.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -18,7 +19,7 @@ import '../widgets/panels.dart';
 class GuideScreen extends StatefulWidget {
   /// Catégorie ouverte au départ (identifiants de la page Direct).
   final String category;
-  const GuideScreen({super.key, this.category = '__all'});
+  const GuideScreen({super.key, this.category = 'tout'});
 
   @override
   State<GuideScreen> createState() => _GuideScreenState();
@@ -79,22 +80,23 @@ class _GuideScreenState extends State<GuideScreen> with SingleTickerProviderStat
 
   List<LiveChannel> _channels() {
     final s = AppState.I;
-    final l = switch (category) {
-      '__all' => s.channels,
-      '__fav' => s.channels.where((c) => s.isFav('live:${c.id}')).toList(),
-      '__recent' => s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList(),
-      '__sport' => Sports.of(s),
-      _ => s.channels.where((c) => c.categoryId == category).toList(),
+    final Iterable<LiveChannel> l = switch (category) {
+      'tout' => s.channels,
+      'mine' => [
+          for (final c in s.channels)
+            if (s.isFav('live:${c.id}')) c,
+          ...s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>(),
+        ],
+      't:sport' => Sports.of(s),
+      _ => LiveShelves.all().where((x) => x.id == category).firstOrNull?.channels.map((g) => g.main) ?? const [],
     };
-    return l.isEmpty && category != '__all' ? s.channels : l;
+    return [for (final g in LiveShelves.groupsOf(l.isEmpty ? s.channels : l)) g.main];
   }
 
   String get _title => switch (category) {
-        '__all' => 'Toutes les chaînes',
-        '__fav' => 'Favoris',
-        '__recent' => 'Récentes',
-        '__sport' => 'Sport',
-        _ => AppState.I.liveCats.where((c) => c.id == category).firstOrNull?.name ?? 'Toutes les chaînes',
+        'mine' => 'Mes chaînes',
+        't:sport' => 'Sport',
+        _ => LiveShelves.all().where((x) => x.id == category).firstOrNull?.title ?? 'Toutes les chaînes',
       };
 
   /// Programmes d'une chaîne, sans trou ni chevauchement.
@@ -190,14 +192,11 @@ class _GuideScreenState extends State<GuideScreen> with SingleTickerProviderStat
   }
 
   Future<void> _pickCategory() async {
-    final s = AppState.I, used = s.channels.map((c) => c.categoryId).toSet();
+    final s = AppState.I;
     final pick = await pickFromList(context, title: 'Guide TV', selected: category, items: [
-      const MapEntry('__all', 'Toutes les chaînes'),
-      if (s.favorites.any((f) => f.startsWith('live:'))) const MapEntry('__fav', 'Favoris'),
-      if (s.recentChannels.isNotEmpty) const MapEntry('__recent', 'Récentes'),
-      if (Sports.of(s).isNotEmpty) const MapEntry('__sport', 'Sport'),
-      for (final c in s.liveCats)
-        if (used.contains(c.id)) MapEntry(c.id, c.name),
+      if (s.recentChannels.isNotEmpty || s.favorites.any((f) => f.startsWith('live:'))) const MapEntry('mine', 'Mes chaînes'),
+      for (final x in LiveShelves.all()) MapEntry(x.id, x.title),
+      const MapEntry('tout', 'Toutes les chaînes'),
     ], counts: const {});
     if (pick == null || !mounted) return;
     setState(() {

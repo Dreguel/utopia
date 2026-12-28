@@ -28,39 +28,37 @@ import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/screensaver.dart';
 import '../widgets/tv_text_field.dart';
+import '../widgets/zones.dart';
 import 'profiles_screen.dart';
 import 'remote_screen.dart';
+import 'shell.dart';
 import 'speed_screen.dart';
 import 'sync_screen.dart';
 import 'teams_screen.dart';
 import 'year_screen.dart';
 
-/// Une rubrique des réglages.
+/// Une case des réglages : une ou plusieurs rubriques.
 class _Sec {
   final String id;
   final String title;
   final String hint;
   final IconData icon;
-  const _Sec(this.id, this.title, this.hint, this.icon);
+
+  /// (rubrique, titre de son groupe) ; sans titre pour la première.
+  final List<(String, String)> parts;
+  const _Sec(this.id, this.title, this.hint, this.icon, this.parts);
 }
 
 const _allSections = [
-  _Sec('profil', 'Profil', 'Qui regarde, profils', Icons.person_rounded),
-  _Sec('compte', 'Compte et abonnement', 'Expiration, mise à jour du catalogue', Icons.account_circle_rounded),
-  _Sec('mesvideos', 'Mes vidéos', 'Tes films à toi, via Google Drive', Icons.video_library_rounded),
-  _Sec('lecture', 'Lecture', 'Épisode suivant, intro, langues, sous-titres', Icons.play_circle_rounded),
-  _Sec('direct', 'Direct et zapping', 'Changer de chaîne, ordre des chaînes', Icons.live_tv_rounded),
-  _Sec('telecommande', 'Télécommande', 'Piloter UTOPIA sur la TV avec ce téléphone', Icons.settings_remote_rounded),
-  _Sec('accueil', "Écran d'accueil", 'Lignes affichées, animations, bandes-annonces', Icons.home_rounded),
-  _Sec('apparence', 'Apparence', 'Thème, couleur, fond, taille (par profil)', Icons.palette_rounded),
-  _Sec('contenu', 'Contenu et catégories', 'Catégories masquées, contenus adultes', Icons.category_rounded),
-  _Sec('parental', 'Contrôle parental', 'Code PIN', Icons.shield_rounded),
-  _Sec('sauvegarde', 'Sauvegarde', 'Garder ta progression (facultatif)', Icons.backup_rounded),
-  _Sec('perf', 'Performances et stockage', 'Fluidité, cache', Icons.speed_rounded),
-  _Sec('apropos', 'À propos', 'Version, mises à jour, aide', Icons.info_rounded),
+  _Sec('profil', 'Mon profil', 'Équipes, bilan de l’année, profils', Icons.person_rounded, [('profil', '')]),
+  _Sec('appareils', 'Mes appareils', 'Synchro et télécommande', Icons.devices_rounded, [('synchro', ''), ('telecommande', ''), ('sauvegarde', 'Sauvegarde')]),
+  _Sec('lecture', 'Lecture', 'Langues, sous-titres, épisode suivant', Icons.play_circle_rounded, [('lecture', '')]),
+  _Sec('direct', 'Direct', 'Zapping, ordre des chaînes', Icons.live_tv_rounded, [('direct', '')]),
+  _Sec('apparence', 'Apparence', 'Couleurs, intro, accueil', Icons.palette_rounded, [('apparence', ''), ('accueil', 'Écran d’accueil')]),
+  _Sec('contenu', 'Contenu', 'Catégories, code parental, mes vidéos', Icons.category_rounded, [('contenu', ''), ('parental', 'Contrôle parental'), ('mesvideos', 'Mes vidéos')]),
+  _Sec('abonnement', 'Abonnement', 'Compte, expiration, catalogue', Icons.account_circle_rounded, [('compte', '')]),
+  _Sec('aide', 'Aide', 'Mise à jour, vitesse, erreurs', Icons.info_rounded, [('apropos', ''), ('perf', 'Performances')]),
 ];
-
-List<_Sec> get _sections => [for (final s in _allSections) if (s.id != 'telecommande' || !Native.isTv) s];
 
 String _two(int n) => n.toString().padLeft(2, '0');
 String _date(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
@@ -74,12 +72,48 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  int selected = 0;
+  _Sec? open; // case ouverte (TV, tablette)
+  _Sec? last;
+  final _zones = GlobalKey<ZonesState>();
+  final Map<String, FocusNode> _nodes = {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showHeader) Shell.backHandler = _onBack; // (téléphone : page ouverte par-dessus, Retour la ferme)
+  }
+
+  @override
+  void dispose() {
+    if (Shell.backHandler == _onBack) Shell.backHandler = null;
+    for (final n in _nodes.values) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  bool _onBack() {
+    if (!mounted || open == null) return false;
+    _show(null);
+    return true;
+  }
+
+  void _show(_Sec? x) {
+    setState(() {
+      last = open;
+      open = x;
+    });
+    _zones.currentState?.forget();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final n = x == null ? _nodes[last?.id] : null;
+      n?.context != null ? n!.requestFocus() : _zones.currentState?.go(1);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final wide = isWide(context);
-    if (!wide) {
+    if (!isWide(context)) {
       // Téléphone : la liste des rubriques, chacune ouvre sa page
       return SafeArea(
         bottom: false,
@@ -91,14 +125,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding: EdgeInsets.fromLTRB(8, 4, 8, 12),
                 child: Text('Réglages', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
               ),
-            for (var i = 0; i < _sections.length; i++)
+            for (final x in _allSections)
               _SecTile(
-                sec: _sections[i],
-                selected: false,
+                sec: x,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(title: Text(_sections[i].title), backgroundColor: C.scaffold),
-                    body: _SectionBody(sec: _sections[i]),
+                    appBar: AppBar(title: Text(x.title), backgroundColor: C.scaffold),
+                    body: _SectionBody(sec: x),
                   ),
                 )),
               ),
@@ -106,49 +139,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
     }
-    // TV / tablette : rubriques à gauche, contenu à droite (comme les réglages d'une box TV)
-    return SafeArea(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 300,
-            child: FocusTraversalGroup(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 28, 12, 28),
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 0, 12, 18),
-                    child: Text('Réglages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
-                  ),
-                  for (var i = 0; i < _sections.length; i++)
-                    _SecTile(
-                      key: ValueKey('reglage-${_sections[i].id}'),
-                      sec: _sections[i],
-                      selected: i == selected,
-                      autofocus: i == 0,
-                      onFocus: () {
-                        if (selected != i) setState(() => selected = i);
-                      },
-                      onTap: () {
-                        setState(() => selected = i);
-                        FocusManager.instance.primaryFocus?.focusInDirection(TraversalDirection.right);
-                      },
-                    ),
-                ],
-              ),
-            ),
-          ),
-          Container(width: 1, color: Colors.white10),
-          Expanded(
-            child: FocusTraversalGroup(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: _SectionBody(key: ValueKey(selected), sec: _sections[selected], wide: true),
-              ),
-            ),
-          ),
-        ],
+    // TV, tablette : huit grandes cases, chacune s'ouvre à la place
+    final x = open, side = pageSide(context);
+    return Zones(
+      key: _zones,
+      onTop: Shell.toMenu,
+      bars: [PageTitle(x?.title ?? 'Réglages', note: x == null ? '' : 'Retour : tous les réglages')],
+      body: x != null
+          ? _SectionBody(key: ValueKey(x.id), sec: x, wide: true)
+          : LayoutBuilder(builder: (context, box) {
+              final n = box.maxWidth >= 820 ? 4 : 3, lines = (_allSections.length / n).ceil();
+              final h = ((box.maxHeight - 40 - 16 * (lines - 1)) / lines).clamp(128 * MediaQuery.textScalerOf(context).scale(1), 210.0);
+              return GridView.builder(
+                padding: EdgeInsets.fromLTRB(side, 16, side, 24),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: n, crossAxisSpacing: 16, mainAxisSpacing: 16, mainAxisExtent: h),
+                itemCount: _allSections.length,
+                itemBuilder: (_, i) {
+                  final e = _allSections[i];
+                  return _Box(key: ValueKey('reglage-${e.id}'), sec: e, node: _nodes.putIfAbsent(e.id, () => FocusNode(debugLabel: 'reglage-${e.id}')), autofocus: i == 0, onTap: () => _show(e));
+                },
+              );
+            }),
+    );
+  }
+}
+
+/// Une grande case : blanche quand elle est choisie.
+class _Box extends StatefulWidget {
+  final _Sec sec;
+  final FocusNode node;
+  final bool autofocus;
+  final VoidCallback onTap;
+  const _Box({super.key, required this.sec, required this.node, required this.autofocus, required this.onTap});
+
+  @override
+  State<_Box> createState() => _BoxState();
+}
+
+class _BoxState extends State<_Box> {
+  bool on = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = on && FocusManager.instance.highlightMode == FocusHighlightMode.traditional, fg = f ? C.buttonText : C.text;
+    return Focusable(
+      focusNode: widget.node,
+      autofocus: widget.autofocus,
+      radius: 20,
+      focusScale: 1.03,
+      onFocus: (v) => setState(() => on = v),
+      onTap: widget.onTap,
+      child: Container(
+        color: f ? C.button : C.surface,
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(widget.sec.icon, size: 26, color: f ? C.buttonText : C.accent),
+          const Spacer(),
+          Text(widget.sec.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: fg, shadows: f ? const [] : null)),
+          const SizedBox(height: 4),
+          Text(widget.sec.hint, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.3, color: f ? C.buttonText.withValues(alpha: .65) : const Color(0xFFA7AEBB), shadows: f ? const [] : null)),
+        ]),
       ),
     );
   }
@@ -156,21 +206,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 class _SecTile extends StatelessWidget {
   final _Sec sec;
-  final bool selected;
-  final bool autofocus;
   final VoidCallback onTap;
-  final VoidCallback? onFocus;
-  const _SecTile({super.key, required this.sec, required this.selected, required this.onTap, this.onFocus, this.autofocus = false});
+  const _SecTile({required this.sec, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: _RowShell(
-        autofocus: autofocus,
         onTap: onTap,
-        onFocus: onFocus,
-        highlight: selected,
         builder: (focused) {
           final fg = focused ? Colors.black : Colors.white;
           return Row(
@@ -200,7 +244,7 @@ class _SecTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (!isWide(context)) Icon(Icons.chevron_right_rounded, color: focused ? Colors.black45 : C.muted),
+              Icon(Icons.chevron_right_rounded, color: focused ? Colors.black45 : C.muted),
             ],
           );
         },
@@ -213,10 +257,7 @@ class _SecTile extends StatelessWidget {
 class _RowShell extends StatefulWidget {
   final Widget Function(bool focused) builder;
   final VoidCallback? onTap;
-  final VoidCallback? onFocus;
-  final bool autofocus;
-  final bool highlight;
-  const _RowShell({required this.builder, this.onTap, this.onFocus, this.autofocus = false, this.highlight = false});
+  const _RowShell({required this.builder, this.onTap});
 
   @override
   State<_RowShell> createState() => _RowShellState();
@@ -229,12 +270,10 @@ class _RowShellState extends State<_RowShell> {
   Widget build(BuildContext context) {
     final visible = focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return FocusableActionDetector(
-      autofocus: widget.autofocus,
-      enabled: widget.onTap != null || widget.onFocus != null,
+      enabled: widget.onTap != null,
       onFocusChange: (f) {
         setState(() => focused = f);
         if (f) {
-          widget.onFocus?.call();
           Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 160));
         }
       },
@@ -251,11 +290,7 @@ class _RowShellState extends State<_RowShell> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: visible
-                ? Colors.white
-                : widget.highlight
-                    ? Colors.white.withValues(alpha: 0.09)
-                    : Colors.transparent,
+            color: visible ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: widget.builder(visible),
@@ -408,15 +443,13 @@ class _SectionBody extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([AppState.I, MyVideos.I]),
       builder: (context, _) {
-        final rows = _rows(context, AppState.I);
+        final rows = [
+          for (final (id, title) in sec.parts)
+            if (id != 'telecommande' || !Native.isTv) ...[if (title.isNotEmpty) _Group(title), ..._rows(context, AppState.I, id)],
+        ];
         return Appear(dy: 10, durationMs: 240, child: ListView(
-          padding: EdgeInsets.fromLTRB(wide ? 28 : 8, wide ? 28 : 8, wide ? 40 : 8, 40),
+          padding: EdgeInsets.fromLTRB(wide ? pageSide(context) - 14 : 8, 8, wide ? 40 : 8, 40),
           children: [
-            if (wide)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-                child: Text(sec.title, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-              ),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 820),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
@@ -427,8 +460,8 @@ class _SectionBody extends StatelessWidget {
     );
   }
 
-  List<Widget> _rows(BuildContext context, AppState s) {
-    switch (sec.id) {
+  List<Widget> _rows(BuildContext context, AppState s, String id) {
+    switch (id) {
       case 'profil':
         return [
           _RowShell(
@@ -464,16 +497,6 @@ class _SectionBody extends StatelessWidget {
             subtitle: 'Tes heures, tes films, tes séries et tes records',
             chevron: true,
             onTap: () => openYear(context),
-          ),
-          ListenableBuilder(
-            listenable: Sync.I,
-            builder: (_, __) => _Row(
-              icon: Icons.sync_rounded,
-              title: 'Synchroniser mes appareils',
-              subtitle: Sync.I.on ? 'Activée. Même progression et mêmes listes partout.' : 'Reprends sur ton téléphone ce que tu as commencé sur la TV',
-              chevron: true,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncScreen())),
-            ),
           ),
           _Row(
             icon: Icons.sports_soccer_rounded,
@@ -781,6 +804,20 @@ class _SectionBody extends StatelessWidget {
                     s.clearRecentChannels();
                     showToast(context, 'Chaînes récentes effacées');
                   },
+          ),
+        ];
+
+      case 'synchro':
+        return [
+          ListenableBuilder(
+            listenable: Sync.I,
+            builder: (_, __) => _Row(
+              icon: Icons.sync_rounded,
+              title: 'Synchroniser mes appareils',
+              subtitle: Sync.I.on ? 'Activée. Même progression et mêmes listes partout.' : 'Reprends sur ton téléphone ce que tu as commencé sur la TV',
+              chevron: true,
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncScreen())),
+            ),
           ),
         ];
 
