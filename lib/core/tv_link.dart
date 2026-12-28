@@ -180,7 +180,11 @@ class TvLink {
     return out.stream;
   }
 
+  /// Essais : une TV inventée, sans réseau.
+  static Map<String, dynamic>? Function(String path, Object? body)? debugTv;
+
   static Future<Map<String, dynamic>?> ask(String host, String path, {Map<String, Object?>? body, Duration timeout = const Duration(seconds: 6)}) async {
+    if (debugTv != null) return debugTv!(path, body);
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 3);
     try {
       final r = await c.openUrl(body == null ? 'GET' : 'POST', Uri.parse('http://$host:$port$path'));
@@ -199,6 +203,7 @@ class TvLink {
 
   /// Adresses des autres appareils du Wi-Fi (réseau domestique : 254 au plus).
   static Future<List<String>> neighbours() async {
+    if (debugTv != null) return const [];
     final out = <String>{};
     final mine = <String>{};
     for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) {

@@ -48,7 +48,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
       tv = null;
     });
     // La dernière TV utilisée répond en général tout de suite
-    final before = AppState.I.optStr('tvHost', '');
+    final before = TvLink.debugTv != null ? 'essai' : AppState.I.optStr('tvHost', '');
     if (before.isNotEmpty) {
       final t = await TvLink.hello(before);
       if (t != null && mounted) _use(t);

@@ -34,6 +34,7 @@ import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:onde/core/room.dart';
+import 'package:onde/core/tv_link.dart';
 import 'package:onde/screens/match_screen.dart';
 import 'package:onde/screens/remote_screen.dart';
 import 'package:onde/screens/speed_screen.dart';
@@ -402,9 +403,10 @@ void main() {
         for (var i = 0; i < 3; i++) {
           await tester.runAsync(() async {
             await tester.tap(find.byIcon(i == 1 ? Icons.close_rounded : Icons.favorite_rounded));
-            await tester.pump(const Duration(milliseconds: 400));
-            await Future<void>.delayed(const Duration(milliseconds: 150));
-            await tester.pump(const Duration(milliseconds: 100));
+            for (var k = 0; k < 6; k++) {
+              await tester.pump(const Duration(milliseconds: 100));
+              await Future<void>.delayed(const Duration(milliseconds: 60));
+            }
           });
         }
         expect(find.textContaining('4 / '), findsOneWidget);
@@ -414,10 +416,20 @@ void main() {
 
       testWidgets('télécommande du téléphone', (tester) async {
         await setDevice(tester, d);
+        final recu = <String>[];
+        TvLink.debugTv = (path, body) {
+          if (body != null) recu.add('$path ${(body as Map).values.join(',')}');
+          return path == '/bonjour' ? {'app': 'utopia', 'name': 'TV du salon'} : {'open': true, 'playing': true, 'pos': 600, 'dur': 5400, 'titre': longTitle, 'champ': true, 'texte': ''};
+        };
+        addTearDown(() => TvLink.debugTv = null);
         await pumpScreen(tester, const RemoteScreen());
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+        expect(find.text('TV du salon'), findsOneWidget);
+        await tester.ensureVisible(find.text('OK'));
+        await tester.tap(find.text('OK'));
+        await tester.enterText(find.byType(TextField), 'avatar');
+        await settle(tester, 2);
+        expect(recu, containsAll(['/touche ok', '/texte avatar,false']));
         await tester.pumpWidget(const SizedBox());
-        await settle(tester, 20);
       });
 
       testWidgets('avis et listes', (tester) async {

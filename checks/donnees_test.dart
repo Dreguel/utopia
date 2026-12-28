@@ -208,7 +208,7 @@ void main() {
       expect((m['p'] as Map).keys.toSet(), {'a', 'b', 'c'});
       expect(m['p']['a']['pos'], 90);
       expect((m['f'] as List).toSet(), {'x', 'y', 'z'});
-      expect(m['l'], [{'id': '2', 'name': 'dimanche', 'keys': ['a', 'b']}]);
+      expect(m['l'], [{'id': '2', 'name': 'Dimanche', 'keys': ['a', 'b']}]);
     });
     test('ensuite : ajouts et retraits des deux côtés', () {
       final commun = v(p: {'a': e(5), 'b': e(5), 'c': e(5)}, f: ['x', 'y'], t: {'k': 1}, l: [liste('1', 'A', ['m', 'n'])]);
