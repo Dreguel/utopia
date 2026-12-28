@@ -224,10 +224,10 @@ class AppState extends ChangeNotifier {
 
   /// Dimanche de Pâques.
   static DateTime easter(int y) {
-    final a = y % 19, b = y ~/ 100, c = y % 100, d = b ~/ 4, e = b % 4, g = (8 * b + 13) ~/ 25;
-    final h = (19 * a + b - d - g + 15) % 30, i = c ~/ 4, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 19 * l) ~/ 433;
-    final n = h + l - 7 * m + 90, month = n ~/ 25;
-    return DateTime(y, month, (n + 33 * month + 19) % 32);
+    final a = y % 19, b = y ~/ 100, c = y % 100, d = b ~/ 4, e = b % 4, g = (b - (b + 8) ~/ 25 + 1) ~/ 3;
+    final h = (19 * a + b - d - g + 15) % 30, l = (32 + 2 * e + 2 * (c ~/ 4) - h - c % 4) % 7, m = (a + 11 * h + 22 * l) ~/ 451;
+    final n = h + l - 7 * m + 114;
+    return DateTime(y, n ~/ 31, n % 31 + 1);
   }
 
   /// La fête du jour : identifiant du thème, ou rien.
