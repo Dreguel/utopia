@@ -15,13 +15,16 @@ class XtreamException implements Exception {
 
 // ---- Parsing dans un isolate (les listes peuvent faire des dizaines de milliers d'entrées) ----
 
+// (jsonDecode donne déjà le bon type : recopier 50 000 fiches doublait la mémoire pour rien)
+Map<String, dynamic> _strMap(Map e) => e is Map<String, dynamic> ? e : Map<String, dynamic>.from(e);
+
 List<Map<String, dynamic>> _mapList(dynamic decoded) {
   if (decoded is List) {
-    return decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    return decoded.whereType<Map>().map(_strMap).toList();
   }
   if (decoded is Map) {
     // Certains serveurs renvoient {"0": {...}, "1": {...}}
-    return decoded.values.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+    return decoded.values.whereType<Map>().map(_strMap).toList();
   }
   return [];
 }
@@ -125,7 +128,7 @@ class XtreamApi {
       _bytes({'action': action}, timeout: timeout);
 
   Future<MovieInfo> movieInfo(int id) async {
-    final body = await _get({'action': 'get_vod_info', 'vod_id': '$id'});
+    final body = await _get({'action': 'get_vod_info', 'vod_id': '$id'}, timeout: const Duration(seconds: 20), attempts: 2);
     try {
       return MovieInfo.fromJson(jsonDecode(body));
     } catch (_) {
@@ -134,8 +137,12 @@ class XtreamApi {
   }
 
   Future<SeriesInfo> seriesInfo(int id) async {
-    final body = await _get({'action': 'get_series_info', 'series_id': '$id'});
-    return SeriesInfo.fromJson(jsonDecode(body));
+    final body = await _get({'action': 'get_series_info', 'series_id': '$id'}, timeout: const Duration(seconds: 30), attempts: 2);
+    try {
+      return SeriesInfo.fromJson(jsonDecode(body));
+    } on FormatException {
+      throw XtreamException('Le serveur a mal répondu. Réessaie dans un instant.');
+    }
   }
 
   Future<List<EpgEntry>> shortEpg(int streamId, {int limit = 4}) async {
@@ -189,8 +196,8 @@ class XtreamApi {
   }
 
   // ---- URLs de lecture ----
-  String get _u => Uri.encodeComponent(account.username);
-  String get _p => Uri.encodeComponent(account.password);
+  late final String _u = Uri.encodeComponent(account.username);
+  late final String _p = Uri.encodeComponent(account.password);
 
   /// Live : on essaie d'abord le format choisi, puis l'autre en secours.
   List<String> liveUrls(int id, {required bool preferHls}) {

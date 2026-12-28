@@ -307,7 +307,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       final dur = player.state.duration;
       final pos = player.state.position;
-      final reallyEnded = dur > Duration.zero && pos >= dur - const Duration(seconds: 15);
+      // (les replays n'annoncent pas toujours leur durée : la fin du fichier est alors la vraie fin)
+      final reallyEnded = dur > Duration.zero
+          ? pos >= dur - const Duration(seconds: 15)
+          : item.meta['type'] == 'replay' && pos > const Duration(minutes: 1);
       if (!reallyEnded) {
         _recover('Lecture interrompue');
       } else if (hasNext && AppState.I.autoNext) {
@@ -322,6 +325,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _thumbTimer = Timer.periodic(const Duration(seconds: 4), (_) => _fillThumbs());
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       casting ? _saveCast() : _saveProgress();
+      _refreshEpg();
     });
 
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -606,12 +610,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  /// Chaîne regardée longtemps : le programme affiché suit l'heure, et la suite est redemandée à temps.
+  DateTime _epgAt = DateTime(2000);
+  void _refreshEpg() {
+    if (!isLive || casting) return;
+    if (controlsVisible) setState(() {});
+    if (epg.where((e) => e.end.isAfter(DateTime.now())).length > 1) return;
+    if (DateTime.now().difference(_epgAt) < const Duration(minutes: 10)) return;
+    _loadEpg();
+  }
+
   Future<void> _loadEpg() async {
+    _epgAt = DateTime.now();
     final id = item.streamId;
     final api = AppState.I.api;
     if (id == null || api == null) return;
     final list = await api.shortEpg(id);
-    if (mounted && item.streamId == id) setState(() => epg = list);
+    if (mounted && item.streamId == id && (list.isNotEmpty || epg.isEmpty)) setState(() => epg = list);
   }
 
   bool get _isEpisode => item.meta['type'] == 'episode';
@@ -855,7 +870,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted) return;
     if (r == null || r.error != null) {
       _logPicture('lecteur natif : ${r?.error ?? 'absent'}');
-      return setState(() => fatalError = 'Cet appareil n\'arrive pas à lire cet épisode (${r?.error ?? 'lecteur absent'})');
+      setState(() => fatalError = 'Cet appareil n\'arrive pas à lire cet épisode (${r?.error ?? 'lecteur absent'})');
+      return _focusError();
     }
     if (r.next && hasNext) return _playNext();
     if (r.ended && hasNext && AppState.I.autoNext) return _playNext();
@@ -940,6 +956,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         fatalError = sansSecrets(reason);
         reconnecting = false;
       });
+      _focusError();
       _retrying = false;
       return;
     }
@@ -981,11 +998,24 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (gen == _gen) _retrying = false;
   }
 
+  final _retryFocus = FocusNode(debugLabel: 'réessayer');
+
+  /// Lecture impossible : la télécommande va sur « Réessayer » (elle restait sur les commandes cachées dessous).
+  void _focusError() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && fatalError != null) _retryFocus.requestFocus();
+      });
+
   void _retryManually() {
     setState(() {
       fatalError = null;
       retries = 0;
     });
+    _showControls(focus: playFocus);
+    // Groot sur TV : jamais le lecteur UTOPIA, qui fige la télé
+    if (_forNative) {
+      _openCurrent();
+      return;
+    }
     _recover('Nouvel essai');
   }
 
@@ -1147,7 +1177,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _channelScroll?.dispose();
     _channelScroll = ScrollController(initialScrollOffset: math.max(0.0, (index - 3) * 64.0));
     setState(() => showChannels = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && showChannels) _channelFocus.requestFocus();
+    });
   }
+
+  final _channelFocus = FocusNode(debugLabel: 'chaîne en cours');
 
   void _jumpTo(int i) {
     if (i == index) {
@@ -1339,11 +1374,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.pageUp) {
-      _zap(-1);
+      _zapPreview(AppState.I.zapInvert ? 1 : -1);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.channelDown || k == LogicalKeyboardKey.pageDown) {
-      _zap(1);
+      _zapPreview(AppState.I.zapInvert ? -1 : 1);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaTrackNext && hasNext) {
@@ -1351,7 +1386,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return KeyEventResult.handled;
     }
 
-    if (showChannels || casting) return KeyEventResult.ignored;
+    if (showChannels || casting || fatalError != null) return KeyEventResult.ignored;
 
     if (!controlsVisible) {
       if (isOk && _zapIndex != null && _zapTimer?.isActive == true && _zapIndex != index) {
@@ -1608,6 +1643,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _rowSeek.dispose();
     _rowChips.dispose();
     actionFocus.dispose();
+    _retryFocus.dispose();
+    _channelFocus.dispose();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     super.dispose();
@@ -1676,11 +1713,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               // Contrôles
               IgnorePointer(
-                ignoring: !controlsVisible || showChannels,
+                ignoring: !controlsVisible || showChannels || fatalError != null,
                 child: ExcludeFocus(
-                  excluding: !controlsVisible || showChannels,
+                  excluding: !controlsVisible || showChannels || fatalError != null,
                   child: AnimatedOpacity(
-                    opacity: controlsVisible && !showChannels ? 1 : 0,
+                    opacity: controlsVisible && !showChannels && fatalError == null ? 1 : 0,
                     duration: const Duration(milliseconds: 220),
                     child: _buildControls(nowEpg),
                   ),
@@ -1782,6 +1819,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // qu'un écran à la fois, sinon le serveur refuse la TV
     casting = true; // avant l'arrêt : aucune « reconnexion » automatique ne doit se lancer
     _gen++;
+    _seekTimer?.cancel();
+    _seekTarget = seekPreview.value = null;
+    _countTimer?.cancel();
+    _dropThumbs(); // les aperçus gardaient une connexion ouverte : la TV pouvait être refusée
+    _relay?.close();
+    _relay = null;
     await player.stop();
     if (!mounted) return;
     setState(() {
@@ -2488,7 +2531,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                         final ch = widget.playlist[i];
                         final sel = i == index;
                         return ListTile(
-                          autofocus: sel,
+                          focusNode: sel ? _channelFocus : null,
                           selected: sel,
                           selectedTileColor: Colors.white10,
                           leading: SizedBox(
@@ -2517,7 +2560,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
       color: Colors.black87,
       alignment: Alignment.center,
       padding: const EdgeInsets.all(24),
-      child: Column(
+      child: SingleChildScrollView(
+          child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.wifi_off_rounded, size: 52, color: C.muted),
@@ -2534,13 +2578,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              PillButton(label: 'Réessayer', icon: Icons.refresh_rounded, primary: true, autofocus: true, onTap: _retryManually),
+              PillButton(label: 'Réessayer', icon: Icons.refresh_rounded, primary: true, focusNode: _retryFocus, onTap: _retryManually),
               const SizedBox(width: 10),
               PillButton(label: 'Retour', onTap: () => Navigator.of(context).pop()),
             ],
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -2771,6 +2815,12 @@ class _SeekBarState extends State<_SeekBar> {
     setState(() => dragFraction = null);
   }
 
+  void _drop() {
+    if (!mounted || dragFraction == null) return;
+    widget.thumbs()?.done();
+    setState(() => dragFraction = null);
+  }
+
   KeyEventResult _onKey(FocusNode n, KeyEvent e) {
     if (e is KeyUpEvent) {
       _repeat = 0;
@@ -2858,6 +2908,8 @@ class _SeekBarState extends State<_SeekBar> {
                 onHorizontalDragStart: (d) => _dragTo(d.localPosition.dx, w),
                 onHorizontalDragUpdate: (d) => _dragTo(d.localPosition.dx, w),
                 onHorizontalDragEnd: (_) => _commit(),
+                onHorizontalDragCancel: _drop,
+                onTapCancel: _drop, // sinon la barre restait bloquée là où le doigt s'était posé
                 onTapDown: (d) => _dragTo(d.localPosition.dx, w),
                 onTapUp: (_) => _commit(),
                 child: SizedBox(

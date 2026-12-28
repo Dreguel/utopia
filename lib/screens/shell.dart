@@ -10,6 +10,7 @@ import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/native.dart';
 import '../core/theme.dart';
+import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
 import '../widgets/look_panel.dart';
@@ -83,6 +84,7 @@ class _ShellState extends State<Shell> {
     if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
     _daily = Timer(next.difference(now), () {
       EpgCache.I.clear();
+      Tmdb.reset(); // Top 10 et tendances du jour (la TV peut rester allumée des semaines)
       AppState.I.loadCatalog();
       Backup.autoSave();
       _scheduleDaily();

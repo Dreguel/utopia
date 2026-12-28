@@ -392,12 +392,20 @@ class AppState extends ChangeNotifier {
 
   /// Catégories masquées par l'utilisateur (« live:ID », « vod:ID », « series:ID »).
   Set<String> get hiddenCats => (_prefs.getStringList('opt.hiddenCats') ?? []).toSet();
-  Future<void> setCatHidden(String key, bool hidden) async {
+  Future<void> setCatHidden(String key, bool hidden) => setCatsHidden([key], hidden);
+
+  Timer? _refilter;
+  Future<void> setCatsHidden(List<String> keys, bool hidden) async {
     final h = hiddenCats;
-    hidden ? h.add(key) : h.remove(key);
+    hidden ? h.addAll(keys) : h.removeAll(keys);
     await _prefs.setStringList('opt.hiddenCats', h.toList());
-    _applyFilter();
-    notifyListeners();
+    notifyListeners(); // l'interrupteur bouge tout de suite
+    // Retrier 50 000 titres à chaque appui faisait ramer la page : une seule fois, quand on s'arrête
+    _refilter?.cancel();
+    _refilter = Timer(const Duration(milliseconds: 500), () {
+      _applyFilter();
+      notifyListeners();
+    });
   }
 
   /// Toutes les catégories (y compris masquées), pour l'écran de réglage.
@@ -553,6 +561,14 @@ class AppState extends ChangeNotifier {
   }
 
   void _attach(Account a) {
+    if (current?.id != a.id) {
+      // Les numéros de films changent d'un abonnement à l'autre
+      flushArt();
+      _art = null;
+      _infoCache.clear();
+      _infoReq.clear();
+      _artAsked.clear();
+    }
     current = a;
     api = XtreamApi(a, userAgent: userAgent);
     _loadScoped();
@@ -644,6 +660,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _applyFilter() {
+    _refilter?.cancel();
     final hide = hideAdult || profile.kids;
     final mine = hiddenCats;
     Set<String> adult(List<XCategory>? cats, String type) => {
@@ -756,7 +773,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       try {
-        status = await a.authenticate();
+        final st = await a.authenticate();
+        if (api == a) status = st;
       } catch (e) {
         if (!hasCatalog) rethrow;
       }
@@ -877,11 +895,12 @@ class AppState extends ChangeNotifier {
   // La liste des films ne donne que l'affiche (portrait). L'image paysage n'arrive qu'avec
   // la fiche du film : on la garde pour avoir des bannières nettes (pas une affiche agrandie).
   Map<int, String>? _art;
+  String get _artKey => 'movieArt|${current?.id}';
   Timer? _artSave;
   Map<int, String> get movieArt {
     if (_art != null) return _art!;
     try {
-      final raw = _prefs.getString('movieArt');
+      final raw = _prefs.getString(_artKey) ?? (accounts.length <= 1 ? _prefs.getString('movieArt') : null);
       _art = raw == null
           ? {}
           : Map<String, dynamic>.from(jsonDecode(raw)).map((k, v) => MapEntry(int.parse(k), '$v'));
@@ -905,7 +924,7 @@ class AppState extends ChangeNotifier {
     if (_artSave == null) return;
     _artSave!.cancel();
     _artSave = null;
-    _prefs.setString('movieArt', jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
+    _prefs.setString(_artKey, jsonEncode(movieArt.map((k, v) => MapEntry('$k', v))));
   }
 
   final Set<int> _artAsked = {};
@@ -925,6 +944,7 @@ class AppState extends ChangeNotifier {
     return _infoReq[id] ??= () async {
       try {
         final i = await a.movieInfo(id);
+        if (api != a) return i;
         _infoCache[id] = i;
         if (_infoCache.length > 200) _infoCache.remove(_infoCache.keys.first);
         rememberArt(id, i.backdrop);
@@ -947,6 +967,7 @@ class AppState extends ChangeNotifier {
     for (final id in todo) {
       try {
         final info = await a.movieInfo(id);
+        if (api != a) return;
         if (info.backdrop.isNotEmpty) {
           rememberArt(id, info.backdrop);
           got = true;

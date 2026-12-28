@@ -16,6 +16,7 @@ import 'package:onde/core/native.dart';
 import 'package:onde/core/theme.dart';
 import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/home_screen.dart';
+import 'package:onde/screens/shell.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,6 +94,69 @@ void main() {
     }
     debugPrint('PERF mise à jour : ${(w.elapsedMicroseconds / 20000).toStringAsFixed(2)} ms');
   });
+
+  // Un vrai abonnement : 60 000 films, 15 000 séries, 12 000 chaînes. On ouvre chaque onglet, on change de
+  // catégorie et on tape une recherche, en notant l'image la plus lente (le fil d'affichage bloqué = saccade).
+  for (final televiseur in [true, false]) {
+    testWidgets('gros catalogue · ${televiseur ? 'TV' : 'téléphone'}', (tester) async {
+      grosCatalogue();
+      Native.isTv = televiseur;
+      tester.view.physicalSize = televiseur ? const Size(1920, 1080) : const Size(1179, 2556);
+      tester.view.devicePixelRatio = televiseur ? 2 : 3;
+      addTearDown(() {
+        Native.isTv = false;
+        tester.view.reset();
+        AppState.I.flushArt();
+      });
+      FocusManager.instance.highlightStrategy = televiseur ? FocusHighlightStrategy.alwaysTraditional : FocusHighlightStrategy.automatic;
+      final lentes = <String>[];
+      Future<void> mesure(String quoi, Future<void> Function() f, {int images = 40}) async {
+        var pire = 0;
+        final w = Stopwatch()..start();
+        await f();
+        pire = w.elapsedMilliseconds;
+        for (var i = 0; i < images; i++) {
+          w.reset();
+          await tester.pump(const Duration(milliseconds: 16));
+          if (w.elapsedMilliseconds > pire) pire = w.elapsedMilliseconds;
+        }
+        debugPrint('GROS ${televiseur ? 'tv ' : 'tel'} ${quoi.padRight(34)} pire image $pire ms');
+        if (pire > 400) lentes.add('$quoi : $pire ms');
+        await tester.pump(const Duration(milliseconds: 700));
+      }
+
+      await mesure('ouverture', () => tester.pumpWidget(MaterialApp(theme: buildTheme(), shortcuts: tvShortcuts, home: const Shell())), images: 150);
+      Future<void> onglet(String nom) => mesure('onglet $nom', () async {
+            final t = find.text(nom);
+            if (t.evaluate().isNotEmpty) await tester.tap(t.first, warnIfMissed: false);
+          });
+      for (final n in ['Direct', 'Films', 'Séries', if (televiseur) ...['Replay', 'Recherche']]) {
+        await onglet(n);
+      }
+      if (find.byType(EditableText).evaluate().isNotEmpty) {
+        for (final q in ['film', 'film 59', 'aventure']) {
+          await mesure('recherche « $q »', () => tester.enterText(find.byType(EditableText).first, q), images: 60);
+        }
+      }
+      await onglet('Accueil');
+      await mesure('masquer une catégorie', () => AppState.I.setCatHidden('vod:v3', true), images: 60);
+      await mesure('film ajouté à ma liste', () => AppState.I.toggleFav('movie:1009'));
+      await mesure('film marqué vu', () => AppState.I.markWatched('movie:1009', const {}, true));
+      for (var i = 0; i < 10; i++) {
+        await mesure('${televiseur ? '↓' : 'défile'} accueil $i', () async {
+          if (televiseur) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          } else {
+            await tester.drag(find.byType(Scrollable).first, const Offset(0, -600), warnIfMissed: false);
+          }
+        }, images: 20);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 70));
+      setupCatalog();
+      expect(lentes, isEmpty, reason: 'images trop lentes avec un vrai catalogue');
+    });
+  }
 
   testWidgets('calques transparents pendant une ouverture de page', (tester) async {
     await tv(tester);

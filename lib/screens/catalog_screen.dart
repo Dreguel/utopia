@@ -49,7 +49,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   /// Mémorisé : on ne retrie pas des dizaines de milliers de titres à chaque image.
   List<_Entry> _items() {
     final s = AppState.I;
-    final key = '$selected|${s.catalogVersion}|${s.favorites.length}|${s.progress.length}';
+    final key = '$selected|${s.catalogVersion}|${s.favorites.length}';
     if (key == _memoKey) return _memo;
     _memoKey = key;
     return _memo = _computeItems();
@@ -69,7 +69,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       return [
         ...list.map((m) => _Entry(m.name, m.poster, m.rating, () => Menus.openMovie(context, m),
             () => Menus.movie(context, m),
-            watched: s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m))),
+            watchedOf: () => s.isWatched('movie:${m.id}'), tagOf: () => movieTag(m))),
       ];
     }
     Iterable<Series> list = s.series;
@@ -112,6 +112,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
       listenable: AppState.I,
       builder: (context, _) {
         final cats = _categories();
+        // Catégorie masquée ou disparue du serveur : retour aux récents
+        if (!cats.any((c) => c.key == selected)) selected = '__recent';
         final items = _items();
         final wide = isWide(context);
         final pw = posterWidth(context);
@@ -145,7 +147,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   title: items[i].title,
                   image: items[i].image,
                   badge: items[i].rating > 0 ? '★ ${items[i].rating.toStringAsFixed(1)}' : '',
-                  watched: items[i].watched,
+                  watched: items[i].watchedOf?.call() ?? false,
                   tag: items[i].tagOf?.call(),
                   onTap: items[i].onTap,
                   onLongPress: items[i].onMenu,
@@ -235,9 +237,9 @@ class _Entry {
   final double rating;
   final VoidCallback onTap;
   final VoidCallback onMenu;
-  final bool watched;
+  final bool Function()? watchedOf;
   final Tag? Function()? tagOf; // calculé seulement pour les affiches visibles
-  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watched = false, this.tagOf});
+  _Entry(this.title, this.image, this.rating, this.onTap, this.onMenu, {this.watchedOf, this.tagOf});
 }
 
 class _MiniChip extends StatelessWidget {

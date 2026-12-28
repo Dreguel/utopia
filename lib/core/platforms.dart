@@ -49,7 +49,7 @@ class Platforms extends ChangeNotifier {
 
   /// Animés (japonais) de ton serveur : séries et films.
   PlatformContent anime = const PlatformContent([], []);
-  static final _animeCat = RegExp(r'anim[eé]|manga|crunchyroll|adn\b', caseSensitive: false);
+  static final _animeCat = RegExp(r'(?<!dessins? )anim[eé]|manga|crunchyroll|\badn\b', caseSensitive: false);
 
   /// Marvel : ton marathon, dans l'ordre de ta liste (pas une plateforme de streaming).
   static final marvel = StreamPlatform('marvel', 'Marvel', 0, RegExp(r'^$'), const [Color(0xFFE62429), Color(0xFF3A0507)]);
@@ -81,11 +81,13 @@ class Platforms extends ChangeNotifier {
         final mCats = {for (final c in s.vodCats) if (p.cat.hasMatch(c.name)) c.id};
         final sCats = {for (final c in s.seriesCats) if (p.cat.hasMatch(c.name)) c.id};
         if (Tmdb.available) {
-          for (final it in await Tmdb.provider('movie', p.tmdb)) {
+          for (final (i, it) in (await Tmdb.provider('movie', p.tmdb)).indexed) {
+            await TitleIndex.breathe(i);
             final m = TitleIndex.movie(it);
             if (m != null && mIds.add(m.id)) movies.add(m);
           }
-          for (final it in await Tmdb.provider('tv', p.tmdb)) {
+          for (final (i, it) in (await Tmdb.provider('tv', p.tmdb)).indexed) {
+            await TitleIndex.breathe(i);
             final x = TitleIndex.series(it);
             if (x != null && sIds.add(x.id)) series.add(x);
           }

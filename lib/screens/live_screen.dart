@@ -41,7 +41,13 @@ class _LiveScreenState extends State<LiveScreen> {
       selected = '__fav';
     }
     Shell.backHandler = _onBack;
+    // Programme en cours et barres d'avancement : à jour même si on reste sur la page
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? true)) setState(() {});
+    });
   }
+
+  Timer? _minute;
 
   /// Retour dans un paquet de Sport : on revient à la liste des paquets (au lieu du menu).
   bool _onBack() {
@@ -65,6 +71,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   @override
   void dispose() {
+    _minute?.cancel();
     if (Shell.backHandler == _onBack) Shell.backHandler = null;
     _focused.dispose();
     _scroll.dispose();
@@ -73,7 +80,8 @@ class _LiveScreenState extends State<LiveScreen> {
 
   List<MapEntry<String, String>> _categories() {
     final s = AppState.I;
-    final key = '${s.catalogVersion}';
+    final sport = Sports.of(s).isNotEmpty;
+    final key = '${s.catalogVersion}|${Sports.ready}';
     if (key == _catsKey) return _cats;
     _catsKey = key;
     final used = s.channels.map((c) => c.categoryId).toSet();
@@ -81,7 +89,7 @@ class _LiveScreenState extends State<LiveScreen> {
       const MapEntry('__all', 'Toutes les chaînes'),
       const MapEntry('__fav', 'Favoris'),
       const MapEntry('__recent', 'Récentes'),
-      if (Sports.of(s).isNotEmpty) const MapEntry('__sport', 'Sport'),
+      if (sport) const MapEntry('__sport', 'Sport'),
       for (final c in s.liveCats)
         if (used.contains(c.id)) MapEntry(c.id, c.name),
     ];
@@ -91,13 +99,13 @@ class _LiveScreenState extends State<LiveScreen> {
 
   List<LiveChannel> _channels() {
     final s = AppState.I;
-    final key = '$selected|$_pack|$filter|${s.catalogVersion}|${s.favorites.length}|${s.recentChannels.take(3).join(',')}';
+    final key = '$selected|$_pack|$filter|${s.catalogVersion}|${s.favorites.length}|${Sports.ready}|${selected == '__recent' ? s.recentChannels.join(',') : ''}';
     if (key == _listKey) return _list;
     _listKey = key;
     final all = _channelsFor();
     if (filter.isEmpty) return _list = all;
-    final f = filter.toLowerCase();
-    return _list = all.where((c) => c.name.toLowerCase().contains(f)).toList();
+    final f = fold(filter);
+    return _list = all.where((c) => fold(c.name).contains(f)).toList();
   }
 
   List<LiveChannel> _channelsFor() {
@@ -137,6 +145,7 @@ class _LiveScreenState extends State<LiveScreen> {
       listenable: AppState.I,
       builder: (context, _) {
         final cats = _categories();
+        if (!cats.any((c) => c.key == selected)) selected = '__all'; // masquée ou disparue
         final list = _channels();
         final wide = isWide(context);
 

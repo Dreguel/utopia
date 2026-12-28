@@ -94,8 +94,8 @@ class Thumbs {
       _dead = false;
       _misses = 0;
     }
-    // 4K, ou connexion prêtée par le film : on espace, pour que ça ne se sente pas
-    if (_ticks++ % (solo ? 4 : _heavy ? 3 : 1) != 0) return;
+    // Petite box, 4K, ou connexion prêtée par le film : on espace, pour que ça ne se sente pas
+    if (_ticks++ % (solo ? 4 : _heavy || AppState.I.lite ? 3 : 1) != 0) return;
     final here = at.inSeconds ~/ _grid;
     for (final d in const [1, 2, 3, 4, -1, 5, 6, 7, 8, -2, 9, 10, 11, 12, 13, 14, 15, 16, -3, -4]) {
       final t = Duration(seconds: (here + d) * _grid);

@@ -301,7 +301,10 @@ ThemeData buildTheme() {
 
 /// Raccourcis télécommande : OK / Entrée / bouton A = activer.
 final Map<ShortcutActivator, Intent> tvShortcuts = {
-  ...WidgetsApp.defaultShortcuts,
+  // (sans les raccourcis d'origine de OK : ils se répètent tant qu'on appuie, et la page ou le menu qui
+  //  venait de s'ouvrir était validé aussitôt)
+  for (final e in WidgetsApp.defaultShortcuts.entries)
+    if (e.value is! ActivateIntent) e.key: e.value,
   // includeRepeats: false => garder OK appuyé n'ouvre pas 10 fois la même page
   const SingleActivator(LogicalKeyboardKey.select, includeRepeats: false): const ActivateIntent(),
   const SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false): const ActivateIntent(),

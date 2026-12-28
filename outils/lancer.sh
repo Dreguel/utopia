@@ -17,7 +17,7 @@ envoie() { # l'état actuel du dossier part sur essais-<quoi>, sans toucher à d
   printf 'PAS=%s\nTOUCHES=%s\nGRAINE=%s\nSEUL=%s\n' "${PAS:-500}" "${TOUCHES:-250}" "${GRAINE:-1}" "${SEUL:-}" > /tmp/.options; o=$(git hash-object -w /tmp/.options); git update-index --add --cacheinfo 100644,$o,outils/.options
   c=$(git commit-tree $(git write-tree) -p HEAD -m "Essais $1"); unset GIT_INDEX_FILE; rm -f $I; git push -q -f origin $c:refs/heads/essais-$1 2>&1 | grep -i error; echo "essais $1 : https://github.com/$D/actions/runs/$(du_commit $c)"; }
 case "${1:-}" in
-  tests) git push -q origin dev; r=$(du_commit $(git rev-parse HEAD)); echo "tests : $(attend $r Tests)"; journal $r Tests | grep -E "(error|warning) •|\[E\]|Expected|Actual|All tests|Some tests" | cut -c1-220 | head -40;;
+  tests) git push -q origin dev; r=$(du_commit $(git rev-parse HEAD)); echo "tests : $(attend $r Tests)"; journal $r Tests | grep -E "(error|warning) •|\[E\]|Expected|Actual|All tests|Some tests|GROS|PERF|rror: " | cut -c1-220 | head -60;;
   tv*|tel|son|explorer) envoie $1;;
   constats) r=$(run essais-explorer); for i in $(seq 1 40); do [ "$(gh api repos/$D/actions/runs/$r -q .status)" = completed ] && break; sleep 14; done
     rm -f /tmp/constats.txt; for j in $(gh api repos/$D/actions/runs/$r/jobs -q '.jobs[]|select(.name|test("explorateur"))|.id'); do gh api repos/$D/actions/jobs/$j/logs 2>/dev/null | cut -c30- >> /tmp/constats.txt; done; python3 outils/constats.py /tmp/constats.txt;;

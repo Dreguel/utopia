@@ -185,8 +185,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadGenres() async {
     if (!mounted || AppState.I.hiddenRails.contains('categories')) return;
     try {
+      final version = AppState.I.catalogVersion;
       final rows = await Genres.load();
-      if (mounted && rows.isNotEmpty) setState(() => genreRows = rows);
+      if (mounted && version == AppState.I.catalogVersion) setState(() => genreRows = rows);
     } catch (e, st) {
       ErrorLog.add(e, st, where: 'accueil/genres');
     }
@@ -199,8 +200,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _seriesById = s.seriesById;
     _movieById = s.movieById;
     s.initSeenBaseline();
-    recentMovies = topBy(s.movies, 30, (m) => m.added);
-    recentSeries = topBy(s.series, 30, (x) => x.lastModified);
+    recentMovies = topBy(s.movies.where((m) => m.added > 0), 30, (m) => m.added);
+    recentSeries = topBy(s.series.where((x) => x.lastModified > 0), 30, (x) => x.lastModified);
+    // Profil enfant ou catégorie masquée : rien d'interdit ne reste affiché en attendant les nouvelles lignes
+    topMovies = topMovies.where((m) => s.movieById.containsKey(m.id)).toList();
+    topSeries = topSeries.where((x) => s.seriesById.containsKey(x.id)).toList();
+    genreRows = [
+      for (final r in genreRows)
+        GenreRow(r.title, movies: r.movies.where((m) => s.movieById.containsKey(m.id)).toList(), series: r.series.where((x) => s.seriesById.containsKey(x.id)).toList()),
+    ];
 
     final candidates = <Object>[
       ...recentSeries.where((x) => x.backdrop.isNotEmpty).take(8),
@@ -441,31 +449,9 @@ class _HomeScreenState extends State<HomeScreen> {
               height: posterH,
               builder: (_, k) {
                 final an = Platforms.I.anime;
-                if (k < an.series.length) {
-                  final x = an.series[k];
-                  return PosterCard(
-                    width: pw,
-                    scrollAlignment: align,
-                    autofocus: first('anime', k),
-                    title: x.name,
-                    image: x.poster,
-                    badge: x.rating > 0 ? '★ ${x.rating.toStringAsFixed(1)}' : '',
-                    onFocus: spotOn(() => _Spot.series(x)),
-                    onTap: () => Menus.openSeries(context, x),
-                  );
-                }
-                final m = an.movies[k - an.series.length];
-                return PosterCard(
-                  width: pw,
-                  scrollAlignment: align,
-                  autofocus: first('anime', k),
-                  title: m.name,
-                  image: m.poster,
-                  badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
-                  onFocus: movieSpot(m),
-                  onTap: () => Menus.openMovie(context, m),
-                  onLongPress: () => Menus.movie(context, m),
-                );
+                return k < an.series.length
+                    ? seriesPoster(an.series[k], autofocus: first('anime', k))
+                    : moviePoster(an.movies[k - an.series.length], autofocus: first('anime', k));
               },
             ),
             Rail(
@@ -553,7 +539,11 @@ class _HomeScreenState extends State<HomeScreen> {
         if (wide) {
           if (_spot.value == null && heroes.isNotEmpty) {
             final h = heroes.first;
-            _spot.value = h is Movie ? _Spot.movie(h) : _Spot.series(h as Series);
+            final sp = h is Movie ? _Spot.movie(h) : _Spot.series(h as Series);
+            // (jamais pendant la construction : la bannière déjà affichée planterait)
+            Future.microtask(() {
+              if (mounted && _spot.value == null) _spot.value = sp;
+            });
           }
           // Bannière du haut masquable (Personnalisation > Accueil)
           final banner = Look.cur.showBanner;
@@ -682,7 +672,7 @@ class _Spot {
     );
   }
 
-  factory _Spot.channel(LiveChannel c) => _Spot(kicker: 'EN DIRECT', title: c.name, image: c.logo, meta: 'Chaîne ${c.num > 0 ? c.num : ''}');
+  factory _Spot.channel(LiveChannel c) => _Spot(kicker: 'EN DIRECT', title: c.name, image: c.logo, meta: c.num > 0 ? 'Chaîne ${c.num}' : '');
 }
 
 /// Image d'un titre en cours : image paysage si on en a une, sinon l'affiche (portrait = vrai).
@@ -1040,7 +1030,8 @@ class _HeroCarouselState extends State<_HeroCarousel> {
   void initState() {
     super.initState();
     _timer = Timer.periodic(const Duration(seconds: 8), (_) {
-      if (!mounted || paused || widget.items.length < 2) return;
+      // (rien à faire tourner derrière un film ou une fiche)
+      if (!mounted || paused || widget.items.length < 2 || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       setState(() => index = (index + 1) % widget.items.length);
     });
   }
@@ -1121,12 +1112,12 @@ class _Hero extends StatelessWidget {
     if (item is Movie) {
       final m = item as Movie;
       isMovie = true;
-      title = m.name;
+      title = showTitle(m.name);
       image = m.poster;
       meta = ['Film', if (m.rating > 0) '★ ${m.rating.toStringAsFixed(1)}'].join('  ·  ');
     } else if (item is Series) {
       final s = item as Series;
-      title = s.name;
+      title = showTitle(s.name);
       image = s.backdrop.isNotEmpty ? s.backdrop : s.poster;
       meta = ['Série', if (s.year.isNotEmpty) s.year, if (s.genre.isNotEmpty) s.genre].join('  ·  ');
     }
@@ -1196,6 +1187,8 @@ class _Hero extends StatelessWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(meta,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 12),

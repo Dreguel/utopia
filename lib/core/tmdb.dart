@@ -56,13 +56,21 @@ class Tmdb {
       }
     } catch (_) {}
     final items = <TmdbItem>[];
+    var whole = true;
     for (var page = 1; page <= pages; page++) {
-      final got = _items(await _get(path, {'language': 'fr-FR', 'page': '$page', ...params}));
+      final j = await _get(path, {'language': 'fr-FR', 'page': '$page', ...params});
+      if (j == null) {
+        whole = false;
+        break;
+      }
+      final got = _items(j);
       items.addAll(got);
       if (got.length < 20) break;
     }
     // Rien reçu (pas de réseau) : on ne retient rien, on redemandera
     if (items.isEmpty) return items;
+    // Réseau coupé en route : on montre ce qu'on a, sans le garder toute la journée
+    if (!whole) return items;
     await prefs.setString(key, jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'items': items}));
     return _mem[key] = items;
   }
@@ -127,6 +135,7 @@ class Tmdb {
     if (out.isNotEmpty) {
       await prefs.setString('tmdb.logos', jsonEncode({'at': DateTime.now().millisecondsSinceEpoch, 'm': out.map((k, v) => MapEntry('$k', v))}));
     }
+    if (out.isEmpty) return out; // pas de réseau : on redemandera
     return _logos = out;
   }
 
@@ -314,6 +323,11 @@ class TitleIndex {
       if (identical(_building, f)) _building = null;
     });
     return f;
+  }
+
+  /// Rend la main à l'affichage toutes les 20 recherches : des centaines d'un bloc figeaient l'accueil au démarrage.
+  static Future<void> breathe(int i) async {
+    if (i % 20 == 19 && _movieList.length + _seriesList.length > 4000) await Future<void>.delayed(const Duration(milliseconds: 1));
   }
 
   static final _article = RegExp(r'^(the|le|la|les|l|un|une) ');

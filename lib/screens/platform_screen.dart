@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/badges.dart';
 import '../core/launcher.dart';
 import '../core/look.dart';
 import '../core/native.dart';
@@ -228,8 +229,11 @@ class PlatformScreen extends StatefulWidget {
 class _PlatformScreenState extends State<PlatformScreen> {
   bool series = false;
 
+  // (« Vu », listes et nouveaux épisodes à jour en revenant d'un film)
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: AppState.I, builder: (context, _) => _page(context));
+
+  Widget _page(BuildContext context) {
     final p = widget.platform;
     final content = Platforms.I.of(p.id);
     final wide = isWide(context);
@@ -254,7 +258,7 @@ class _PlatformScreenState extends State<PlatformScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    if (!wide) BackButton(onPressed: () => Navigator.of(context).maybePop()),
+                    if (!Native.isTv) BackButton(onPressed: () => Navigator.of(context).maybePop()),
                     if (Platforms.I.logos[p.id] != null) ...[
                       SizedBox(
                         width: 44,
@@ -266,7 +270,10 @@ class _PlatformScreenState extends State<PlatformScreen> {
                       ),
                       const SizedBox(width: 12),
                     ],
-                    Text(p.name.toUpperCase(), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                    Flexible(
+                      child: Text(p.name.toUpperCase(),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                    ),
                   ]),
                   const SizedBox(height: 6),
                   Text('Disponible sur ton serveur', style: TextStyle(color: C.muted)),
@@ -310,7 +317,9 @@ class _PlatformScreenState extends State<PlatformScreen> {
                       title: x.name,
                       image: x.poster,
                       badge: x.rating > 0 ? '★ ${x.rating.toStringAsFixed(1)}' : '',
+                      tag: seriesTag(x),
                       onTap: () => Menus.openSeries(context, x),
+                      onLongPress: () => Menus.series(context, x),
                     );
                   }
                   final m = content.movies[i];
@@ -320,7 +329,9 @@ class _PlatformScreenState extends State<PlatformScreen> {
                     image: m.poster,
                     badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
                     watched: s.isWatched('movie:${m.id}'),
+                    tag: movieTag(m),
                     onTap: () => Menus.openMovie(context, m),
+                    onLongPress: () => Menus.movie(context, m),
                   );
                 },
               ),
