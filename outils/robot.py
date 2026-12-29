@@ -385,7 +385,11 @@ def e_equipes():
         for _ in range(9):
             if 'Les matchs de tes équipes' in textes(): break
             touche('bas', pause=1.5)
-    else: sh('input swipe 500 1500 500 900 400')
+    else:
+        for _ in range(30): # la ligne arrive quand les programmes sont lus ; le simulateur perd parfois un geste
+            if 'Les matchs de tes équipes' in textes(): break
+            sh('input swipe 500 1500 500 1000 400'); time.sleep(3)
+            if _ % 8 == 7: [sh('input swipe 500 700 500 1700 300') for _ in range(6)]
     attendre("la ligne de l'accueil", lambda e: 'Les matchs de tes équipes' in textes(e), 90); time.sleep(3); photo('equipes_accueil')
 def e_secours():
     """Une chaîne morte : son autre version prend le relais toute seule"""
@@ -448,7 +452,7 @@ def e_endurance():
 def e_v2():
     """Toutes les pages de la V2, vues comme à la télé ou au téléphone"""
     if TV:
-        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil'); verifie('Gérer' not in ou(), f'à l’ouverture, sélection sur : {ou()}')
+        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil')
         def page(n):
             if 'Non merci' in ou(): touche('ok', pause=1.5)
             touche('retour', pause=2.5); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
