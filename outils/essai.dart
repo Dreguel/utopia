@@ -24,6 +24,7 @@ import 'package:onde/core/sync.dart';
 import 'package:onde/screens/match_screen.dart';
 import 'package:onde/screens/quiz_screen.dart';
 import 'package:onde/widgets/screensaver.dart';
+import 'package:onde/widgets/sync_offer.dart';
 import 'package:onde/screens/sync_screen.dart';
 import 'package:onde/player/bedtime.dart';
 import 'package:onde/player/dual_screen.dart';
@@ -43,7 +44,10 @@ const serveur = String.fromEnvironment('SERVEUR', defaultValue: 'http://10.0.2.2
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  final compte = Account(name: 'Essai', server: serveur, username: 'essai', password: 'essai');
+  // Un mot de passe par installation : deux essais en même temps ne se voient pas dans la synchro
+  final passe = prefs.getString('essai.passe') ?? 'e${DateTime.now().microsecondsSinceEpoch}';
+  await prefs.setString('essai.passe', passe);
+  final compte = Account(name: 'Essai', server: serveur, username: 'essai', password: passe);
   await prefs.setString('accounts', jsonEncode([compte.toJson()]));
   await prefs.setString('currentAccount', compte.id);
   Timer(const Duration(seconds: 2), () {
@@ -205,6 +209,12 @@ Future<void> _obeit(String ordre) async {
     case 'match':
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const MatchScreen()));
     case 'synchro':
+      if (p.length > 1 && p[1] == 'neuf') { // comme un appareil où l'appli vient d'être installée
+        await Sync.I.unlink();
+        await (await SharedPreferences.getInstance()).remove('sync.asked|${s.scope}');
+        if (ctx.mounted) unawaited(offerSync(ctx));
+        return;
+      }
       if (p.length > 1) return Sync.I.unlink(erase: true);
       if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const SyncScreen()));
     case 'veille':

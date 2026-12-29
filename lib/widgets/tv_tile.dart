@@ -20,7 +20,7 @@ String shortSpan(Duration d) {
 const _note = Color(0xFFA7AEBB);
 
 /// Hauteur d'une tuile : image 16:9 et deux lignes de texte (texte agrandi compris).
-double tileHeight(BuildContext context, double width) => width * 9 / 16 + 8 + MediaQuery.textScalerOf(context).scale(48);
+double tileHeight(BuildContext context, double width) => width * 9 / 16 + 8 + MediaQuery.textScalerOf(context).scale(isWide(context) ? 56 : 48);
 
 SliverGridDelegate tileGrid(BuildContext context, BoxConstraints box) {
   final side = pageSide(context), wide = isWide(context), gap = wide ? 18.0 : 12.0;
@@ -94,11 +94,11 @@ class _ChannelTileState extends State<ChannelTile> {
             focusNode: _nodes[i],
             onTap: () => widget.onVariant!(widget.variants[i]),
             builder: (f) => Container(
-              height: wide ? 24 : 26,
+              height: wide ? 31 : 26,
               margin: const EdgeInsets.only(right: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(color: f ? C.button : Colors.white.withValues(alpha: i == 0 ? .2 : .09), borderRadius: BorderRadius.circular(13)),
-              child: Center(child: Text(n, style: TextStyle(fontSize: 12, height: 1.1, fontWeight: FontWeight.w800, color: f ? C.buttonText : Colors.white, shadows: f ? const [] : null))),
+              padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 10),
+              decoration: BoxDecoration(color: f ? C.button : Colors.white.withValues(alpha: i == 0 ? .2 : .09), borderRadius: BorderRadius.circular(16)),
+              child: Center(child: Text(n, style: TextStyle(fontSize: wide ? 14.5 : 12, height: 1.1, fontWeight: FontWeight.w800, color: f ? C.buttonText : Colors.white, shadows: f ? const [] : null))),
             ),
           ),
       ]),

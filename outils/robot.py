@@ -281,7 +281,10 @@ def e_synchro():
     """Synchro : créer un code (vrai serveur), l'écran relié, puis tout effacer"""
     ordre('synchro'); time.sleep(4); photo('synchro_0'); t = [x for x in etat()['textes'] if x['t'] == 'Créer un code'][0]
     touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
-    attendre('le code', lambda e: any(t.startswith('À jour') for t in textes(e)), 60); time.sleep(1); photo('synchro_1'); ordre('synchro:fin'); time.sleep(6); photo('synchro_2'); verifie('Créer un code' in textes(), 'toujours relié'); ordre('fermer')
+    attendre('le code', lambda e: any(t.startswith('À jour') for t in textes(e)), 60); time.sleep(1); photo('synchro_1'); ordre('fermer'); time.sleep(6)
+    ordre('synchro:neuf'); attendre('la proposition', lambda e: any(t.startswith('Reprendre «') for t in textes(e)), 30); time.sleep(1); photo('synchro_neuf'); t = [x for x in etat()['textes'] if x['t'].startswith('Reprendre «')][0]
+    touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
+    time.sleep(5); photo('synchro_neuf_2'); ordre('synchro'); attendre('relié sans code', lambda e: any(t.startswith('À jour') for t in textes(e)), 30); ordre('synchro:fin'); time.sleep(6); photo('synchro_2'); verifie('Créer un code' in textes(), 'toujours relié'); ordre('fermer')
 def e_veille():
     """Écran de veille, réveillé par une touche ; quiz à deux joueurs"""
     ordre('veille'); time.sleep(6); photo('veille_0'); time.sleep(14); photo('veille_1'); touche('ok') if TV else sh('input tap 500 900'); time.sleep(2); photo('veille_fin')
@@ -454,8 +457,12 @@ def e_v2():
         touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour')
         l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1)
         touche('ok', pause=2.5); photo('v2_volet_direct'); verifie('volet' in ou(), f'volet du Direct : {ou()}')
-        for _ in range(3): touche('bas', pause=.6)
-        touche('ok', pause=4); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
+        for _ in range(12): touche('haut', pause=.3)
+        for _ in range(16):
+            time.sleep(1.5)
+            if 'ralistes' in ou(): break
+            touche('bas', pause=.4)
+        verifie('ralistes' in ou(), f'Généralistes introuvable : {ou()}'); touche('ok', pause=4); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
         touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
         l.append(page(4)); l.append(page(5)); l.append(page(6)); touche('droite', 'ok', pause=2); photo('v2_reglage'); touche('retour', pause=1.5); verifie('reglage-' in ou() or 'Mes appareils' in ou(), f'Retour du réglage : {ou()}'); return ' ; '.join(l)
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')

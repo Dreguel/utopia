@@ -176,7 +176,7 @@ class S(BaseHTTPRequestHandler):
         if m: return self.video(m[1], int(m[2]), m[3], base)
         self.rep({'erreur': 'inconnu'}, code=404)
     def api(self, q, base, mode):
-        bon = q.get('username') == 'essai' and q.get('password') == 'essai'; a = q.get('action')
+        bon = q.get('username') == 'essai' and str(q.get('password', '')).startswith('e'); a = q.get('action')
         if not a or not bon:
             return self.rep({'user_info': {'auth': int(bon), 'username': q.get('username'), 'status': 'Expired' if mode == 'expire' else 'Active', 'exp_date': str(MAINT + (-86400 if mode == 'expire' else 90 * 86400)), 'active_cons': str(OUVERTES[0]), 'max_connections': '1' if mode == 'une' else '3'}, 'server_info': {'url': 'essai', 'timestamp_now': int(time.time()), 'timezone': 'UTC'}})
         listes = {'get_vod_categories': lambda: CAT_V, 'get_series_categories': lambda: CAT_S, 'get_live_categories': lambda: CAT_L, 'get_vod_streams': lambda: films(base), 'get_series': lambda: series(base), 'get_live_streams': lambda: chaines(base)}
