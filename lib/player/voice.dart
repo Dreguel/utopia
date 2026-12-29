@@ -3,6 +3,7 @@ import 'package:media_kit/media_kit.dart';
 
 import '../core/app_state.dart';
 import '../core/native.dart';
+import 'audio_out.dart';
 
 /// Voix audibles sans que les explosions réveillent la maison.
 /// - Partout : la voie centrale des films 5.1 (les dialogues) est renforcée au passage en stéréo,
@@ -16,7 +17,8 @@ class Voice {
     final session = await Native.voice(mode);
     if (mode == 0 && !playing) return; // le lecteur est déjà réglé d'origine
     final props = <String, String>{
-      if (session != null && mode > 0) ...{'audiotrack-session-id': '$session', 'ao': 'audiotrack,opensles'},
+      if (session != null && mode > 0 && AudioOut.mine(player)) 'audiotrack-session-id': '$session',
+      if (session != null && mode > 0) ...AudioOut.of(player),
       'ad-lavc-ac3drc': const ['0', '1', '2', '1'][mode],
       'audio-normalize-downmix': mode == 0 ? 'no' : 'yes',
       'audio-swresample-o': const ['', 'center_mix_level=1.0,surround_mix_level=0.5', 'center_mix_level=1.2,surround_mix_level=0.35', 'center_mix_level=0.9,surround_mix_level=0.6'][mode],

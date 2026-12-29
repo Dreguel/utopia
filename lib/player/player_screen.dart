@@ -30,6 +30,7 @@ import '../widgets/common.dart';
 import '../widgets/snow.dart';
 import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
+import 'audio_out.dart';
 import 'bedtime.dart';
 import 'dual_screen.dart';
 import 'relay.dart';
@@ -463,6 +464,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
       ..._subProps(),
+      ...AudioOut.of(player),
       if (PlayerScreen.headless) ...{'vid': 'auto', 'ao': 'null'},
     };
     for (final e in props.entries) {
@@ -2029,7 +2031,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _zapTimer?.cancel();
     _thumbTimer?.cancel();
     _thumbs?.dispose();
-    player.dispose();
+    unawaited(AudioOut.close(player));
     _relay?.close();
     rootFocus.dispose();
     playFocus.dispose();

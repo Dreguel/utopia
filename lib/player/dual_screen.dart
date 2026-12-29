@@ -14,6 +14,7 @@ import '../core/spare.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/panels.dart';
+import 'audio_out.dart';
 import 'player_screen.dart';
 
 /// Deux chaînes côte à côte ; le son suit la sélection.
@@ -88,7 +89,7 @@ class _DualScreenState extends State<DualScreen> {
     _watch?.cancel();
     _keys.dispose();
     for (final s in sides) {
-      s.player.dispose();
+      unawaited(AudioOut.close(s.player));
     }
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([]);
@@ -100,7 +101,7 @@ class _DualScreenState extends State<DualScreen> {
     s.moved = DateTime.now();
     s.last = Duration.zero;
     final c = s.channel, urls = Launcher.liveItem(c).urls, url = urls[s.tries % urls.length];
-    for (final e in {'user-agent': AppState.I.userAgent, 'network-timeout': '15', 'demuxer-readahead-secs': '10', 'cache-pause-wait': '1.5'}.entries) {
+    for (final e in {...AudioOut.of(s.player), 'user-agent': AppState.I.userAgent, 'network-timeout': '15', 'demuxer-readahead-secs': '10', 'cache-pause-wait': '1.5'}.entries) {
       try {
         await (s.player.platform as dynamic).setProperty(e.key, e.value);
       } catch (_) {}

@@ -402,6 +402,14 @@ def e_deux():
     ordre('deux:3:4'); time.sleep(16); photo('deux')
     if TV: touche('droite', pause=2); photo('deux_droite'); touche('bas', pause=8); photo('deux_zap'); touche('ok'); attendre('le plein écran', lambda e: joue(e, 1), 45); touche('retour', 'retour', 'retour', pause=1.5) if 'lecteur' in etat() else None
     ordre('fermer'); time.sleep(2); verifie(vivant(), "l'appli tourne encore")
+def e_deux_boucle():
+    """Deux chaînes ouvertes puis fermées, encore et encore, puis un film aussitôt : le son ne plante jamais"""
+    pid = sh(f'pidof {P}').strip()
+    for i in range(14):
+        ordre('deux:1:7'); time.sleep(7); ordre('fermer'); time.sleep(.4 if i % 2 else 2)
+        if i % 3 == 2: ordre('film:1'); time.sleep(6); ordre('fermer'); time.sleep(.3)
+        verifie(sh(f'pidof {P}').strip() == pid, f"l'appli a planté au tour {i + 1}")
+    ordre('film:1'); attendre('un film juste après', lambda e: joue(e, 3), 45); fermer(); return '14 tours'
 def e_erreur():
     """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
     mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()
