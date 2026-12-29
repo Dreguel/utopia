@@ -495,7 +495,7 @@ TextStyle get sectionStyle => TextStyle(
 String sectionText(String t) => Look.cur.titleCaps ? t.toUpperCase() : t;
 
 /// Marge gauche des lignes d'affiches.
-double railSide(BuildContext context) => isWide(context) ? 42 : 20;
+double railSide(BuildContext context) => isWide(context) ? 42 : 16;
 
 class SectionTitle extends StatelessWidget {
   final String text;

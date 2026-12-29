@@ -1316,11 +1316,10 @@ class _HiddenCatsPageState extends State<_HiddenCatsPage> {
                 icon: Icons.visibility_rounded,
                 title: 'Tout afficher',
                 subtitle: '${hiddenHere.length} catégorie${hiddenHere.length > 1 ? 's' : ''} masquée${hiddenHere.length > 1 ? 's' : ''} sur ${cats.length}',
-                onTap: hiddenHere.isEmpty
-                    ? null
-                    : () async {
-                        await s.setCatsHidden([for (final c in hiddenHere) '${widget.type}:${c.id}'], false);
-                      },
+                // Toujours sélectionnable : sinon la télécommande perdait sa place juste après l'appui
+                onTap: () async {
+                  if (hiddenHere.isNotEmpty) await s.setCatsHidden([for (final c in hiddenHere) '${widget.type}:${c.id}'], false);
+                },
               ),
               const _Group('Appuie sur une catégorie pour la masquer ou l\'afficher'),
               for (final XCategory c in cats)

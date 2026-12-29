@@ -425,7 +425,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           );
         }
 
-        final items = _items(), pw = posterWidth(context) * (wide ? .88 : 1), side = pageSide(context);
+        final items = _items(), pw = posterWidth(context) * (wide ? .83 : 1), side = pageSide(context);
         final grid = _sorting && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty
