@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -110,6 +112,16 @@ class RailListState extends State<RailList> {
     return (k > 0 && go(k)) || go(0);
   }
 
+  /// Sélectionne la ligne d'un rayon (retour de « Tout voir ») ; faux si elle n'est pas à l'écran.
+  bool goTo(String title) {
+    final k = _rails.indexWhere((r) => r.title == title);
+    if (k < 0) return false;
+    _moved = true;
+    return go(k);
+  }
+
+  final Map<String, GlobalKey<BumpState>> _bumps = {};
+
   String _lastRow = '';
 
   KeyEventResult _key(int i, KeyEvent e) {
@@ -119,16 +131,10 @@ class RailListState extends State<RailList> {
     final pf = FocusManager.instance.primaryFocus;
     final action = _rails[i].actionNode;
     final onAction = action != null && action.hasPrimaryFocus, more = _rails[i].more;
-    if (more && action != null && action.context != null) {
-      if (k == LogicalKeyboardKey.arrowLeft && onAction || k == LogicalKeyboardKey.arrowRight && onAction) {
-        if (k == LogicalKeyboardKey.arrowLeft) go(i);
-        return KeyEventResult.handled;
-      }
-      if (k == LogicalKeyboardKey.arrowLeft && e is KeyDownEvent && pf != null && !_cardsOf(_ids[i], action).any((n) => n.rect.right < pf.rect.left + 4)) {
-        _last[_ids[i]] = pf;
-        action.requestFocus();
-        return KeyEventResult.handled;
-      }
+    // Bout de la ligne : un petit rebond au lieu de rien du tout
+    if (k == LogicalKeyboardKey.arrowRight && e is KeyDownEvent && pf != null && !onAction && !_cardsOf(_ids[i], action).any((n) => n.rect.left > pf.rect.right - 4)) {
+      _bumps[_ids[i]]?.currentState?.bump();
+      return KeyEventResult.handled;
     }
     if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
     if (pf != null && !onAction) _last[_ids[i]] = pf;
@@ -166,9 +172,39 @@ class RailListState extends State<RailList> {
               _lastRow = _ids[i];
               _show(_ids[i]);
             },
-            child: isWide(context) ? NearestScrollOnly(child: _rails[i]) : _rails[i],
+            child: isWide(context) ? NearestScrollOnly(child: Bump(key: _bumps.putIfAbsent(_ids[i], GlobalKey.new), child: _rails[i])) : _rails[i],
           ),
       ],
     );
   }
+}
+
+/// Petit rebond quand on pousse au bout d'une ligne.
+class Bump extends StatefulWidget {
+  final Widget child;
+  const Bump({super.key, required this.child});
+
+  @override
+  State<Bump> createState() => BumpState();
+}
+
+class BumpState extends State<Bump> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+
+  void bump() {
+    if (Look.cur.animations) _a.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _a,
+        child: widget.child,
+        builder: (_, child) => Transform.translate(offset: Offset(-14 * math.sin(math.pi * Curves.easeOut.transform(_a.value)), 0), child: child),
+      );
 }

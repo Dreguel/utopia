@@ -837,7 +837,7 @@ class Rail extends StatelessWidget {
   /// Rubrique de l'accueil à laquelle appartient la ligne (pour l'ordre choisi par l'utilisateur).
   final String group;
 
-  /// L'action est un « Tout voir » discret : ← depuis la première affiche y mène (↑ change de ligne).
+  /// L'action est un « Tout voir » discret, pour le doigt (la télécommande a le volet et la dernière vignette).
   final bool more;
 
   const Rail({
@@ -872,7 +872,9 @@ class Rail extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(sectionText(title), style: sectionStyle)),
-                Focusable(
+                ExcludeFocus(
+                  excluding: more,
+                  child: Focusable(
                   focusNode: actionNode,
                   onTap: onAction,
                   radius: 16,
@@ -889,6 +891,7 @@ class Rail extends StatelessWidget {
                       ],
                     ),
                   ),
+                ),
                 ),
               ],
             ),

@@ -17,6 +17,7 @@ import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
+import '../widgets/volet.dart';
 import 'catalog_screen.dart';
 import 'home_screen.dart';
 import 'live_screen.dart';
@@ -53,6 +54,12 @@ class Shell extends StatefulWidget {
   /// Un écran peut intercepter « Retour » (ex. : sortir d'un paquet de Sport) ; true = géré.
   static bool Function()? backHandler;
 
+  /// Contenu du volet de gauche pour la page affichée (rayons, groupes de chaînes…).
+  static VoletSource? Function()? volet;
+
+  /// Ouvre le volet de gauche.
+  static void openVolet() => _ShellState._open?.call();
+
   /// Hauteur du menu du haut (TV, tablette).
   static const bar = 62.0;
 
@@ -68,6 +75,36 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int tab = 0;
+  static VoidCallback? _open;
+  bool _voletOn = false;
+
+  Future<void> _volet() async {
+    if (_voletOn || !mounted || !isWide(context)) return;
+    _voletOn = true;
+    final src = Shell.volet?.call();
+    final (page, id) = await showVolet(context,
+        page: tab, source: src, pages: [for (final i in const [0, 3, 4, 1, 2, 5, 6]) (i, _items[i].icon, _items[i].label)]);
+    _voletOn = false;
+    if (!mounted) return;
+    if (id != null) src?.onPick(id);
+    if (page != null && page != tab) {
+      _TopNav.focusMenu();
+      _TopNav.go(page);
+    }
+  }
+
+  /// ← depuis le bord gauche d'une page : le volet.
+  KeyEventResult _onLeft(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft || !isWide(context)) return KeyEventResult.ignored;
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf?.context == null || !AppState.I.hasCatalog) return KeyEventResult.ignored;
+    final now = pf!.rect;
+    final more = _content.traversalDescendants.any((n) => n != pf && n.canRequestFocus && n.context != null && n.rect.center.dx < now.left + 2 && n.rect.bottom > now.top + 6 && n.rect.top < now.bottom - 6);
+    if (more) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) _volet(); // touche maintenue : on s'arrête au bord
+    return KeyEventResult.handled;
+  }
+
   Timer? _daily;
   bool _scrolled = false; // la barre du haut devient opaque quand on fait défiler l'accueil
   final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
@@ -78,6 +115,7 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    _open = _volet;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!AppState.I.hasCatalog) AppState.I.loadCatalog();
     });
@@ -122,6 +160,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    if (_open == _volet) _open = null;
     _alerts?.cancel();
     _warm?.cancel();
     _daily?.cancel();
@@ -227,7 +266,7 @@ class _ShellState extends State<Shell> {
                       context: context,
                       removeTop: tab != 0,
                       // Téléphone couché : rien sous l'encoche ni sous les boutons d'Android (l'accueil le fait lui-même, son image va jusqu'au bord)
-                      child: Focus(focusNode: _content, child: tab == 0 ? body : SafeArea(top: false, bottom: false, child: body)),
+                      child: Focus(focusNode: _content, onKeyEvent: _onLeft, child: tab == 0 ? body : SafeArea(top: false, bottom: false, child: body)),
                     ),
                   ),
                   Positioned(
@@ -336,6 +375,10 @@ class _TopNav extends StatefulWidget {
   const _TopNav({required this.selected, required this.onSelect, required this.content});
 
   static VoidCallback? _focusMenu;
+  static ValueChanged<int>? _go;
+
+  /// Change de page, comme en choisissant l'onglet.
+  static void go(int i) => _go?.call(i);
 
   /// Place le focus sur l'onglet actif du menu (touche Retour).
   static void focusMenu() {
@@ -370,6 +413,7 @@ class _TopNavState extends State<_TopNav> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_TopNav.isOpen.value && !_navNode.hasFocus) _TopNav.isOpen.value = false;
     });
+    _TopNav._go = _select;
     _TopNav._focusMenu = () => _itemNodes[widget.selected.clamp(0, _itemNodes.length - 1)].requestFocus();
   }
 
@@ -396,6 +440,7 @@ class _TopNavState extends State<_TopNav> {
   @override
   void dispose() {
     _TopNav._focusMenu = null;
+    _TopNav._go = null;
     HardwareKeyboard.instance.removeHandler(_spyKey);
     FocusManager.instance.removeListener(_track);
     _navNode.dispose();

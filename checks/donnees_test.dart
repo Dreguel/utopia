@@ -91,7 +91,7 @@ void main() {
       ch('FR| FRANCE 2 HD', '1'), ch('FR| BFM TV FHD', '1'), ch('FR| beIN SPORTS 1 FHD', '2'), ch('FR| beIN SPORTS 1 HD', '2'), ch('FR| CINE+ PREMIER HD', '3'), ch('FR| GULLI', '1'),
       ch('PT| RTP 1 HD', '4'), ch('PT| RTP 1 FHD', '4'), ch('UK| BBC ONE HD', '5'), ch('RTP 2', '4'), ch('FR| CANAL+ FHD', '3'), ch('FR| CANAL+ SERIES FHD', '3'),
     ];
-    final r = LiveShelves.sort((l, {'1': 'FR | GENERALISTES', '2': 'FR | SPORTS', '3': 'FR | CINEMA', '4': 'PT | GERAL', '5': 'UK | GENERAL'}, {}));
+    final r = LiveShelves.sort((l, {'1': 'FR | GENERALISTES', '2': 'FR | SPORTS', '3': 'FR | CINEMA', '4': 'PT | GERAL', '5': 'UK | GENERAL'}));
     final vu = {for (final (_, t, x) in r) t: [for (final (_, n, ids) in x) '$n${ids.length > 1 ? ' x${ids.length}' : ''}'].join(', ')};
     expect(vu, {
       'Généralistes': 'TF1 x4, FRANCE 2, CANAL+, M6, GULLI, BFM TV, TF1 SERIES FILMS',
@@ -104,9 +104,7 @@ void main() {
     });
     final tf1 = r.first.$3.first;
     expect([for (final i in tf1.$3) l[i - 1].name], ['FR| TF1 FHD', 'FR| TF1 HD', 'FR| TF1 4K', 'FR| TF1 SD']);
-    // La qualité choisie passe devant
-    final choisi = LiveShelves.sort((l, {'1': 'FR | GENERALISTES'}, {tf1.$1: 2})).first.$3.first.$3.first;
-    expect(l[choisi - 1].name, 'FR| TF1 SD');
+    expect(LiveShelves.shortQualities([for (final i in tf1.$3) l[i - 1]]), ['FHD', 'HD', '4K', 'SD']);
   });
 
   test('année d’une date écrite n’importe comment', () {

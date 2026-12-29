@@ -15,6 +15,7 @@ import '../core/errors.dart';
 import '../core/fluidity.dart';
 import '../core/kid_time.dart';
 import '../core/launcher.dart';
+import '../core/shelves.dart';
 import '../core/segments.dart';
 import '../core/spare.dart';
 import '../core/subs_online.dart';
@@ -1603,6 +1604,35 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _flash(_fitModes[i].name);
   }
 
+  /// Les qualités proposées pour cette chaîne, la Full HD d'abord.
+  List<LiveChannel> get _versions {
+    final c = AppState.I.channelById[item.streamId];
+    return c == null ? const [] : LiveShelves.groupOf(c).all;
+  }
+
+  String get _versionName => LiveShelves.shortQualities(_versions)[math.max(0, _versions.indexWhere((c) => c.id == item.streamId))];
+
+  Future<void> _openQuality() async {
+    _hideTimer?.cancel();
+    final l = _versions, names = LiveShelves.shortQualities(l);
+    await showPanel(context, title: 'Qualité', subtitle: 'Pour cette fois : la chaîne se relance en Full HD ensuite', sections: [
+      PanelSection('', [
+        for (final (i, c) in l.indexed)
+          PanelOption(
+            label: names[i],
+            sublabel: LiveShelves.qualityOf(c.name),
+            selected: c.id == item.streamId,
+            onTap: () {
+              if (c.id == item.streamId) return;
+              _spareTried.clear();
+              _openCurrent(instead: Launcher.liveItem(c));
+            },
+          ),
+      ]),
+    ]);
+    _scheduleHide();
+  }
+
   Future<void> _openFit() async {
     _hideTimer?.cancel();
     final info = await _videoInfo();
@@ -2640,6 +2670,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           label: 'Chaînes',
                           onTap: () => _openChannels(),
                         ),
+                      if (isLive && _versions.length > 1)
+                        _CtrlChip(icon: Icons.high_quality_outlined, label: _versionName, onTap: _openQuality),
                       if (isLive && item.streamId != null)
                         _CtrlChip(icon: Icons.view_column_rounded, label: '2 chaînes', onTap: _openDual),
                       if (isLive)
