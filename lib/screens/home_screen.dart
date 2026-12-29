@@ -376,7 +376,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollAlignment: align,
                   autofocus: first('continue', i),
                   onFocus: spotOn(() => _Spot.resume(e.key, e.value)),
-                  title: asStr(e.value['title']),
+                  title: shortTitle(asStr(e.value['title'])),
                   subtitle: asStr(e.value['sub']).isNotEmpty
                       ? asStr(e.value['sub'])
                       : 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}',
@@ -1075,7 +1075,7 @@ Future<void> _manageContinue(BuildContext context) => _manageSheet(
                   child: NetImage(asStr(e.value['image']), label: asStr(e.value['title']), cacheWidth: 160),
                 ),
               ),
-              title: Text(asStr(e.value['title']), maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(shortTitle(asStr(e.value['title'])), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 asStr(e.value['sub']).isNotEmpty ? asStr(e.value['sub']) : '${(pos * 100 / dur).round()} % vu',
                 maxLines: 1,

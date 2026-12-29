@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../player/player_screen.dart';
 import '../screens/details_screens.dart';
 import '../screens/my_videos_screen.dart';
+import '../widgets/common.dart' show shortTitle;
 import '../widgets/item_menu.dart';
 import '../widgets/list_menu.dart';
 import '../widgets/panels.dart';
@@ -157,7 +158,7 @@ class Menus {
     final fav = _s.isFav(key);
     final watched = _s.isWatched(key);
     final inProgress = !watched && _s.progressFor(key) != null;
-    return showItemMenu(context, title: m.name, entries: [
+    return showItemMenu(context, title: shortTitle(m.name), entries: [
       MenuEntry(Icons.play_arrow_rounded, inProgress ? 'Reprendre' : 'Lecture', () => Launcher.playMovie(context, m)),
       MenuEntry(Icons.info_outline_rounded, 'Infos', () => openMovie(context, m)),
       MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
@@ -176,7 +177,7 @@ class Menus {
     final key = 'series:${x.id}';
     final fav = _s.isFav(key);
     final inProgress = _s.progress.values.any((v) => v['seriesId'] == x.id && v['done'] != true);
-    return showItemMenu(context, title: x.name, entries: [
+    return showItemMenu(context, title: shortTitle(x.name), entries: [
       MenuEntry(Icons.info_outline_rounded, 'Voir les épisodes', () => openSeries(context, x)),
       MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
           () => _s.toggleFav(key)),
@@ -192,7 +193,7 @@ class Menus {
     final favKey = isSeries ? 'series:${meta['seriesId']}' : key;
     final fav = _s.isFav(favKey);
     final mine = meta['type'] == 'drive'; // film perso : pas de fiche ni de liste
-    return showItemMenu(context, title: asStr(meta['title']), subtitle: asStr(meta['sub']), entries: [
+    return showItemMenu(context, title: shortTitle(asStr(meta['title'])), subtitle: asStr(meta['sub']), entries: [
       MenuEntry(Icons.play_arrow_rounded, 'Reprendre', () => Launcher.resume(context, key, meta)),
       if (!mine) MenuEntry(Icons.info_outline_rounded, isSeries ? 'Voir les épisodes' : 'Infos', () {
         if (isSeries) {

@@ -741,7 +741,7 @@ void main() {
         await settle(tester, 2);
         await tester.tap(manage);
         await settle(tester);
-        await tester.tap(find.text(longTitle).last);
+        await tester.tap(find.text(showTitle(longTitle)).last);
         await settle(tester);
         final remove = find.textContaining('Retirer de « Continuer', skipOffstage: false);
         await tester.ensureVisible(remove);

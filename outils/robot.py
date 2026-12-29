@@ -246,7 +246,7 @@ def e_telephone():
     def appuie(*n, pause=.7):
         for k in n: dit('/touche', {'k': k}); time.sleep(pause)
     a = [etat()['focus'], textes()]; appuie('bas'); appuie('bas'); b = [etat()['focus'], textes()]; verifie(a != b, f'les flèches ne bougent rien : {a[0]}')
-    appuie('haut', 'haut', 'haut'); verifie('menu' in ou(), f'menu du haut : {ou()}')
+    appuie('haut', 'haut', 'haut', 'haut', 'haut', 'haut', 'haut'); verifie('menu' in ou(), f'menu du haut : {ou()}')
     for _ in range(9):
         if 'Recherche' in ou() or ou().startswith('menu-5'): break
         appuie('droite')
