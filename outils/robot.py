@@ -139,7 +139,7 @@ def e_tri():
     """Films : trier de A à Z et filtrer par note, à la télécommande"""
     ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Nouveautés' in textes(), 'lignes absentes')
     if TV:
-        touche('gauche', pause=2); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('bas', pause=1.5); touche('ok', pause=3); photo('rayon')
+        touche('haut', pause=1.5); touche('ok', pause=2.5); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('bas', pause=1.5); touche('ok', pause=3); photo('rayon')
         touche('haut', pause=1)
         for _ in range(4):
             if 'Trier' in ou(): break
@@ -454,8 +454,8 @@ def e_v2():
         touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour')
         l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1)
         touche('ok', pause=2.5); photo('v2_volet_direct'); verifie('volet' in ou(), f'volet du Direct : {ou()}')
-        for _ in range(2): touche('haut', pause=.6)
-        touche('retour', pause=1.5); touche('bas', pause=1); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
+        for _ in range(3): touche('bas', pause=.6)
+        touche('ok', pause=4); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
         touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
         l.append(page(4)); l.append(page(5)); l.append(page(6)); touche('droite', 'ok', pause=2); photo('v2_reglage'); touche('retour', pause=1.5); verifie('reglage-' in ou() or 'Mes appareils' in ou(), f'Retour du réglage : {ou()}'); return ' ; '.join(l)
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')
