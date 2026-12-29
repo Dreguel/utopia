@@ -226,7 +226,8 @@ class _ShellState extends State<Shell> {
                     child: MediaQuery.removePadding(
                       context: context,
                       removeTop: tab != 0,
-                      child: Focus(focusNode: _content, child: body),
+                      // Téléphone couché : rien sous l'encoche ni sous les boutons d'Android (l'accueil le fait lui-même, son image va jusqu'au bord)
+                      child: Focus(focusNode: _content, child: tab == 0 ? body : SafeArea(top: false, bottom: false, child: body)),
                     ),
                   ),
                   Positioned(

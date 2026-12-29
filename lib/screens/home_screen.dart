@@ -609,7 +609,10 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               if (banner) Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
               Positioned.fill(child: banner && Look.cur.falling ? const SnowLayer(front: true) : const SizedBox.shrink()),
-              Column(
+              SafeArea(
+                top: false,
+                bottom: false,
+                child: Column(
                 children: [
                   if (banner)
                     SizedBox(
@@ -620,6 +623,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     SizedBox(height: MediaQuery.paddingOf(context).top + Shell.bar + 4),
                   Expanded(child: RepaintBoundary(child: RailList(key: _rows, rails: rails.whereType<Rail>().toList(), onTop: _above))),
                 ],
+                ),
               ),
             ],
           );

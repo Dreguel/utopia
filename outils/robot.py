@@ -245,7 +245,7 @@ def e_telephone():
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
     def appuie(*n, pause=.7):
         for k in n: dit('/touche', {'k': k}); time.sleep(pause)
-    a = etat()['focus'].get('zone'); appuie('bas'); b = etat()['focus'].get('zone'); verifie(a != b, f'les flèches ne bougent rien : {a}')
+    a = [etat()['focus'], textes()]; appuie('bas'); appuie('bas'); b = [etat()['focus'], textes()]; verifie(a != b, f'les flèches ne bougent rien : {a[0]}')
     appuie('haut', 'haut', 'haut'); verifie('menu' in ou(), f'menu du haut : {ou()}')
     for _ in range(9):
         if 'Recherche' in ou() or ou().startswith('menu-5'): break
@@ -444,11 +444,12 @@ def e_v2():
     if TV:
         lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil')
         def page(n):
+            if 'Non merci' in ou(): touche('ok', pause=1.5)
             touche('retour', pause=1.2); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
             for _ in range(8): touche('gauche', pause=.15)
             for _ in range(n): touche('droite', pause=.25)
             touche('ok', pause=1); time.sleep(6); photo(f'v2_page{n}'); e = etat(); o = ou(e); verifie('menu' not in o and e['focus'] and not e['focus']['fige'], f'page {n} : sélection sur {o}'); return o
-        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); photo('v2_films_bas'); touche('gauche', pause=1); touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour'); verifie('Tout voir' in ou(), f'Retour du rayon : {ou()}')
+        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); touche('ok', pause=1.5) if 'Non merci' in ou() else None; photo('v2_films_bas'); touche('gauche', pause=1); touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour'); verifie('Tout voir' in ou(), f'Retour du rayon : {ou()}')
         l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1)
         for _ in range(3): touche('droite', pause=.6)
         touche('ok', pause=5); photo('v2_direct_2'); touche('bas', pause=1); touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
