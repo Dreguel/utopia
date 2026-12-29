@@ -1452,7 +1452,9 @@ class _ErrorLogPageState extends State<_ErrorLogPage> {
                 ? null
                 : () async {
                     await ErrorLog.clear();
-                    if (mounted) setState(() {});
+                    if (!context.mounted) return;
+                    showToast(context, 'Journal effacé');
+                    Navigator.of(context).pop();
                   },
           ),
         ],
