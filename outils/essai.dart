@@ -225,7 +225,7 @@ Future<void> _obeit(String ordre) async {
     case 'profil':
       await s.addProfile(p[1], 1, false);
     case 'apparence':
-      if (ctx.mounted) showLookPanel(ctx);
+      if (ctx.mounted) Navigator.of(ctx).push(MaterialPageRoute(builder: (c) => Scaffold(body: ListView(padding: const EdgeInsets.all(28), children: lookPickers(c)))));
     case 'neige':
       final l = s.look; // 0 : sans neige, 1 : avec
       await s.applyLook(l.copyWith(snow: p[1] == '1'));

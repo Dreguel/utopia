@@ -173,6 +173,10 @@ class LiveChannel {
 }
 
 class Movie {
+  /// Année écrite dans le nom (« Titre (2024) »), vide sinon.
+  String get year => _inName.firstMatch(name)?.group(1) ?? '';
+  static final _inName = RegExp(r'\(((?:19|20)\d{2})\)');
+
   final int id;
   final String name;
   final String poster;

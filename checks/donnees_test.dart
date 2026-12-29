@@ -29,6 +29,7 @@ import 'package:onde/core/spare.dart';
 import 'package:onde/core/sync.dart';
 import 'package:onde/screens/speed_screen.dart';
 import 'package:onde/core/shelf.dart';
+import 'package:onde/core/shelves.dart';
 import 'package:onde/core/tmdb.dart';
 import 'package:onde/core/watch_log.dart';
 import 'package:onde/player/bedtime.dart';
@@ -45,6 +46,69 @@ void main() {
     NetImage.offline = true;
     await AppState.I.init();
   });
+  test('rayons : des noms de catégories comme en vrai', () {
+    String rayon(String n) {
+      final x = Shelves.build([XCategory('1', n)]).single;
+      return '${x.group} / ${x.title}';
+    }
+
+    const attendu = {
+      'FR | ACTION': 'genres / Action',
+      '|FR| FILMS ACTION / AVENTURE': 'genres / Action',
+      'VF - Comédie (MULTI)': 'genres / Comédies',
+      'FILMS THRILLER/POLICIER FHD': 'genres / Policiers',
+      '100% DOLBY VISION': 'qualite / Dolby Vision',
+      'UHD IMAX': 'qualite / IMAX',
+      'FILMS 3D': 'qualite / 3D',
+      'FR | FILMS 4K HDR': 'qualite / 4K et HDR',
+      'FILMS RÉCEMMENT AJOUTÉS': 'decouvrir / Nouveautés du serveur',
+      'BOX OFFICE 2026': 'decouvrir / Box-office',
+      'OSCARS 2025': 'decouvrir / Films primés',
+      'NETFLIX SERIES': 'plateformes / Netflix',
+      'SÉRIES (Netflix | Prime | Disney)': 'autres / Netflix Prime Disney',
+      'ANIMES VOSTFR': 'genres / Animés japonais',
+      'DESSINS ANIMÉS': 'genres / Animation',
+      'PT | FILMES AÇÃO': 'pays / Portugal',
+      'PORTUGAL FILMES': 'pays / Portugal',
+      'UK | MOVIES': 'pays / Royaume-Uni',
+      'BOLLYWOOD': 'pays / Inde',
+      'SPECTACLES ET HUMOUR': 'genres / Comédies',
+      'SPECTACLES': 'autres / Spectacles',
+      '★ LES INCONTOURNABLES ★': 'autres / Les incontournables',
+    };
+    final faux = [for (final e in attendu.entries) if (rayon(e.key) != e.value) '${e.key} : ${rayon(e.key)} (attendu ${e.value})'];
+    expect(faux, isEmpty);
+    // Deux catégories du même genre : un seul rayon
+    final l = Shelves.build([XCategory('1', 'FR | ACTION'), XCategory('2', 'ACTION (MULTI) FHD'), XCategory('3', 'COMEDIE')]);
+    expect(l.map((x) => '${x.title}${x.cats}'), ['Action{1, 2}', 'Comédies{3}']);
+  });
+
+  test('chaînes : une seule fois, au bon endroit, la bonne qualité', () {
+    var id = 0;
+    LiveChannel ch(String n, String cat) => LiveChannel(id: ++id, name: n, logo: '', categoryId: cat, epgId: '', num: id, hasArchive: false, archiveDays: 0);
+    final l = [
+      ch('##### FRANCE #####', '1'), ch('FR| TF1 SD', '1'), ch('FR| TF1 FHD', '1'), ch('FR| TF1 HD', '1'), ch('FR| TF1 4K', '1'), ch('FR| M6 HD', '1'), ch('FR| TF1 SERIES FILMS HD', '1'),
+      ch('FR| FRANCE 2 HD', '1'), ch('FR| BFM TV FHD', '1'), ch('FR| beIN SPORTS 1 FHD', '2'), ch('FR| beIN SPORTS 1 HD', '2'), ch('FR| CINE+ PREMIER HD', '3'), ch('FR| GULLI', '1'),
+      ch('PT| RTP 1 HD', '4'), ch('PT| RTP 1 FHD', '4'), ch('UK| BBC ONE HD', '5'), ch('RTP 2', '4'), ch('FR| CANAL+ FHD', '3'), ch('FR| CANAL+ SERIES FHD', '3'),
+    ];
+    final r = LiveShelves.sort((l, {'1': 'FR | GENERALISTES', '2': 'FR | SPORTS', '3': 'FR | CINEMA', '4': 'PT | GERAL', '5': 'UK | GENERAL'}, {}));
+    final vu = {for (final (_, t, x) in r) t: [for (final (_, n, ids) in x) '$n${ids.length > 1 ? ' x${ids.length}' : ''}'].join(', ')};
+    expect(vu, {
+      'Généralistes': 'TF1 x4, FRANCE 2, CANAL+, M6, GULLI, BFM TV, TF1 SERIES FILMS',
+      'Cinéma': 'CINE+ PREMIER, CANAL+ SERIES',
+      'Sport': 'beIN SPORTS 1 x2',
+      'Info': 'BFM TV',
+      'Enfants': 'GULLI',
+      'Portugal': 'RTP 1 x2, RTP 2',
+      'Royaume-Uni': 'BBC ONE',
+    });
+    final tf1 = r.first.$3.first;
+    expect([for (final i in tf1.$3) l[i - 1].name], ['FR| TF1 FHD', 'FR| TF1 HD', 'FR| TF1 4K', 'FR| TF1 SD']);
+    // La qualité choisie passe devant
+    final choisi = LiveShelves.sort((l, {'1': 'FR | GENERALISTES'}, {tf1.$1: 2})).first.$3.first.$3.first;
+    expect(l[choisi - 1].name, 'FR| TF1 SD');
+  });
+
   test('année d’une date écrite n’importe comment', () {
     expect(yearOf('2020-02-01'), '2020');
     expect(yearOf('12/03/1999'), '1999');

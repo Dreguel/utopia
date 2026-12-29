@@ -35,6 +35,7 @@ import 'package:onde/screens/profiles_screen.dart';
 import 'package:onde/screens/search_screen.dart';
 import 'package:onde/screens/settings_screen.dart';
 import 'package:onde/screens/shell.dart';
+import 'package:onde/widgets/chips.dart';
 import 'package:onde/widgets/common.dart';
 import 'package:onde/core/room.dart';
 import 'package:onde/core/tv_link.dart';
@@ -266,17 +267,17 @@ void main() {
           await pumpScreen(tester, const LiveScreen());
           await tester.tap(find.text('Sport'));
           await settle(tester);
-          expect(find.text('Canal+'), findsOneWidget);
+          expect(find.text('Canal+'), findsWidgets);
           expect(find.text('beIN Sports'), findsOneWidget);
           expect(find.text('Sport TV'), findsOneWidget);
           await tester.tap(find.text('beIN Sports'));
           await settle(tester);
-          expect(find.text('beIN SPORTS 1 FHD'), findsWidgets);
-          expect(find.text('beIN SPORTS 2 FHD'), findsWidgets);
+          expect(find.text('beIN SPORTS 1'), findsWidgets);
+          expect(find.text('beIN SPORTS 2'), findsWidgets);
           expect(find.text('RMC SPORT 1'), findsNothing);
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
-          expect(find.text('Canal+'), findsOneWidget);
+          expect(find.text('Canal+'), findsWidgets);
           expect(Shell.backHandler!(), isFalse);
         });
       }
@@ -284,15 +285,23 @@ void main() {
       testWidgets('films + choix de catégorie', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+        expect(find.text('Nouveautés'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('Tous les rayons'), 200, scrollable: find.descendant(of: find.byType(ChipRow), matching: find.byType(Scrollable)).first);
+        await tester.ensureVisible(find.text('Tous les rayons'));
+        await settle(tester, 2);
+        await tester.tap(find.text('Tous les rayons'));
+        await settle(tester);
         if (!d.tv) {
-          await tester.tap(find.byType(CategoryButton).first);
-          await settle(tester);
-          // Le filtre de la liste des catégories
+          // Le filtre de la liste des rayons
           await tester.enterText(find.byType(TextField).last, 'gorie 5');
           await settle(tester, 2);
-          await tester.tap(find.text('Films catégorie 5').last);
+          await tester.tap(find.text('Catégorie 5').last);
           await settle(tester);
-          expect(find.text('Films catégorie 5'), findsOneWidget);
+          expect(find.text('Catégorie 5'), findsOneWidget);
+          expect(Shell.backHandler!(), isTrue);
+          await settle(tester);
+          expect(find.text('Nouveautés'), findsOneWidget);
+          expect(Shell.backHandler!(), isFalse);
         }
       });
 
@@ -500,7 +509,7 @@ void main() {
       });
 
       if (d.tv) {
-        testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient puis ouvre le menu', (tester) async {
+        testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient, ↑ ouvre le menu', (tester) async {
           await setDevice(tester, d);
           Native.isTv = Native.canListen = true;
           addTearDown(() => Native.isTv = Native.canListen = false);
@@ -527,7 +536,7 @@ void main() {
           expect(champ(), isFalse, reason: 'le micro');
           await touche(LogicalKeyboardKey.arrowLeft);
           expect(champ(), isTrue, reason: 'retour au champ');
-          await touche(LogicalKeyboardKey.arrowLeft);
+          await touche(LogicalKeyboardKey.arrowUp);
           expect('${f().debugLabel}', startsWith('menu-'));
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 2));
@@ -607,6 +616,8 @@ void main() {
       testWidgets('trier et filtrer', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
+        await tester.tap(find.text('Tout voir').first);
+        await settle(tester);
         await tester.tap(find.text('Trier'));
         await settle(tester);
         await tester.tap(find.text('De A à Z'));
@@ -626,6 +637,19 @@ void main() {
       testWidgets('réglages', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const SettingsScreen());
+        for (final (titre, dedans) in const [('Mon profil', 'Mes équipes'), ('Mes appareils', 'Synchroniser mes appareils'), ('Lecture', null), ('Direct', null), ('Apparence', null), ('Contenu', null), ('Abonnement', 'Recharger maintenant'), ('Aide', 'Test de connexion')]) {
+          await tester.ensureVisible(find.text(titre).first);
+          await settle(tester, 1);
+          await tester.tap(find.text(titre).first);
+          await settle(tester);
+          if (dedans != null) expect(find.text(dedans, skipOffstage: false), findsOneWidget, reason: titre);
+          if (d.tv) {
+            expect(Shell.backHandler!(), isTrue);
+          } else {
+            await tester.binding.handlePopRoute();
+          }
+          await settle(tester);
+        }
       });
 
       testWidgets('fiche film', (tester) async {
@@ -674,16 +698,19 @@ void main() {
             await tester.pump(const Duration(milliseconds: 300));
           }
 
-          await key(LogicalKeyboardKey.arrowDown);
+          expect(label(), 'lecture');
+          await key(LogicalKeyboardKey.arrowRight);
           expect(label(), 'ma-liste');
-          await key(LogicalKeyboardKey.arrowDown);
+          for (var i = 0; i < 2 && !'${label()}'.startsWith('saison-'); i++) {
+            await key(LogicalKeyboardKey.arrowDown); // (deux rangées de boutons si l'écran est étroit)
+          }
           expect(label(), startsWith('saison-'));
           final before = label();
           await key(LogicalKeyboardKey.arrowRight);
           expect(label(), startsWith('saison-'));
           expect(label(), isNot(before));
           await key(LogicalKeyboardKey.arrowUp);
-          expect(label(), 'ma-liste');
+          expect(label(), 'lecture');
         });
       }
 
@@ -714,7 +741,7 @@ void main() {
         await settle(tester, 2);
         await tester.tap(manage);
         await settle(tester);
-        await tester.tap(find.text(longTitle).last);
+        await tester.tap(find.text(showTitle(longTitle)).last);
         await settle(tester);
         final remove = find.textContaining('Retirer de « Continuer', skipOffstage: false);
         await tester.ensureVisible(remove);
@@ -762,7 +789,9 @@ void main() {
           await key(LogicalKeyboardKey.arrowUp);
           expect(pf()?.debugLabel, 'action-continue');
           await key(LogicalKeyboardKey.arrowUp);
-          expect(pf()?.debugLabel, 'action-continue');
+          expect(pf()?.debugLabel, 'action-lire'); // les boutons de la grande image
+          await key(LogicalKeyboardKey.arrowRight);
+          expect(pf()?.debugLabel, 'action-infos');
           await key(LogicalKeyboardKey.arrowDown);
           expect(pf(), same(second));
           await settle(tester, 4);
@@ -781,7 +810,7 @@ void main() {
           expect(find.text('Infos', skipOffstage: false), findsOneWidget);
         });
 
-        testWidgets('télécommande : catégories → affiches → Trier → affiches', (tester) async {
+        testWidgets('télécommande : pastilles → lignes → Tout voir → Trier → affiches → Retour', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
           Future<void> key(LogicalKeyboardKey k) async {
@@ -790,19 +819,29 @@ void main() {
           }
 
           Rect at() => FocusManager.instance.primaryFocus!.rect;
-          for (var i = 0; i < 3; i++) {
-            await key(LogicalKeyboardKey.arrowLeft);
-          }
-          expect(at().left, lessThan(200));
-          await key(LogicalKeyboardKey.arrowRight);
-          expect(at().height, greaterThan(100), reason: 'une affiche, pas un bouton');
-          for (var i = 0; i < 8 && FocusManager.instance.primaryFocus?.debugLabel != 'trier'; i++) {
-            await key(LogicalKeyboardKey.arrowUp);
-          }
-          expect(FocusManager.instance.primaryFocus?.debugLabel, 'trier');
+          String label() => '${FocusManager.instance.primaryFocus?.debugLabel}';
+          expect(at().height, greaterThan(100), reason: 'une affiche au départ');
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(at().height, lessThan(70), reason: 'les pastilles');
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(at().height, greaterThan(100), reason: 'retour aux affiches');
           await key(LogicalKeyboardKey.arrowRight);
           await key(LogicalKeyboardKey.arrowDown);
+          expect(at().height, greaterThan(100), reason: 'ligne suivante');
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), startsWith('tout-'), reason: '« Tout voir » à gauche de la première affiche');
+          final rayon = label();
+          await key(LogicalKeyboardKey.select);
+          await settle(tester);
+          expect(find.text('Trier'), findsOneWidget);
+          expect(at().height, greaterThan(100), reason: 'dans la grille');
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(at().height, lessThan(70), reason: 'Trier, Filtrer…');
+          await key(LogicalKeyboardKey.arrowDown);
           expect(at().height, greaterThan(100));
+          expect(Shell.backHandler!(), isTrue);
+          await settle(tester);
+          expect(label(), rayon, reason: 'Retour : là où on était');
         });
       }
 
@@ -823,13 +862,13 @@ void main() {
             await tester.sendKeyEvent(k);
             await tester.pump(const Duration(milliseconds: 250));
           }
-          // Menu latéral compact : on touche l'icône de chaque entrée
+          // Menu du haut : on touche chaque entrée
           for (final i in [1, 2, 3, 4, 5, 6, 0]) {
             final item = find.byKey(ValueKey('nav-$i'));
-            await tester.tapAt(tester.getTopLeft(item) + const Offset(34, 23));
+            await tester.tapAt(tester.getCenter(item));
             await settle(tester, 4);
           }
-          // Retour = menu, puis haut/bas dans le menu sans « sauter » dans le contenu
+          // Retour = menu, puis gauche/droite dans le menu sans « sauter » dans le contenu
           String? label() => FocusManager.instance.primaryFocus?.debugLabel;
           Future<void> key(LogicalKeyboardKey k) async {
             await tester.sendKeyEvent(k);
@@ -839,9 +878,7 @@ void main() {
           await tester.binding.handlePopRoute();
           await settle(tester, 2);
           expect(label(), 'menu-0');
-          for (var i = 0; i < 3; i++) {
-            await key(LogicalKeyboardKey.arrowDown);
-          }
+          await key(LogicalKeyboardKey.arrowRight);
           expect(label(), 'menu-3');
           await key(LogicalKeyboardKey.select);
           await settle(tester, 4);
@@ -849,15 +886,15 @@ void main() {
           await tester.binding.handlePopRoute();
           await settle(tester, 2);
           expect(label(), 'menu-3');
-          for (final want in ['menu-2', 'menu-1', 'menu-0', 'menu-profil', 'menu-profil']) {
-            await key(LogicalKeyboardKey.arrowUp);
+          for (final want in ['menu-4', 'menu-1', 'menu-2', 'menu-5', 'menu-6', 'menu-profil', 'menu-profil']) {
+            await key(LogicalKeyboardKey.arrowRight);
             expect(label(), want);
           }
-          await key(LogicalKeyboardKey.arrowRight);
+          await key(LogicalKeyboardKey.arrowDown);
           expect(label(), isNot(startsWith('menu')));
           await settle(tester, 10);
         } else {
-          for (final label in ['Direct', 'Films', 'Séries', 'Accueil']) {
+          for (final label in ['Direct', 'Films', 'Séries', 'Recherche', 'Accueil']) {
             await tester.tap(find.text(label).last);
             await settle(tester, 4);
           }
@@ -876,11 +913,7 @@ void main() {
           await settle(tester, 2);
           await tester.tap(seen);
           await settle(tester);
-          // Recherche et réglages depuis la barre du haut
-          await tester.tap(find.byTooltip('Recherche'));
-          await settle(tester);
-          await tester.binding.handlePopRoute();
-          await settle(tester);
+          // Réglages depuis la barre du haut
           await tester.tap(find.byTooltip('Réglages'));
           await settle(tester);
           await tester.binding.handlePopRoute();

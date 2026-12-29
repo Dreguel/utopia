@@ -36,6 +36,11 @@ import 'thumbs.dart';
 import 'voice.dart';
 import 'tracks.dart';
 
+extension on PlayItem {
+  /// Nom à l'écran, sans les étiquettes du serveur (« (MULTI) FHD »).
+  String get shown => shortTitle(title);
+}
+
 class PlayerScreen extends StatefulWidget {
   final List<PlayItem> playlist;
   final int index;
@@ -890,7 +895,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ..reset()
       ..start();
     final r = await Native.play(url,
-        title: item.title,
+        title: item.shown,
         start: at,
         userAgent: AppState.I.userAgent,
         look: {
@@ -1467,7 +1472,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Text(still ? 'Tu regardes toujours ?' : 'Bonne nuit dans $_askLeft s',
                       textAlign: TextAlign.center, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 8),
-                  Text(still ? item.title : 'La lecture va se couper, ta place est gardée.',
+                  Text(still ? item.shown : 'La lecture va se couper, ta place est gardée.',
                       textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.muted, fontSize: 15)),
                   const SizedBox(height: 26),
                   Wrap(
@@ -1770,7 +1775,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await showPanel(
       context,
       title: 'Audio et sous-titres',
-      subtitle: item.subtitle.isNotEmpty ? '${item.title} · ${item.subtitle}' : item.title,
+      subtitle: item.subtitle.isNotEmpty ? '${item.shown} · ${item.subtitle}' : item.shown,
       columns: true,
       sections: [
         PanelSection('Audio', [
@@ -2085,7 +2090,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   child: AnimatedOpacity(
                     opacity: controlsVisible && !showChannels && fatalError == null ? 1 : 0,
                     duration: const Duration(milliseconds: 220),
-                    child: _buildControls(nowEpg),
+                    // Mini-fenêtre : l'image seule, même avant qu'Android ait prévenu
+                    child: MediaQuery.sizeOf(context).width < 300 ? const SizedBox.expand() : _buildControls(nowEpg),
                   ),
                 ),
               ),
@@ -2144,7 +2150,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   TvState _remoteState() {
-    PlayerScreen.remoteTitle = [item.title, item.subtitle].where((e) => e.isNotEmpty).join(' · ');
+    PlayerScreen.remoteTitle = [item.shown, item.subtitle].where((e) => e.isNotEmpty).join(' · ');
     return (
         open: true,
         playing: player.state.playing,
@@ -2204,7 +2210,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     await CastController.I.start(
       device,
       url: _shareUrl(dlna: device.kind == TargetKind.dlna),
-      title: item.title,
+      title: item.shown,
       subtitle: item.subtitle,
       image: item.image,
       live: isLive,
@@ -2340,7 +2346,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 Text('Lecture sur ${c.deviceName}',
                     textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                Text(item.subtitle.isNotEmpty ? '${item.title} · ${item.subtitle}' : item.title,
+                Text(item.subtitle.isNotEmpty ? '${item.shown} · ${item.subtitle}' : item.shown,
                     textAlign: TextAlign.center, style: TextStyle(color: C.muted)),
                 const SizedBox(height: 18),
                 if (c.status == CastStatus.error)
@@ -2501,7 +2507,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                               ],
                               Flexible(
                                 child: Text(
-                                  item.title,
+                                  item.shown,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: wide ? 24 : 18, fontWeight: FontWeight.w800),

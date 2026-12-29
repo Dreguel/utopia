@@ -95,7 +95,13 @@ class _SurpriseScreenState extends State<SurpriseScreen> {
       _poolKey = key;
       _out.clear();
     }
-    if (_pool.isEmpty) return setState(() => (busy = false, pick = null));
+    if (_pool.isEmpty) {
+      setState(() => (busy = false, pick = null));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && isWide(context) && FocusManager.instance.primaryFocus is FocusScopeNode) _again.requestFocus();
+      });
+      return;
+    }
     var left = _pool.where((o) => !_out.contains(_id(o))).toList();
     if (left.isEmpty) {
       _out.clear();

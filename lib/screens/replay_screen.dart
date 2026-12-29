@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/shelves.dart';
 import '../core/theme.dart';
 import '../player/player_screen.dart';
+import '../widgets/chips.dart';
 import '../widgets/common.dart';
+import '../widgets/tv_tile.dart';
+import '../widgets/zones.dart';
+import 'shell.dart';
 
 const _days = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -29,124 +34,95 @@ class ReplayScreen extends StatefulWidget {
 }
 
 class _ReplayScreenState extends State<ReplayScreen> {
-  LiveChannel? selected;
+  int? selected;
+  int day = 0; // 0 = aujourd'hui, 1 = hier…
+  final _zones = GlobalKey<ZonesState>();
+
+  String _key = '';
+  List<(String, LiveChannel)> _chans = const [];
+
+  /// Chaînes avec replay, une fois chacune : les tiennes, puis les généralistes, puis les autres.
+  List<(String, LiveChannel)> _channels() {
+    final s = AppState.I, shelves = LiveShelves.all(), key = '${s.catalogVersion}|${LiveShelves.ready}|${s.favorites.length}|${s.recentChannels}';
+    if (key == _key) return _chans;
+    _key = key;
+    final seen = <int>{}, out = <(String, LiveChannel)>[];
+    void add(ChannelGroup g) {
+      final c = g.all.where((c) => c.hasArchive).firstOrNull;
+      if (c != null && seen.add(c.id)) out.add((g.name, c));
+    }
+
+    [for (final c in s.channels) if (s.isFav('live:${c.id}')) LiveShelves.groupOf(c)].forEach(add);
+    for (final id in s.recentChannels) {
+      final c = s.channelById[id];
+      if (c != null) add(LiveShelves.groupOf(c));
+    }
+    for (final x in shelves) {
+      x.channels.forEach(add);
+    }
+    return _chans = out;
+  }
+
+  Future<void> _all(List<(String, LiveChannel)> l, int now) async {
+    final pick = await pickFromList(context, title: 'Toutes les chaînes', selected: '$now', items: [for (final (n, c) in l) MapEntry('${c.id}', n)]);
+    if (pick != null && mounted) _open(int.parse(pick));
+  }
+
+  void _open(int id) {
+    setState(() {
+      selected = id;
+      day = 0;
+    });
+    _zones.currentState?.forget();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final s = AppState.I;
-    final chans = s.channels.where((c) => c.hasArchive).toList();
-    final wide = isWide(context);
-    if (chans.isEmpty) {
-      return const EmptyState(Icons.history_toggle_off_rounded,
-          "Ton abonnement ne propose pas de replay (aucune chaîne n'a d'archive).");
+  Widget build(BuildContext context) => ListenableBuilder(listenable: AppState.I, builder: (context, _) => _page(context));
+
+  Widget _page(BuildContext context) {
+    final l = _channels(), wide = isWide(context);
+    if (l.isEmpty) {
+      return LiveShelves.all().isEmpty && AppState.I.channels.isNotEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : const EmptyState(Icons.history_toggle_off_rounded, "Ton abonnement ne propose pas de replay (aucune chaîne n'a d'archive).");
     }
-    if (!wide) {
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-        itemCount: chans.length + 1,
-        itemBuilder: (_, i) {
-          if (i == 0) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(8, 8, 8, 10),
-              child: Text('Revois les programmes des derniers jours', style: TextStyle(color: C.muted)),
-            );
-          }
-          final c = chans[i - 1];
-          return _ChannelTile(
-            channel: c,
-            selected: false,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: Text(c.name), backgroundColor: C.scaffold),
-                body: _Programs(key: ValueKey(c.id), channel: c),
-              ),
-            )),
-          );
-        },
-      );
-    }
-    final cur = selected ?? chans.first;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 300,
-          child: FocusTraversalGroup(
-            child: Container(
-              color: C.panel,
-              child: ListView.builder(
-                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 10),
-                itemCount: chans.length,
-                itemBuilder: (_, i) => _ChannelTile(
-                  channel: chans[i],
-                  selected: chans[i].id == cur.id,
-                  autofocus: i == 0,
-                  onTap: () => setState(() => selected = chans[i]),
-                ),
-              ),
-            ),
-          ),
+    final cur = l.where((e) => e.$2.id == selected).firstOrNull ?? l.first;
+    final near = l.take(wide ? 9 : 14).toList();
+    if (!near.contains(cur)) near.insert(0, cur);
+    final maxDays = cur.$2.archiveDays > 0 ? cur.$2.archiveDays.clamp(1, 14) : 7, now = DateTime.now();
+    return Zones(
+      key: _zones,
+      onTop: wide ? Shell.toMenu : null,
+      bars: [
+        ChipRow(
+          selected: '${cur.$2.id}',
+          autofocus: wide,
+          onTap: (id) => id.isEmpty ? _all(l, cur.$2.id) : _open(int.parse(id)),
+          items: [
+            for (final (n, c) in near) ChipItem('${c.id}', n),
+            if (l.length > near.length) const ChipItem('', 'Toutes les chaînes', Icons.menu_rounded),
+          ],
         ),
-        Expanded(
-          child: FocusTraversalGroup(child: _Programs(key: ValueKey(cur.id), channel: cur)),
+        ChipRow(
+          selected: '$day',
+          onTap: (d) {
+            setState(() => day = int.parse(d));
+            _zones.currentState?.forget();
+          },
+          items: [for (var d = 0; d <= maxDays; d++) ChipItem('$d', _dayLabel(DateTime(now.year, now.month, now.day - d)))],
         ),
       ],
+      body: _Programs(key: ValueKey(cur.$2.id), channel: cur.$2, name: cur.$1, day: day),
     );
   }
 }
 
-class _ChannelTile extends StatelessWidget {
-  final LiveChannel channel;
-  final bool selected;
-  final bool autofocus;
-  final VoidCallback onTap;
-  const _ChannelTile({required this.channel, required this.selected, required this.onTap, this.autofocus = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final days = channel.archiveDays > 0 ? channel.archiveDays : 7;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Focusable(
-        autofocus: autofocus,
-        radius: 10,
-        focusScale: 1.02,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(8),
-          color: selected ? C.accent.withValues(alpha: 0.22) : Colors.white.withValues(alpha: 0.03),
-          child: Row(
-            children: [
-              Container(
-                width: 64,
-                height: 38,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(6)),
-                child: NetImage(channel.logo, label: channel.name, fit: BoxFit.contain, cacheWidth: 160),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(channel.name,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text('$days jour${days > 1 ? 's' : ''} de replay', style: TextStyle(color: C.muted, fontSize: 12)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Jours + programmes d'une chaîne.
+/// Programmes d'une chaîne pour un jour.
 class _Programs extends StatefulWidget {
   final LiveChannel channel;
-  const _Programs({super.key, required this.channel});
+  final String name;
+  final int day;
+  const _Programs({super.key, required this.channel, required this.name, required this.day});
 
   @override
   State<_Programs> createState() => _ProgramsState();
@@ -155,7 +131,6 @@ class _Programs extends StatefulWidget {
 class _ProgramsState extends State<_Programs> {
   static final Map<String, (DateTime, List<EpgEntry>)> _cache = {};
   List<EpgEntry>? list;
-  int day = 0; // 0 = aujourd'hui, 1 = hier…
 
   @override
   void initState() {
@@ -185,8 +160,8 @@ class _ProgramsState extends State<_Programs> {
       PlayItem(
         kind: MediaKind.movie,
         key: 'replay:${c.id}:${e.start.millisecondsSinceEpoch}',
-        title: e.title.isEmpty ? c.name : e.title,
-        subtitle: '${c.name} · ${_dayLabel(e.start)} ${fmtHour(e.start)}',
+        title: e.title.isEmpty ? widget.name : e.title,
+        subtitle: '${widget.name} · ${_dayLabel(e.start)} ${fmtHour(e.start)}',
         image: c.logo,
         urls: api.replayUrls(c.id, e),
         meta: const {'type': 'replay'},
@@ -196,127 +171,37 @@ class _ProgramsState extends State<_Programs> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = isWide(context);
-    final maxDays = widget.channel.archiveDays > 0 ? widget.channel.archiveDays.clamp(1, 14) : 7;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    DateTime back(int n) => DateTime(today.year, today.month, today.day - n);
-    final dayStart = back(day), dayEnd = back(day - 1);
+    final now = DateTime.now(), day = widget.day;
+    final dayStart = DateTime(now.year, now.month, now.day - day), dayEnd = DateTime(now.year, now.month, now.day - day + 1);
     final items = (list ?? [])
         .where((e) => e.start.isBefore(now) && !e.start.isBefore(dayStart) && e.start.isBefore(dayEnd))
         .toList()
         .reversed
         .toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          height: 62,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: EdgeInsets.fromLTRB(wide ? 28 : 12, 14, 12, 4),
-            children: [
-              for (var d = 0; d <= maxDays; d++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Focusable(
-                    radius: 22,
-                    focusScale: 1.05,
-                    onTap: () => setState(() => day = d),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      alignment: Alignment.center,
-                      color: d == day ? Colors.white : Colors.white.withValues(alpha: 0.08),
-                      child: Text(_dayLabel(back(d)),
-                          style: TextStyle(
-                              color: d == day ? Colors.black : Colors.white70,
-                              shadows: d == day ? const [] : null,
-                              fontWeight: d == day ? FontWeight.w800 : FontWeight.w600)),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: list == null
-              ? const Center(child: CircularProgressIndicator())
-              : items.isEmpty
-                  ? const EmptyState(Icons.event_busy_rounded, 'Aucun programme en replay pour ce jour.')
-                  : ListView.builder(
-                      padding: EdgeInsets.fromLTRB(wide ? 28 : 12, 8, wide ? 28 : 12, 32),
-                      itemCount: items.length,
-                      itemBuilder: (_, i) {
-                        final e = items[i];
-                        final live = e.isNow;
-                        final ok = e.archive || live;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Focusable(
-                            radius: 10,
-                            focusScale: 1.01,
-                            onTap: ok ? () => _play(e) : null,
-                            child: Container(
-                              padding: const EdgeInsets.all(12),
-                              color: Colors.white.withValues(alpha: 0.05),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                    width: 64,
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(fmtHour(e.start),
-                                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                                        Text(fmtHour(e.end), style: TextStyle(color: C.muted, fontSize: 12)),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(e.title.isEmpty ? 'Programme' : e.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                                fontWeight: FontWeight.w700, color: ok ? Colors.white : Colors.white38)),
-                                        if (e.description.isNotEmpty)
-                                          Padding(
-                                            padding: const EdgeInsets.only(top: 3),
-                                            child: Text(e.description,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(color: C.muted, fontSize: 12.5)),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  if (live)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                      decoration:
-                                          BoxDecoration(color: C.danger, borderRadius: BorderRadius.circular(4)),
-                                      child: const Text('EN COURS',
-                                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900)),
-                                    )
-                                  else
-                                    Icon(ok ? Icons.play_circle_rounded : Icons.block_rounded,
-                                        color: ok ? C.accent : Colors.white24),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-        ),
-      ],
+    if (list == null) return const Center(child: CircularProgressIndicator());
+    if (items.isEmpty) return const EmptyState(Icons.event_busy_rounded, 'Aucun programme en replay pour ce jour.');
+    return LayoutBuilder(
+      builder: (context, box) => GridView.builder(
+        key: ValueKey('programmes-$day'),
+        addAutomaticKeepAlives: false,
+        cacheExtent: 260,
+        padding: EdgeInsets.fromLTRB(pageSide(context), 10, pageSide(context), 32),
+        gridDelegate: tileGrid(context, box),
+        itemCount: items.length,
+        itemBuilder: (_, i) {
+          final e = items[i], live = e.isNow, ok = e.archive || live;
+          return TvTile(
+            entry: e,
+            logo: widget.channel.logo,
+            name: widget.name,
+            title: e.title.isEmpty ? 'Programme' : e.title,
+            text: ok ? '${fmtHour(e.start)} · ${shortSpan(e.end.difference(e.start))}' : '${fmtHour(e.start)} · pas en replay',
+            live: live,
+            off: !ok,
+            onTap: ok ? () => _play(e) : null,
+          );
+        },
+      ),
     );
   }
 }

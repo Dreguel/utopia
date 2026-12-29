@@ -12,6 +12,7 @@ import '../core/genres.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
 import '../core/reco.dart';
+import '../core/shelves.dart';
 import '../core/models.dart';
 import '../core/platforms.dart';
 import 'details_screens.dart' show BlendedImage;
@@ -24,9 +25,11 @@ import '../core/watch_log.dart';
 import 'match_screen.dart';
 import 'matches_screen.dart';
 import 'quiz_screen.dart';
+import 'shell.dart';
 import 'year_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/list_menu.dart';
+import '../widgets/rail_list.dart';
 import '../widgets/snow.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -58,9 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (mounted && seq == _spotSeq) _spot.value = sp;
   }
 
-  // TV : ↑/↓ passent d'une ligne à l'autre en revenant sur la dernière vignette visitée (comme Netflix)
-  final Map<String, FocusNode> _railNodes = {};
-  final Map<String, FocusNode> _railLast = {};
+  // Boutons « Gérer », et boutons sous la grande image
   final Map<String, FocusNode> _actionNodes = {};
   FocusNode _actionNode(String k) => _actionNodes.putIfAbsent(k, () => FocusNode(debugLabel: 'action-$k'));
 
@@ -69,107 +70,22 @@ class _HomeScreenState extends State<HomeScreen> {
     _spotTimer?.cancel();
     _recoTimer?.cancel();
     _spot.dispose();
-    for (final n in [..._railNodes.values, ..._actionNodes.values]) {
+    for (final n in _actionNodes.values) {
       n.dispose();
     }
     super.dispose();
   }
 
-  /// Identifiants uniques des lignes (deux catégories peuvent avoir le même nom).
-  List<String> _railIds(List<Rail> rails) {
-    final seen = <String, int>{};
-    return [
-      for (final r in rails) '${r.title}#${seen[r.title] = (seen[r.title] ?? 0) + 1}',
-    ];
-  }
+  final _rows = GlobalKey<RailListState>();
 
-  FocusNode _railNode(String title) =>
-      _railNodes.putIfAbsent(title, () => FocusNode(debugLabel: 'ligne-$title', canRequestFocus: false, skipTraversal: true));
-
-  /// Vignettes d'une ligne (sans le bouton « Gérer »), si elle est construite.
-  List<FocusNode> _cardsOf(String title, FocusNode? action) => [
-        for (final n in _railNode(title).traversalDescendants)
-          if (n != action && n.canRequestFocus && n.context != null) n
-      ];
-
-  DateTime _lastRail = DateTime(2000);
-
-  void _showRail(String id) {
-    final ctx = _railNode(id).context;
-    final ro = ctx?.findRenderObject();
-    if (ctx == null || ro is! RenderBox || !ro.hasSize) return; // pas encore affichée
-    final now = DateTime.now();
-    final rapid = now.difference(_lastRail) < const Duration(milliseconds: 200);
-    _lastRail = now;
-    Scrollable.ensureVisible(
-      ctx,
-      alignment: 0,
-      duration: rapid ? Duration.zero : Look.cur.dur(200),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  String _shape = '';
-
-  /// Une ligne apparaît ou disparaît au-dessus (recommandations, listes…) : la vignette choisie reste à l'écran.
-  void _keepInView(List<String> ids) {
-    final shape = ids.join('|');
-    if (shape == _shape) return;
-    final first = _shape.isEmpty;
-    _shape = shape;
-    if (first) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final id = ids.where((i) => _railNodes[i]?.hasFocus ?? false).firstOrNull;
-      if (id == null) return;
-      _lastRail = DateTime.now(); // sans glisser : la page se remet en place d'un coup
-      _showRail(id);
-    });
-  }
-
-  bool _moved = false; // la télécommande a déjà servi sur l'accueil
-  String? _top;
-
-  /// À l'ouverture, les lignes arrivent au fur et à mesure (Top 10 après les récents) : tant qu'on
-  /// n'a pas bougé, la sélection reste en haut de la page.
-  void _stayOnTop(List<Rail> rails, List<String> ids) {
-    _keepInView(ids);
-    if (_moved || ids.isEmpty || ids.first == _top) return;
-    _top = ids.first;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final pf = FocusManager.instance.primaryFocus;
-      final free = pf is FocusScopeNode || _railNodes.values.any((n) => n.hasFocus);
-      if (mounted && !_moved && free && (ModalRoute.of(context)?.isCurrent ?? true)) _goRail(0, rails, ids);
-    });
-  }
-
-  bool _goRail(int k, List<Rail> rails, List<String> ids) {
-    if (k < 0 || k >= rails.length) return true; // plus de ligne : on reste où on est (au lieu de partir dans le menu)
-    final cards = _cardsOf(ids[k], rails[k].actionNode);
-    if (cards.isEmpty) return false; // pas encore construite : défilement normal
-    final last = _railLast[ids[k]];
-    (last != null && cards.contains(last) ? last : cards.first).requestFocus();
-    return true;
-  }
-
-  KeyEventResult _railKey(int i, KeyEvent e, List<Rail> rails, List<String> ids) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
-    _moved = true;
-    final k = e.logicalKey;
-    if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
-    final pf = FocusManager.instance.primaryFocus;
-    final action = rails[i].actionNode;
-    final onAction = action != null && action.hasPrimaryFocus;
-    if (pf != null && !onAction) _railLast[ids[i]] = pf;
-    // ↑ depuis une vignette d'une ligne avec « Gérer » : d'abord le bouton
-    if (k == LogicalKeyboardKey.arrowUp && action != null && !onAction && action.context != null) {
-      action.requestFocus();
-      return KeyEventResult.handled;
+  /// ↑ depuis la première ligne : les boutons de la grande image, sinon le menu.
+  bool _above() {
+    final n = _actionNode('lire');
+    if (_spot.value?.play != null && n.context != null) {
+      n.requestFocus();
+      return true;
     }
-    final up = k == LogicalKeyboardKey.arrowUp;
-    // ↓ depuis « Gérer » : les vignettes de la même ligne
-    final ok = _goRail(up ? i - 1 : (onAction ? i : i + 1), rails, ids);
-    return ok ? KeyEventResult.handled : KeyEventResult.ignored;
+    return Shell.toMenu();
   }
 
   int _version = -1;
@@ -413,15 +329,15 @@ class _HomeScreenState extends State<HomeScreen> {
             : null;
 
         final align = wide ? 0.26 : 0.5;
-        Widget moviePoster(Movie m, {bool autofocus = false}) => PosterCard(
+        Widget moviePoster(Movie m, {bool autofocus = false, bool tag = true}) => PosterCard(
               width: pw,
               autofocus: autofocus,
               scrollAlignment: align,
               title: m.name,
               image: m.poster,
-              badge: m.rating > 0 ? '★ ${m.rating.toStringAsFixed(1)}' : '',
+              sub: posterNote(m.year, m.rating),
               watched: s.isWatched('movie:${m.id}'),
-              tag: movieTag(m),
+              tag: tag ? movieTag(m) : null,
               onTap: () => Menus.openMovie(context, m),
               onLongPress: () => Menus.movie(context, m),
               onFocus: movieSpot(m),
@@ -432,6 +348,7 @@ class _HomeScreenState extends State<HomeScreen> {
               scrollAlignment: align,
               title: x.name,
               image: x.poster,
+              sub: posterNote(x.year, x.rating),
               tag: seriesTag(x),
               onTap: () => Menus.openSeries(context, x),
               onLongPress: () => Menus.series(context, x),
@@ -458,8 +375,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: wideW,
                   scrollAlignment: align,
                   autofocus: first('continue', i),
-                  onFocus: spotOn(() => _Spot.resume(e.value)),
-                  title: asStr(e.value['title']),
+                  onFocus: spotOn(() => _Spot.resume(e.key, e.value)),
+                  title: shortTitle(asStr(e.value['title'])),
                   subtitle: asStr(e.value['sub']).isNotEmpty
                       ? asStr(e.value['sub'])
                       : 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}',
@@ -527,7 +444,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     autofocus: first(id, i),
                     scrollAlignment: align,
                     onFocus: spotOn(() => _Spot.channel(row[i])),
-                    title: row[i].name,
+                    title: LiveShelves.cleanName(row[i].name),
                     image: row[i].logo,
                     fit: BoxFit.contain,
                     onTap: () => Launcher.playChannels(context, row, i),
@@ -596,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 return _GameCard(
                   width: wideW,
                   title: f.title,
-                  text: '${live ? 'En direct' : fmtHour(f.start)}  ·  ${f.on.first.$1.name}',
+                  text: '${live ? 'En direct' : fmtHour(f.start)}  ·  ${LiveShelves.cleanName(f.on.first.$1.name)}',
                   icon: live ? Icons.sensors_rounded : Icons.emoji_events_rounded,
                   color: live ? const Color(0xFFB91C1C) : const Color(0xFF14532D),
                   scrollAlignment: align,
@@ -639,7 +556,7 @@ class _HomeScreenState extends State<HomeScreen> {
               count: show('newmovies') ? recentMovies.length : 0,
               itemWidth: pw,
               height: posterH,
-              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i)),
+              builder: (_, i) => moviePoster(recentMovies[i], autofocus: first('newmovies', i), tag: false),
             ),
             Rail(
               title: 'Séries mises à jour',
@@ -692,43 +609,21 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               if (banner) Positioned.fill(child: RepaintBoundary(child: _SpotBackground(spot: _spot))),
               Positioned.fill(child: banner && Look.cur.falling ? const SnowLayer(front: true) : const SizedBox.shrink()),
-              Column(
+              SafeArea(
+                top: false,
+                bottom: false,
+                child: Column(
                 children: [
                   if (banner)
                     SizedBox(
-                      height: math.max(200, MediaQuery.sizeOf(context).height * 0.42),
-                      child: RepaintBoundary(child: _SpotInfo(spot: _spot)),
+                      height: math.max(232, MediaQuery.sizeOf(context).height * 0.46),
+                      child: _SpotInfo(spot: _spot, play: _actionNode('lire'), info: _actionNode('infos'), onDown: () => _rows.currentState?.go(0) ?? false),
                     )
                   else
-                    SizedBox(height: MediaQuery.paddingOf(context).top + 12),
-                  Expanded(
-                    child: RepaintBoundary(
-                      child: Builder(builder: (context) {
-                        final tvRails = [for (final w in rails) if (w is Rail && w.count > 0) w];
-                        final ids = _railIds(tvRails);
-                        _stayOnTop(tvRails, ids);
-                        return ListView(
-                          padding: const EdgeInsets.only(bottom: 40),
-                          cacheExtent: s.fades ? 900 : 500,
-                          children: [
-                            for (var i = 0; i < tvRails.length; i++)
-                              Focus(
-                                // Clé = titre : quand une ligne apparaît (Top 10…), les autres gardent leur position
-                                key: ValueKey(ids[i]),
-                                focusNode: _railNode(ids[i]),
-                                onKeyEvent: (_, e) => _railKey(i, e, tvRails, ids),
-                                // Ligne atteinte : on la cale en haut, titre compris (jamais coupé)
-                                onFocusChange: (f) {
-                                  if (f) _showRail(ids[i]);
-                                },
-                                child: NearestScrollOnly(child: tvRails[i]),
-                              ),
-                          ],
-                        );
-                      }),
-                    ),
-                  ),
+                    SizedBox(height: MediaQuery.paddingOf(context).top + Shell.bar + 4),
+                  Expanded(child: RepaintBoundary(child: RailList(key: _rows, rails: rails.whereType<Rail>().toList(), onTop: _above))),
                 ],
+                ),
               ),
             ],
           );
@@ -739,7 +634,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             if (heroes.isNotEmpty) _HeroCarousel(items: heroes),
             if (heroes.isEmpty) SizedBox(height: MediaQuery.paddingOf(context).top + 64),
-            for (final (i, id) in _railIds(rails.cast<Rail>()).indexed) KeyedSubtree(key: ValueKey(id), child: rails[i]),
+            for (final (i, r) in rails.cast<Rail>().indexed) KeyedSubtree(key: ValueKey('${r.title}#${rails.take(i).cast<Rail>().where((x) => x.title == r.title).length}'), child: r),
           ],
         );
       },
@@ -793,7 +688,14 @@ class _Spot {
   final String plot;
   final double? progress;
 
+  /// Boutons sous la grande image : lancer, et la fiche.
+  final String playLabel;
+  final void Function(BuildContext)? play, info;
+
   const _Spot({
+    this.playLabel = 'Regarder',
+    this.play,
+    this.info,
     required this.kicker,
     required this.title,
     required this.image,
@@ -810,6 +712,9 @@ class _Spot {
     final date = info?.releaseDate ?? '';
     final rating = (info?.rating ?? 0) > 0 ? info!.rating : m.rating;
     return _Spot(
+      play: (c) => Launcher.playMovie(c, m),
+      info: (c) => Menus.openMovie(c, m),
+      playLabel: AppState.I.progressFor('movie:${m.id}') != null && !AppState.I.isWatched('movie:${m.id}') ? 'Reprendre' : 'Regarder',
       kicker: 'FILM',
       title: showTitle(m.name),
       image: art.isNotEmpty ? art : m.poster,
@@ -825,20 +730,37 @@ class _Spot {
   }
 
   factory _Spot.series(Series x) => _Spot(
+        play: (c) => Menus.openSeries(c, x),
+        playLabel: 'Voir la série',
         kicker: 'SÉRIE',
         title: showTitle(x.name),
         image: x.backdrop.isNotEmpty ? x.backdrop : x.poster,
         landscape: x.backdrop.isNotEmpty,
-        meta: [if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', if (x.year.isNotEmpty) x.year, if (x.genre.isNotEmpty) x.genre]
+        meta: [if (x.rating > 0) '★ ${x.rating.toStringAsFixed(1)}', if (yearOf(x.year).isNotEmpty) yearOf(x.year), if (x.genre.isNotEmpty) x.genre]
             .join('   ·   '),
         plot: x.plot,
       );
 
-  factory _Spot.resume(Map<String, dynamic> m) {
+  factory _Spot.resume(String key, Map<String, dynamic> m) {
     final pos = asInt(m['pos']);
     final dur = math.max(1, asInt(m['dur']));
     final art = continueArt(m);
     return _Spot(
+      play: (c) => Launcher.resume(c, key, m),
+      playLabel: 'Reprendre',
+      // Cherché au moment d'appuyer : à l'ouverture, le catalogue n'est pas encore là
+      info: m['type'] == 'drive'
+          ? null
+          : (c) {
+              final film = m['type'] == 'movie' ? Launcher.findMovie(asInt(m['id'])) : null, serie = film == null ? Launcher.findSeries(asInt(m['seriesId'])) : null;
+              if (film != null) {
+                Menus.openMovie(c, film);
+              } else if (serie != null) {
+                Menus.openSeries(c, serie);
+              } else {
+                showToast(c, "Ce titre n'est plus dans ton abonnement", icon: Icons.info_outline_rounded);
+              }
+            },
       kicker: 'REPRENDRE',
       title: showTitle(asStr(m['title'])),
       image: art.$1,
@@ -849,7 +771,7 @@ class _Spot {
     );
   }
 
-  factory _Spot.channel(LiveChannel c) => _Spot(kicker: 'EN DIRECT', title: c.name, image: c.logo, meta: c.num > 0 ? 'Chaîne ${c.num}' : '');
+  factory _Spot.channel(LiveChannel c) => _Spot(play: (x) => Launcher.playChannels(x, [c], 0), kicker: 'EN DIRECT', title: LiveShelves.cleanName(c.name), image: c.logo, meta: c.num > 0 ? 'Chaîne ${c.num}' : '');
 }
 
 /// Image d'un titre en cours : image paysage si on en a une, sinon l'affiche (portrait = vrai).
@@ -895,8 +817,8 @@ class _SpotBackground extends StatelessWidget {
                       Positioned(
                         right: 0,
                         top: 0,
-                        width: size.width * 0.66,
-                        height: size.height * 0.62,
+                        width: size.width * 0.78,
+                        height: size.height * 0.7,
                         child: flat
                             ? BlendedImage(image: sp.image, title: sp.title, side: 0.78)
                             : _KenBurns(
@@ -905,9 +827,9 @@ class _SpotBackground extends StatelessWidget {
                       )
                     else if (sp.image.isNotEmpty && sp.kicker != 'EN DIRECT')
                       Positioned(
-                        right: 48,
-                        top: 26,
-                        height: size.height * 0.42 - 40,
+                        right: 60,
+                        top: Shell.bar + 6,
+                        height: size.height * 0.46 - Shell.bar - 14,
                         child: AspectRatio(
                           aspectRatio: 2 / 3,
                           child: Container(
@@ -923,7 +845,7 @@ class _SpotBackground extends StatelessWidget {
                     else if (sp.image.isNotEmpty)
                       Positioned(
                         right: 60,
-                        top: 40,
+                        top: Shell.bar + 12,
                         width: 260,
                         height: 146,
                         child: Container(
@@ -987,78 +909,121 @@ class _SpotBackground extends StatelessWidget {
 
 class _SpotInfo extends StatelessWidget {
   final ValueNotifier<_Spot?> spot;
-  const _SpotInfo({required this.spot});
+  final FocusNode play, info;
+  final bool Function() onDown;
+  const _SpotInfo({required this.spot, required this.play, required this.info, required this.onDown});
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    switch (e.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        onDown();
+      case LogicalKeyboardKey.arrowUp:
+        if (e is KeyDownEvent) Shell.toMenu();
+      case LogicalKeyboardKey.arrowLeft:
+        play.requestFocus();
+      case LogicalKeyboardKey.arrowRight:
+        if (info.context != null) info.requestFocus();
+      default:
+        return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<_Spot?>(
-      valueListenable: spot,
-      builder: (context, sp, _) {
-        if (sp == null) return const SizedBox.shrink();
-        final w = MediaQuery.sizeOf(context).width;
-        return LayoutBuilder(builder: (context, box) {
-        // Petite hauteur (box 1080p, texte agrandi…) : moins de lignes, pour ne jamais
-        // déborder sur le titre de la première ligne
-        final h = box.maxHeight / MediaQuery.textScalerOf(context).scale(1);
-        final titleLines = h >= 240 ? 2 : 1;
-        final plotLines = h >= 300 ? 3 : h >= 260 ? 2 : h >= 220 ? 1 : 0;
-        return ClipRect(child: SoftSwitcher(
-          child: Align(
-            key: ValueKey(sp.title + sp.kicker),
-            alignment: Alignment.bottomLeft,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(34, 20, 20, 10),
-              child: SizedBox(
-                width: math.min(560, w * 0.5),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(sp.kicker,
-                        style: TextStyle(
-                            color: C.accent2, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 2.2)),
-                    const SizedBox(height: 6),
-                    Text(
-                      sp.title,
-                      maxLines: titleLines,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -0.8),
-                    ),
-                    if (sp.meta.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(sp.meta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFFD5D5E0), fontWeight: FontWeight.w600, fontSize: 13.5)),
-                    ],
-                    if (sp.progress != null) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: 240,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(2),
-                          child: LinearProgressIndicator(
-                            value: sp.progress, minHeight: 3, color: C.progress, backgroundColor: Colors.white24),
+  Widget build(BuildContext context) => ValueListenableBuilder<_Spot?>(
+        valueListenable: spot,
+        builder: (context, sp, _) {
+          if (sp == null) return const SizedBox.shrink();
+          final w = MediaQuery.sizeOf(context).width, side = pageSide(context);
+          return LayoutBuilder(builder: (context, box) {
+            // Petite hauteur (box 1080p, texte agrandi…) : moins de lignes, pour ne jamais déborder
+            final h = (box.maxHeight - Shell.bar - 58) / MediaQuery.textScalerOf(context).scale(1);
+            final long = sp.title.length > 26;
+            final titleLines = long && h >= 110 ? 2 : 1, plotLines = h >= 190 ? 2 : h >= 150 && titleLines == 1 ? 2 : 0;
+            return ClipRect(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(side, Shell.bar, side, 4),
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Flexible(
+                    child: SoftSwitcher(
+                      child: Align(
+                        key: ValueKey(sp.title + sp.kicker),
+                        alignment: Alignment.bottomLeft,
+                        child: SizedBox(
+                          width: math.min(620, w * 0.52),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  sp.title,
+                                  maxLines: titleLines,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: long ? 32 : 40, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -1),
+                                ),
+                              ),
+                              if (sp.meta.isNotEmpty) ...[
+                                const SizedBox(height: 7),
+                                Text(sp.meta,
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFD5DAE3), fontWeight: FontWeight.w600, fontSize: 13.5)),
+                              ],
+                              if (sp.plot.isNotEmpty && plotLines > 0) ...[
+                                const SizedBox(height: 7),
+                                Text(sp.plot,
+                                    maxLines: plotLines, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFA7AEBB), fontSize: 13.5, height: 1.35)),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
-                    ],
-                    if (sp.plot.isNotEmpty && plotLines > 0) ...[
-                      const SizedBox(height: 10),
-                      Text(sp.plot,
-                          maxLines: plotLines,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Color(0xFFA9A9B8), fontSize: 13.5, height: 1.4)),
-                    ],
-                  ],
-                ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Toujours la même hauteur : la page ne saute pas d'un titre à l'autre
+                  SizedBox(
+                    height: 40,
+                    child: sp.play == null
+                        ? null
+                        : Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onKeyEvent: _key,
+                            child: Row(children: [
+                              _HeroButton(sp.playLabel, node: play, main: true, onTap: () => sp.play!(context)),
+                              if (sp.info != null) ...[const SizedBox(width: 10), _HeroButton('Infos', node: info, onTap: () => sp.info!(context))],
+                            ]),
+                          ),
+                  ),
+                ]),
               ),
-            ),
-          ),
-        ));
-        });
-      },
-    );
-  }
+            );
+          });
+        },
+      );
+}
+
+class _HeroButton extends StatelessWidget {
+  final String label;
+  final FocusNode node;
+  final bool main;
+  final VoidCallback onTap;
+  const _HeroButton(this.label, {required this.node, required this.onTap, this.main = false});
+
+  @override
+  Widget build(BuildContext context) => Focusable(
+        focusNode: node,
+        radius: 20,
+        focusScale: 1.05,
+        onTap: onTap,
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 22),
+          color: main ? C.button : const Color(0x38FFFFFF),
+          child: Center(widthFactor: 1, child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: main ? C.buttonText : Colors.white, shadows: main ? const [] : null))),
+        ),
+      );
 }
 
 /// Chaînes récentes : retirer une chaîne ou tout effacer.
@@ -1081,7 +1046,7 @@ Future<void> _manageRecents(BuildContext context) => _manageSheet(
                     decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(6)),
                     child: NetImage(c.logo, label: c.name, fit: BoxFit.contain, cacheWidth: 160),
                   ),
-                  title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(LiveShelves.cleanName(c.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                   trailing: Icon(Icons.close_rounded, color: C.muted),
                   onTap: () => s.removeRecentChannel(c.id),
                 ),
@@ -1110,7 +1075,7 @@ Future<void> _manageContinue(BuildContext context) => _manageSheet(
                   child: NetImage(asStr(e.value['image']), label: asStr(e.value['title']), cacheWidth: 160),
                 ),
               ),
-              title: Text(asStr(e.value['title']), maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(shortTitle(asStr(e.value['title'])), maxLines: 1, overflow: TextOverflow.ellipsis),
               subtitle: Text(
                 asStr(e.value['sub']).isNotEmpty ? asStr(e.value['sub']) : '${(pos * 100 / dur).round()} % vu',
                 maxLines: 1,
@@ -1296,7 +1261,7 @@ class _Hero extends StatelessWidget {
       final s = item as Series;
       title = showTitle(s.name);
       image = s.backdrop.isNotEmpty ? s.backdrop : s.poster;
-      meta = ['Série', if (s.year.isNotEmpty) s.year, if (s.genre.isNotEmpty) s.genre].join('  ·  ');
+      meta = ['Série', if (yearOf(s.year).isNotEmpty) yearOf(s.year), if (s.genre.isNotEmpty) s.genre].join('  ·  ');
     }
 
       // Téléphone : grande carte-affiche arrondie sur fond d'ambiance (façon Netflix mobile)

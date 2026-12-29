@@ -252,7 +252,8 @@ class TitleGrid extends StatelessWidget {
               scrollAlignment: .92, // le haut de la page reste visible sur la première rangée
               title: m?.name ?? x!.name,
               image: m?.poster ?? x!.poster,
-              badge: badge != null ? badge!(i) : r > 0 ? '★ ${r.toStringAsFixed(1)}' : '',
+              badge: badge?.call(i) ?? '',
+              sub: posterNote(m?.year ?? x!.year, r),
               watched: m != null && AppState.I.isWatched('movie:${m.id}'),
               onTap: () => m != null ? Menus.openMovie(context, m) : Menus.openSeries(context, x!),
               onLongPress: () => m != null ? Menus.movie(context, m) : Menus.series(context, x!),
