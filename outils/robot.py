@@ -215,7 +215,7 @@ def e_envoi():
     if not TV: return 'la TV seulement'
     import hashlib
     ordre('fermer'); time.sleep(3); adb('forward', 'tcp:47811', 'tcp:47811')
-    cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
+    cle = hashlib.sha256(('utopia-tv|http://10.0.2.2:8099|essai|' + etat()['passe']).encode()).hexdigest()
     def dit(chemin, corps=None, c=cle):
         q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': c})
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
@@ -239,7 +239,7 @@ def e_telephone():
     """Le téléphone pilote toute l'appli : flèches, OK, clavier, retour, son ; et le lecteur de Groot"""
     if not TV: return 'la TV seulement'
     import hashlib
-    ordre('fermer'); time.sleep(2); adb('forward', 'tcp:47811', 'tcp:47811'); cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
+    ordre('fermer'); time.sleep(2); adb('forward', 'tcp:47811', 'tcp:47811'); cle = hashlib.sha256(('utopia-tv|http://10.0.2.2:8099|essai|' + etat()['passe']).encode()).hexdigest()
     def dit(chemin, corps=None):
         q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': cle})
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
@@ -275,7 +275,10 @@ def e_match():
         for _ in range(3): # le simulateur perd parfois un geste
             sh('input swipe 400 1100 1050 1130 350'); time.sleep(5)
             if any(t.startswith('2 / ') for t in textes()): break
-        attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
+        attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5)
+        for _ in range(3):
+            sh('input swipe 700 1100 60 1150 300'); time.sleep(4)
+            if any(t.startswith('3 / ') for t in textes()): break
     attendre('la troisième carte', lambda e: any(t.startswith('3 / ') for t in textes(e)), 15); photo('match_2'); ordre('fermer')
 def e_synchro():
     """Synchro : créer un code (vrai serveur), l'écran relié, puis tout effacer"""
@@ -445,7 +448,7 @@ def e_endurance():
 def e_v2():
     """Toutes les pages de la V2, vues comme à la télé ou au téléphone"""
     if TV:
-        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil')
+        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil'); verifie('Gérer' not in ou(), f'à l’ouverture, sélection sur : {ou()}')
         def page(n):
             if 'Non merci' in ou(): touche('ok', pause=1.5)
             touche('retour', pause=2.5); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')

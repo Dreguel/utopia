@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -30,6 +32,8 @@ class RailListState extends State<RailList> {
 
   @override
   void dispose() {
+    _retry?.cancel();
+    FocusManager.instance.removeListener(_watch);
     for (final n in _nodes.values) {
       n.dispose();
     }
@@ -63,6 +67,7 @@ class RailListState extends State<RailList> {
 
   bool _moved = false; // la télécommande a déjà servi ici
   String? _top;
+  Timer? _retry;
 
   /// À l'ouverture, les lignes arrivent au fur et à mesure (Top 10 après les récents) : tant qu'on
   /// n'a pas bougé, la sélection reste en haut de la page.
@@ -70,11 +75,29 @@ class RailListState extends State<RailList> {
     _keepInView();
     if (_moved || _ids.isEmpty || _ids.first == _top) return;
     _top = _ids.first;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final pf = FocusManager.instance.primaryFocus;
-      final free = pf is FocusScopeNode || _nodes.values.any((n) => n.hasFocus);
-      if (mounted && !_moved && free && (ModalRoute.of(context)?.isCurrent ?? true)) go(0);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _first());
+  }
+
+  /// La première vignette, dès qu'elle existe (sur un appareil lent, elle peut arriver après son titre).
+  void _first([int tries = 30]) {
+    final pf = FocusManager.instance.primaryFocus;
+    final free = pf is FocusScopeNode || _nodes.values.any((n) => n.hasFocus);
+    if (!mounted || _moved || !free || !(ModalRoute.of(context)?.isCurrent ?? true) || go(0) || tries == 0) return;
+    _retry?.cancel();
+    _retry = Timer(const Duration(milliseconds: 100), () => _first(tries - 1));
+  }
+
+  /// Sans avoir touché à rien, la sélection ne reste jamais sur « Gérer » : c'est la première vignette.
+  void _watch() {
+    if (_moved || !mounted) return;
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf != null && _rails.any((r) => !r.more && r.actionNode == pf)) WidgetsBinding.instance.addPostFrameCallback((_) => _first());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_watch);
   }
 
   String _shape = '';

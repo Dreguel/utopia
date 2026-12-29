@@ -117,6 +117,7 @@ Map<String, dynamic> _etat() {
         : {'nom': f.debugLabel ?? '', 'textes': lus, 'fige': f is FocusScopeNode, if (zone != null) 'zone': [zone.left.round(), zone.top.round(), zone.width.round(), zone.height.round()]},
     'erreurs': ErrorLog.entries,
     'details': _details.take(12).toList(),
+    'passe': AppState.I.current?.password ?? '',
     'catalogue': {'films': AppState.I.movieById.length, 'series': AppState.I.seriesById.length, 'chaines': AppState.I.channelById.length},
     'progression': AppState.I.progress,
     if (_lecteur != null) 'lecteur': _lecture(_lecteur),

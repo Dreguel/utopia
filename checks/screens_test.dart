@@ -761,6 +761,16 @@ void main() {
       });
 
       if (d.tv) {
+        testWidgets('ouverture : jamais sur « Gérer », toujours sur la première vignette', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const HomeScreen());
+          Focus.of(tester.element(find.text('Gérer').first)).requestFocus();
+          await settle(tester, 6);
+          final pf = FocusManager.instance.primaryFocus!;
+          expect(find.descendant(of: find.byElementPredicate((e) => e == pf.context), matching: find.text('Gérer')), findsNothing);
+          expect(pf.ancestors.any((n) => n.debugLabel == 'ligne-continue'), isTrue);
+        });
+
         testWidgets('ouverture : sélection sur le Top 10, films du Drive absents des récents', (tester) async {
           await setDevice(tester, d);
           final s = AppState.I, progress = s.progress;

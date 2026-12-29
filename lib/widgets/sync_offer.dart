@@ -41,7 +41,7 @@ Future<bool> offerSync(BuildContext context) async {
   await showPanel(
     context,
     title: found.isEmpty ? 'UTOPIA sur un autre appareil ?' : 'On reprend où tu en étais ?',
-    subtitle: found.isEmpty ? 'Films commencés, Ma liste et avis, les mêmes partout' : 'Tes films commencés, Ma liste et tes avis arrivent ici, dans le profil « ${s.profile.name} »',
+    subtitle: found.isEmpty ? 'Films commencés, Ma liste et avis, les mêmes partout' : 'Films commencés, Ma liste et avis arrivent ici',
     sections: [
       PanelSection('', [
         for (final f in found)
