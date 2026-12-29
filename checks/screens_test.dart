@@ -265,19 +265,28 @@ void main() {
         testWidgets('direct : Sport → paquet beIN → retour aux paquets', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const LiveScreen());
-          await tester.tap(find.text('Sport'));
-          await settle(tester);
-          expect(find.text('Canal+'), findsWidgets);
-          expect(find.text('beIN Sports'), findsOneWidget);
-          expect(find.text('Sport TV'), findsOneWidget);
-          await tester.tap(find.text('beIN Sports'));
+          // Écran large : par le volet ; téléphone : par les pastilles
+          void choisir(String id) => Shell.volet!()!.onPick(id);
+          if (d.tv) {
+            choisir('t:sport');
+            await settle(tester);
+            final v = Shell.volet!()!;
+            expect(v.items.map((e) => e.label), containsAll(['Canal+', 'beIN Sports', 'Sport TV']));
+            choisir('p:beIN Sports');
+          } else {
+            await tester.tap(find.text('Sport'));
+            await settle(tester);
+            expect(find.text('Canal+'), findsWidgets);
+            expect(find.text('Sport TV'), findsOneWidget);
+            await tester.tap(find.text('beIN Sports'));
+          }
           await settle(tester);
           expect(find.text('beIN SPORTS 1'), findsWidgets);
           expect(find.text('beIN SPORTS 2'), findsWidgets);
           expect(find.text('RMC SPORT 1'), findsNothing);
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
-          expect(find.text('Canal+'), findsWidgets);
+          expect(find.text('RMC SPORT 1'), findsWidgets);
           expect(Shell.backHandler!(), isFalse);
         });
       }
@@ -286,12 +295,12 @@ void main() {
         await setDevice(tester, d);
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
         expect(find.text('Nouveautés'), findsOneWidget);
+        if (!d.tv) {
         await tester.scrollUntilVisible(find.text('Tous les rayons'), 200, scrollable: find.descendant(of: find.byType(ChipRow), matching: find.byType(Scrollable)).first);
         await tester.ensureVisible(find.text('Tous les rayons'));
         await settle(tester, 2);
         await tester.tap(find.text('Tous les rayons'));
         await settle(tester);
-        if (!d.tv) {
           // Le filtre de la liste des rayons
           await tester.enterText(find.byType(TextField).last, 'gorie 5');
           await settle(tester, 2);

@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -539,6 +540,17 @@ class GlassBadge extends StatelessWidget {
 Widget _touch(VoidCallback onTap, VoidCallback? onLongPress, Widget child) => Native.isTv
     ? child
     : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, onLongPress: onLongPress, child: child);
+
+/// Une icône devient l'autre : fondu, flou et petite pulsation (cœur vide → cœur plein), jamais un échange sec.
+Widget iconMorph(Widget child, Animation<double> a) => AnimatedBuilder(
+      animation: a,
+      child: child,
+      builder: (_, c) {
+        final v = a.value.clamp(0.0, 1.0), blur = (1 - v) * 3;
+        final icon = Transform.scale(scale: .6 + .4 * a.value, child: Opacity(opacity: v, child: c));
+        return blur < .1 ? icon : ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: icon);
+      },
+    );
 
 /// Petite ligne sous une affiche : « 2024  ·  ★ 7.5 ».
 String posterNote(String year, double rating) =>
