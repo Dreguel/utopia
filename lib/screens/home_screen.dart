@@ -513,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 return _GameCard(
                   width: wideW,
                   title: f.title,
-                  text: '${live ? 'En direct' : fmtHour(f.start)}  ·  ${f.on.first.$1.name}',
+                  text: '${live ? 'En direct' : fmtHour(f.start)}  ·  ${LiveShelves.cleanName(f.on.first.$1.name)}',
                   icon: live ? Icons.sensors_rounded : Icons.emoji_events_rounded,
                   color: live ? const Color(0xFFB91C1C) : const Color(0xFF14532D),
                   scrollAlignment: align,
@@ -1042,7 +1042,7 @@ Future<void> _manageRecents(BuildContext context) => _manageSheet(
                     decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(6)),
                     child: NetImage(c.logo, label: c.name, fit: BoxFit.contain, cacheWidth: 160),
                   ),
-                  title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(LiveShelves.cleanName(c.name), maxLines: 1, overflow: TextOverflow.ellipsis),
                   trailing: Icon(Icons.close_rounded, color: C.muted),
                   onTap: () => s.removeRecentChannel(c.id),
                 ),

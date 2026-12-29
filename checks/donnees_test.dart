@@ -65,7 +65,7 @@ void main() {
       'BOX OFFICE 2026': 'decouvrir / Box-office',
       'OSCARS 2025': 'decouvrir / Films primés',
       'NETFLIX SERIES': 'plateformes / Netflix',
-      'SÉRIES (Netflix | Prime | Disney)': 'autres / Netflix prime disney',
+      'SÉRIES (Netflix | Prime | Disney)': 'autres / Netflix Prime Disney',
       'ANIMES VOSTFR': 'genres / Animés japonais',
       'DESSINS ANIMÉS': 'genres / Animation',
       'PT | FILMES AÇÃO': 'pays / Portugal',

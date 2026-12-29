@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_state.dart';
 import 'errors.dart';
 import 'models.dart';
+import 'shelves.dart';
 import 'native.dart';
 import 'theme.dart' show fmtHour;
 
@@ -89,13 +90,13 @@ class Reminders extends ChangeNotifier {
   /// Pose ou retire. Répond vrai si le rappel est maintenant posé.
   Future<bool> toggle(LiveChannel c, EpgEntry e) async {
     await load();
-    final r = Reminder(c.id, c.name, e.title, e.start, e.end);
+    final r = Reminder(c.id, LiveShelves.cleanName(c.name), e.title, e.start, e.end);
     final had = list.any((x) => x.key == r.key);
     list.removeWhere((x) => x.key == r.key);
     if (!had) {
       list.add(r);
       list.sort((a, b) => a.start.compareTo(b.start));
-      unawaited(Native.notifyAt(_id(r), e.title, 'Maintenant sur ${c.name}', e.start.subtract(before)));
+      unawaited(Native.notifyAt(_id(r), e.title, 'Maintenant sur ${LiveShelves.cleanName(c.name)}', e.start.subtract(before)));
     } else {
       unawaited(Native.cancelNotify(_id(r)));
     }

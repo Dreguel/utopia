@@ -175,7 +175,7 @@ class _GuideScreenState extends State<GuideScreen> with SingleTickerProviderStat
       return;
     }
     final set = Reminders.I.has(c.id, e.start);
-    showPanel(context, title: e.title, subtitle: '${c.name} · ${Reminders.when(e.start)}', sections: [
+    showPanel(context, title: e.title, subtitle: '${LiveShelves.cleanName(c.name)} · ${Reminders.when(e.start)}', sections: [
       PanelSection('', [
         PanelOption(
           label: set ? 'Enlever le rappel' : 'Me le rappeler',
@@ -249,9 +249,9 @@ class _GuideScreenState extends State<GuideScreen> with SingleTickerProviderStat
                         builder: (_, __) {
                           final e = _current;
                           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(e?.title ?? channels[row].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: _tv ? 21 : 17, fontWeight: FontWeight.w800)),
+                            Text(e?.title ?? LiveShelves.cleanName(channels[row].name), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: _tv ? 21 : 17, fontWeight: FontWeight.w800)),
                             const SizedBox(height: 2),
-                            Text(e == null ? 'Pas de programme connu' : '${fmtHour(e.start)} – ${fmtHour(e.end)}  ·  ${channels[row].name}',
+                            Text(e == null ? 'Pas de programme connu' : '${fmtHour(e.start)} – ${fmtHour(e.end)}  ·  ${LiveShelves.cleanName(channels[row].name)}',
                                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: C.accent2, fontSize: 13, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 3),
                             if ((e?.description ?? '').isNotEmpty)
@@ -379,7 +379,7 @@ class _GuideRow extends StatelessWidget {
                 : Row(children: [
                     SizedBox(width: 46, child: NetImage(channel.logo, fit: BoxFit.contain, label: channel.name, cacheWidth: 120)),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(channel.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.15, fontWeight: FontWeight.w700))),
+                    Expanded(child: Text(LiveShelves.cleanName(channel.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.15, fontWeight: FontWeight.w700))),
                   ]),
           ),
         ),

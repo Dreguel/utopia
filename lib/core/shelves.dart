@@ -58,7 +58,7 @@ class Shelves {
   /// « FR | FILMS COMÉDIE (MULTI) » → « Comédie ».
   static String clean(String raw) {
     var s = raw.replaceFirst(_lead, '').replaceAll(_noise, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
-    s = s.replaceFirst(_kind, '').replaceAll(RegExp(r'^[\s\-–:/,.]+|[\s\-–:/,(]+$'), '').trim();
+    s = s.replaceFirst(_kind, '').replaceAll(RegExp(r'^[\s\-–:/,.()]+|[\s\-–:/,()]+$'), '').trim();
     if (s.isEmpty) return raw.trim();
     if (s == s.toUpperCase() && s.length > 3) {
       s = s.toLowerCase().replaceAllMapped(_r(r'\b(tv|4k|3d|hd|uhd|hdr|imax|vost|vostfr|vf|bbc|hbo|usa|uk|tnt|mma|ufc|wwe|nba|nfl|rmc|bein)\b'), (m) => m[0]!.toUpperCase());

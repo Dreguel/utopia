@@ -51,7 +51,12 @@ class RailListState extends State<RailList> {
     final now = DateTime.now();
     final rapid = now.difference(_lastShown) < const Duration(milliseconds: 200);
     _lastShown = now;
-    Scrollable.ensureVisible(ctx, alignment: 0, duration: rapid ? Duration.zero : Look.cur.dur(200), curve: Curves.easeOutCubic);
+    Scrollable.ensureVisible(ctx, alignment: 0, duration: rapid ? Duration.zero : Look.cur.dur(200), curve: Curves.easeOutCubic).then((_) {
+      // Une ligne est apparue au-dessus pendant le défilement : on se recale sur la vignette choisie
+      final pf = FocusManager.instance.primaryFocus;
+      if (!mounted || pf?.context == null || !_node(id).hasFocus || pf!.rect.overlaps(Offset.zero & MediaQuery.sizeOf(context))) return;
+      Scrollable.ensureVisible(pf.context!, alignment: .5);
+    });
   }
 
   bool _moved = false; // la télécommande a déjà servi ici

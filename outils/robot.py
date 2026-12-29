@@ -245,7 +245,7 @@ def e_telephone():
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
     def appuie(*n, pause=.7):
         for k in n: dit('/touche', {'k': k}); time.sleep(pause)
-    a = ou(); appuie('bas'); b = ou(); verifie(a != b, f'les flèches ne bougent rien : {a}')
+    a = etat()['focus'].get('zone'); appuie('bas'); b = etat()['focus'].get('zone'); verifie(a != b, f'les flèches ne bougent rien : {a}')
     appuie('haut', 'haut', 'haut'); verifie('menu' in ou(), f'menu du haut : {ou()}')
     for _ in range(9):
         if 'Recherche' in ou() or ou().startswith('menu-5'): break
@@ -374,7 +374,11 @@ def e_equipes():
     if TV: verifie('Football' in ou(), f'sélection : {ou()}'); [touche('bas', pause=1) for _ in range(3) if not ('Clubs' in ou() or 'Sélections' in ou())]; [touche('droite', pause=1) for _ in range(1) if 'Clubs' in ou()]; touche('ok', pause=1); photo('equipes_selections'); verifie('Maroc' in textes() or 'Portugal' in textes(), 'pas les sélections'); touche('bas', 'bas', 'ok', pause=1); photo('equipes_choix'); verifie('Tu suis' in textes(), 'rien de choisi à la télécommande')
     ordre('fermer'); time.sleep(1); [ordre(f'equipes:foot.club.{x}') for x in ('benfica', 'porto', 'paris-saint-germain', 'marseille', 'sporting')]; time.sleep(1); ordre('equipes'); time.sleep(3); photo('equipes_1'); ordre('fermer'); time.sleep(1)
     ordre('matchs'); attendre('mes matchs', lambda e: 'Tes équipes' in textes(e), 60); time.sleep(3); photo('equipes_matchs'); ordre('fermer'); time.sleep(1)
-    if TV: time.sleep(45); touche('haut', 'haut', 'haut', 'haut', pause=1)
+    if TV:
+        time.sleep(45); touche('haut', 'haut', 'haut', 'haut', pause=1)
+        for _ in range(9):
+            if 'Les matchs de tes équipes' in textes(): break
+            touche('bas', pause=1.5)
     else: sh('input swipe 500 1500 500 900 400')
     attendre("la ligne de l'accueil", lambda e: 'Les matchs de tes équipes' in textes(e), 90); time.sleep(3); photo('equipes_accueil')
 def e_secours():
@@ -438,7 +442,7 @@ def e_endurance():
 def e_v2():
     """Toutes les pages de la V2, vues comme à la télé ou au téléphone"""
     if TV:
-        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); photo('v2_accueil')
+        lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil')
         def page(n):
             touche('retour', pause=1.2); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
             for _ in range(8): touche('gauche', pause=.15)

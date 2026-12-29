@@ -9,6 +9,7 @@ import '../core/app_state.dart';
 import '../core/fluidity.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/shelves.dart';
 import '../core/spare.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -36,7 +37,7 @@ class DualScreen extends StatefulWidget {
       for (final c in s.channels.where((c) => c.categoryId == first.categoryId)) c.id: c,
       for (final c in s.channels) c.id: c,
     }..remove(first.id);
-    final pick = await pickFromList(context, title: 'Deuxième chaîne', items: [for (final c in near.values) MapEntry('${c.id}', c.name)], selected: '');
+    final pick = await pickFromList(context, title: 'Deuxième chaîne', items: [for (final c in near.values) MapEntry('${c.id}', LiveShelves.cleanName(c.name))], selected: '');
     final second = s.channelById[int.tryParse(pick ?? '')];
     if (second == null || !nav.mounted) return;
     await nav.pushReplacement(PageRouteBuilder(pageBuilder: (_, __, ___) => DualScreen(left: first, right: second), transitionDuration: const Duration(milliseconds: 200)));
@@ -234,7 +235,7 @@ class _DualScreenState extends State<DualScreen> {
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(me ? Icons.volume_up_rounded : Icons.volume_off_rounded, size: 17, color: me ? Colors.white : Colors.white54),
                         const SizedBox(width: 8),
-                        Flexible(child: Text(s.channel.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
+                        Flexible(child: Text(LiveShelves.cleanName(s.channel.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
                       ]),
                     ),
                   ),
