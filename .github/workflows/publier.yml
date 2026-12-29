@@ -49,5 +49,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - run: |
-          for i in $(seq 1 110); do c=$(gh api "repos/$GH_REPO/actions/runs/$R/jobs?per_page=100" -q '.jobs[]|select(.name|startswith("IPA"))|.conclusion // ""'); [ -n "$c" ] && break; sleep 30; done
-          [ "$c" = success ] && gh run download $R -n UTOPIA-ios && gh release upload $T UTOPIA.ipa --clobber
+          S=$(gh api repos/$GH_REPO/actions/runs/$R -q .head_sha)
+          for i in $(seq 1 110); do read -r I c < <(gh api "repos/$GH_REPO/actions/workflows/iphone.yml/runs?head_sha=$S" -q '.workflow_runs[0]|"\(.id) \(.conclusion // "")"'); [ -n "$c" ] && break; sleep 30; done
+          [ "$c" = success ] && gh run download $I -n UTOPIA-ios && gh release upload $T UTOPIA.ipa --clobber

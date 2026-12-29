@@ -1,0 +1,52 @@
+# L'iPhone à part : les machines Mac sont lentes à venir, elles ne doivent bloquer ni les tests ni l'APK.
+name: iPhone
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    name: IPA iPhone / iPad (non signée)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Générer le projet iOS
+        run: |
+          flutter create --platforms=ios --org com.dreguel --project-name onde .
+          python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
+          python3 tool/patch_platforms.py
+          rm -rf test
+
+      - name: Compiler
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          # le même numéro que l'APK
+          NUM=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?head_sha=${{ github.sha }}" -q '.workflow_runs[0].run_number'); [ -n "$NUM" ]
+          flutter pub get
+          flutter build ios --release --no-codesign \
+            --build-name=1.0.$NUM \
+            --build-number=$NUM \
+            --dart-define=BUILD_NUMBER=$NUM \
+            --dart-define=TMDB_KEY=${{ secrets.TMDB_KEY }}
+
+      - name: Créer l'IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr UTOPIA.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UTOPIA-ios
+          path: UTOPIA.ipa
