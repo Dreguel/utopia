@@ -7,6 +7,7 @@ import '../core/epg_cache.dart';
 import '../core/launcher.dart';
 import '../core/matches.dart';
 import '../core/models.dart';
+import '../core/shelves.dart';
 import '../core/reminders.dart';
 import '../core/sports.dart';
 import '../core/team_watch.dart';
@@ -165,7 +166,7 @@ void openFixture(BuildContext context, Fixture f, List<LiveChannel> from) {
       ]),
     PanelSection(live ? 'Regarder sur' : 'Chaînes', [
       for (final (c, _) in on)
-        PanelOption(label: c.name, sublabel: s.liveCats.where((x) => x.id == c.categoryId).firstOrNull?.name ?? '', icon: Icons.live_tv_rounded, onTap: () => play(c)),
+        PanelOption(label: '${LiveShelves.cleanName(c.name)} (${LiveShelves.qualityOf(c.name)})', sublabel: s.liveCats.where((x) => x.id == c.categoryId).firstOrNull?.name ?? '', icon: Icons.live_tv_rounded, onTap: () => play(c)),
     ]),
   ]);
 }
@@ -203,7 +204,7 @@ class _MatchRow extends StatelessWidget {
                 Text(f.sport.isEmpty ? f.title : '${Teams.sport(f.sport).emoji}  ${f.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 3),
                 Text(
-                  [if (f.competition.isNotEmpty) f.competition, f.on.length == 1 ? f.on.first.$1.name : '${f.on.first.$1.name} et ${f.on.length - 1} autre${f.on.length > 2 ? 's' : ''}'].join('  ·  '),
+                  [if (f.competition.isNotEmpty) f.competition, f.on.length == 1 ? LiveShelves.cleanName(f.on.first.$1.name) : '${LiveShelves.cleanName(f.on.first.$1.name)} et ${f.on.length - 1} autre${f.on.length > 2 ? 's' : ''}'].join('  ·  '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: C.muted, fontSize: 13),

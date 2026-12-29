@@ -10,9 +10,11 @@ import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
+import '../core/shelves.dart';
 import '../core/native.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/tv_tile.dart';
 import '../widgets/tv_text_field.dart';
 
 List<List<String>> _normAll(List<List<String>> lists) => [for (final l in lists) [for (final n in l) fold(n)]];
@@ -144,7 +146,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
     setState(() {
       query = q;
-      ch = find(s.channels, _SearchIndex.ch, 40);
+      // Une seule fois chaque chaîne, quelles que soient ses qualités
+      ch = [for (final g in LiveShelves.groupsOf(find(s.channels, _SearchIndex.ch, 40))) g.main];
       mv = find(s.movies, _SearchIndex.mv, 60);
       sr = find(s.series, _SearchIndex.sr, 60);
       // Tes films à toi (Google Drive) : titre trouvé et nom du fichier
@@ -166,7 +169,7 @@ class _SearchScreenState extends State<SearchScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(wide ? 28 : 20, 20, wide ? 28 : 20, 8),
+            padding: EdgeInsets.fromLTRB(pageSide(context), wide ? 10 : 12, pageSide(context), 8),
             // Recherche qui s'ouvre : la barre part d'une pastille loupe et s'étire à l'ouverture.
             child: Row(children: [
               Expanded(child: LayoutBuilder(
@@ -229,19 +232,21 @@ class _SearchScreenState extends State<SearchScreen> {
                           Rail(
                             title: 'Chaînes (${ch.length})',
                             count: ch.length,
-                            itemWidth: 170,
-                            height: 170 * 9 / 16 + 60,
-                            builder: (_, i) => WideCard(
-                              width: 170,
-                              autofocus: wide && i == 0,
-                              title: ch[i].name,
-                              image: ch[i].logo,
-                              fit: BoxFit.contain,
-                              onTap: () {
-                                AppState.I.addSearch(_ctrl.text);
-                                Launcher.playChannels(context, ch, i);
-                              },
-                              onLongPress: () => Menus.channel(context, ch, i),
+                            itemWidth: 190,
+                            height: tileHeight(context, 190) + 16,
+                            builder: (_, i) => SizedBox(
+                              width: 190,
+                              child: ChannelTile(
+                                autofocus: wide && i == 0,
+                                channel: ch[i],
+                                name: LiveShelves.cleanName(ch[i].name),
+                                fav: LiveShelves.groupOf(ch[i]).all.any((c) => AppState.I.isFav('live:${c.id}')),
+                                onTap: () {
+                                  AppState.I.addSearch(_ctrl.text);
+                                  Launcher.playChannels(context, ch, i);
+                                },
+                                onLongPress: () => Menus.channel(context, ch, i),
+                              ),
                             ),
                           ),
                           Rail(
@@ -271,6 +276,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               autofocus: wide && k == 0 && ch.isEmpty,
                               title: mv[i].name,
                               image: mv[i].poster,
+                              sub: posterNote(mv[i].year, mv[i].rating),
                               tag: movieTag(mv[i]),
                               onTap: () {
                                 AppState.I.addSearch(_ctrl.text);
@@ -290,6 +296,7 @@ class _SearchScreenState extends State<SearchScreen> {
                               autofocus: wide && i == 0 && ch.isEmpty && mv.isEmpty && mine.isEmpty,
                               title: sr[i].name,
                               image: sr[i].poster,
+                              sub: posterNote(sr[i].year, sr[i].rating),
                               tag: seriesTag(sr[i]),
                               onTap: () {
                                 AppState.I.addSearch(_ctrl.text);

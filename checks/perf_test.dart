@@ -127,15 +127,11 @@ void main() {
 
       await mesure('ouverture', () => tester.pumpWidget(MaterialApp(theme: buildTheme(), shortcuts: tvShortcuts, home: const Shell())), images: 150);
       Future<void> onglet(String nom) => mesure('onglet $nom', () async {
-            final i = const {'Accueil': [Icons.home_outlined, Icons.home_rounded], 'Direct': [Icons.live_tv_outlined, Icons.live_tv_rounded], 'Films': [Icons.movie_outlined, Icons.movie_rounded],
-              'Séries': [Icons.video_library_outlined, Icons.video_library_rounded], 'Replay': [Icons.history_rounded], 'Recherche': [Icons.search_rounded]}[nom]!;
-            final t = find.byWidgetPredicate((w) => w is Icon && i.contains(w.icon)).hitTestable();
-            expect(t, findsWidgets, reason: nom);
-            // Le menu : à gauche sur TV, en bas ou en haut sur téléphone
-            final l = t.evaluate().toList();
-            Offset ou(Element e) => tester.getCenter(find.byElementPredicate((x) => x == e));
-            l.sort((a, b) => televiseur ? ou(a).dx.compareTo(ou(b).dx) : (ou(b).dy - 400).abs().compareTo((ou(a).dy - 400).abs()));
-            await tester.tapAt(ou(l.first));
+            if (televiseur) {
+              final k = const {'Accueil': 0, 'Direct': 1, 'Replay': 2, 'Films': 3, 'Séries': 4, 'Recherche': 5}[nom];
+              return tester.tapAt(tester.getCenter(find.byKey(ValueKey('nav-$k'))));
+            }
+            await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(nom)).last);
           });
       for (final n in ['Direct', 'Films', 'Séries', if (televiseur) 'Replay', 'Recherche']) {
         await onglet(n);

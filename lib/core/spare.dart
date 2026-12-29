@@ -3,12 +3,12 @@ import 'models.dart';
 
 /// « TF1 FHD » en panne : « TF1 HD » du même pays prend le relais.
 class Spare {
-  static final _quality = RegExp(
+  static final quality = RegExp(
       r'\b(uhd|4k|8k|fhd|hd|sd|lq|hq|raw|hevc|h\.?26[45]|x26[45]|avc|1080p?|720p?|576p?|480p?|50 ?fps|60 ?fps|fps|backup|secours|vip|low|high|bas|plus fluide|multi)\b|[ᴴᴰᶠʰᵈˢᵁᴿᴬᵂ⁴ᴷ⁶⁰ᶠᵖˢ]+|[\[\](){}|◉●★✦☆]',
       caseSensitive: false);
   static final _country = RegExp(r'^\W*([A-Z]{2,3})\s*[|:\-–/\]]');
 
-  static String base(String name) => fold(name.replaceAll(_quality, ' ')).replaceAll(RegExp(r'[^a-z0-9+]+'), ' ').trim();
+  static String base(String name) => fold(name.replaceAll(quality, ' ')).replaceAll(RegExp(r'[^a-z0-9+]+'), ' ').trim();
 
   static int _rank(String n) {
     final f = fold(n);
