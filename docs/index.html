@@ -12,11 +12,12 @@ input{width:100%;font:inherit;padding:14px;border-radius:14px;border:1px solid #
 button,a.b{display:block;width:100%;font-family:inherit;font-size:17px;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;padding:16px;border-radius:14px;border:0;background:#fff;color:#08070d;margin-top:14px}
 a.b{background:#24222e;color:#fff;text-align:left}a.b small{display:block;font-weight:400;color:#b9b8c6;margin-top:4px}
 button:disabled{opacity:.5}
+h3{margin:26px 0 0;font-size:18px}h3+p{margin:2px 0 8px}.d{white-space:pre-line;font-size:15px;color:#fff;background:#16151d;border-radius:12px;padding:12px}
 li{margin:8px 0}ul{list-style:none;padding:0}.ok::before{content:"✓ ";color:#5be08f}.non::before{content:"✗ ";color:#ff7b7b}
 :focus-visible{outline:3px solid #8f7bff;outline-offset:2px}
 </style></head><body>
 <h1>UTOPIA sur iPhone</h1>
-<p>Test avant de construire l'appli : on vérifie que ton fournisseur répond et que VLC lit bien ses vidéos.</p>
+<p>Test n° 2 : la page vérifie elle-même si les vidéos répondent, puis tu essaies plusieurs lecteurs.</p>
 <form id="f">
 <label for="s">Adresse du serveur</label><input id="s" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://exemple.com:8080">
 <label for="n">Nom d'utilisateur</label><input id="n" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -33,7 +34,13 @@ async function api(action,plus){const t=Date.now(),r=await fetch(U,{method:'POST
   const x=await r.text();let j;try{j=JSON.parse(x)}catch{throw Error('réponse illisible')}
   if(!r.ok)throw Error({fournisseur:'le fournisseur refuse notre serveur (erreur '+j.detail+')',injoignable:'le fournisseur ne répond pas à notre serveur',adresse:'adresse du serveur incorrecte'}[j.erreur]||'erreur '+r.status);
   return{j,ms:Date.now()-t,ko:Math.round(x.length/1024)}}
-function vlc(titre,detail,chemin){const a=document.createElement('a');a.className='b';a.href='vlc-x-callback://x-callback-url/stream?url='+encodeURIComponent(c.s+chemin);a.textContent=titre;const m=document.createElement('small');m.textContent=detail;a.append(m);R.append(a)}
+function bloc(titre,nom){const d=document.createElement('section'),h=document.createElement('h3'),p=document.createElement('p');h.textContent=titre;p.textContent=nom;d.append(h,p);R.append(d);return d}
+function lien(d,texte,href,neuf){const a=document.createElement('a');a.className='b';a.href=href;a.textContent=texte;if(neuf){a.target='_blank';a.rel='noreferrer'}d.append(a)}
+function essais(d,url,safari){lien(d,'Ouvrir dans VLC (autre méthode)','vlc://'+url);lien(d,'Ouvrir dans Outplayer','outplayer://'+url.replace(/^https?:\/\//,''));lien(d,'Ouvrir dans Infuse','infuse://x-callback-url/play?url='+encodeURIComponent(url));if(safari)lien(d,'Ouvrir directement dans Safari',safari,true)}
+async function diag(d,genre,id,ext){const p=document.createElement('p');p.className='d';p.textContent='Vérification…';d.children[1].after(p);const l=[];
+  for(const agent of['vlc','iphone']){try{const j=(await api('verifie',{genre,id,ext,agent})).j;l.push((agent==='vlc'?'Comme VLC : ':'Comme un iPhone : ')+(j.ok?'✓ répond ('+j.nature+')':'✗ '+(j.erreur||'refusé, '+j.nature))+' · '+(j.suite||[]).join(' → '))}catch(x){l.push(agent+' : '+x.message)}
+    await new Promise(r=>setTimeout(r,1500))}
+  p.textContent=l.join('\n')}
 const e=encodeURIComponent,liste=x=>Array.isArray(x)?x:[];
 $('f').onsubmit=async v=>{v.preventDefault();R.textContent='';let s=$('s').value.trim();if(!/^https?:\/\//.test(s))s='http://'+s;
   try{s=new URL(s).origin}catch{ligne(false,'Adresse du serveur incorrecte');return}
@@ -41,6 +48,8 @@ $('f').onsubmit=async v=>{v.preventDefault();R.textContent='';let s=$('s').value
   try{
     const a=await api('');if(!a.j.user_info||a.j.user_info.auth==0)throw Error('identifiants refusés');
     ligne(true,'Connexion réussie en '+(a.ms/1000).toFixed(1)+' s');
+    const o=a.j.user_info;ligne(+o.active_cons<(+o.max_connections||99),'Écrans utilisés en ce moment : '+(o.active_cons??'?')+' sur '+(o.max_connections??'?'));
+    if(/[^\w.~-]/.test(c.n+c.p))ligne(false,'Ton identifiant ou mot de passe contient un caractère spécial (VLC peut mal le lire)');
     const cv=await api('get_vod_categories'),cl=await api('get_live_categories');
     ligne(true,liste(cv.j).length+' rayons de films, '+liste(cl.j).length+' groupes de chaînes');
     let mkv,autre,tv;
@@ -48,11 +57,11 @@ $('f').onsubmit=async v=>{v.preventDefault();R.textContent='';let s=$('s').value
     const kf=liste(cl.j).find(k=>/\bfr\b|france|g[ée]n[ée]ral/i.test(k.category_name))||cl.j[0];
     if(kf)tv=liste((await api('get_live_streams',{category_id:kf.category_id})).j).find(x=>x.stream_id&&!/^[#=\-\s*]/.test(x.name||''));
     ligne(!!(mkv||autre),mkv||autre?'Films trouvés':'Aucun film trouvé');ligne(!!tv,tv?'Chaînes trouvées':'Aucune chaîne trouvée');
-    const h=document.createElement('h2');h.textContent='Maintenant, essaie dans VLC';const q=document.createElement('p');q.textContent='Installe VLC depuis l’App Store, puis touche chaque ligne. La vidéo doit démarrer.';R.append(h,q);
-    const i='/'+e(c.n)+'/'+e(c.p)+'/';
-    if(mkv)vlc('Film MKV',mkv.name,'/movie'+i+mkv.stream_id+'.mkv');
-    if(autre)vlc('Film MP4',autre.name,'/movie'+i+autre.stream_id+'.mp4');
-    if(tv)vlc('Chaîne en direct',tv.name,'/live'+i+tv.stream_id+'.ts');
+    const h=document.createElement('h2');h.textContent='Ce que répond ton fournisseur';R.append(h);
+    const i='/'+e(c.n)+'/'+e(c.p)+'/',l=[];
+    if(mkv)l.push(['Film MKV',mkv.name,'movie',mkv.stream_id,'mkv']);if(autre)l.push(['Film MP4',autre.name,'movie',autre.stream_id,'mp4']);if(tv)l.push(['Chaîne en direct',tv.name,'live',tv.stream_id,'ts']);
+    const ds=l.map(x=>{const d=bloc(x[0],x[1]),u=c.s+'/'+x[2]+i+x[3]+'.'+x[4];essais(d,u,x[4]==='ts'?c.s+'/live'+i+x[3]+'.m3u8':x[4]==='mp4'?u:null);return d});
+    b.textContent='Vérification…';for(let k=0;k<l.length;k++)await diag(ds[k],l[k][2],l[k][3],l[k][4]);
   }catch(x){ligne(false,x.message==='Failed to fetch'||x.message==='Load failed'?'Notre serveur ne répond pas':x.message[0].toUpperCase()+x.message.slice(1))}
   b.disabled=false;b.textContent='Relancer le test'};
 </script></body></html>
