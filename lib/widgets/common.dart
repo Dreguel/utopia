@@ -78,6 +78,9 @@ class Focusable extends StatefulWidget {
   State<Focusable> createState() => _FocusableState();
 }
 
+/// Une autre page vient de s'ouvrir par-dessus : un deuxième OK ne doit plus rien lancer ici.
+bool _covered(BuildContext context) => !(ModalRoute.of(context)?.isCurrent ?? true);
+
 class _FocusableState extends State<Focusable> {
   final _own = FocusNode();
   FocusNode get _node => widget.focusNode ?? _own;
@@ -112,6 +115,7 @@ class _FocusableState extends State<Focusable> {
 
   void _tap() {
     // Anti double-déclenchement (double appui très rapide = une seule ouverture)
+    if (_covered(context)) return;
     final now = DateTime.now();
     if (now.difference(_lastTap) < const Duration(milliseconds: 450)) return;
     _lastTap = now;
@@ -149,6 +153,7 @@ class _FocusableState extends State<Focusable> {
       return KeyEventResult.handled;
     }
     if (!_isOkKey(k)) return KeyEventResult.ignored;
+    if (_covered(context)) return KeyEventResult.handled;
     if (widget.onLongPress == null) {
       // Effet « enfoncé » uniquement ; l'action reste gérée par les raccourcis (ActivateIntent)
       if (e is KeyDownEvent) _setPressed(true);
@@ -1227,7 +1232,7 @@ class _PressableState extends State<Pressable> {
         onFocusChange: (f) => setState(() => _focused = f),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-            widget.onTap();
+            if (!_covered(context)) widget.onTap();
             return null;
           }),
         },

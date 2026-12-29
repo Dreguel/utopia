@@ -410,6 +410,19 @@ def e_deux_boucle():
         if i % 3 == 2: ordre('film:1'); time.sleep(6); ordre('fermer'); time.sleep(.3)
         verifie(sh(f'pidof {P}').strip() == pid, f"l'appli a planté au tour {i + 1}")
     ordre('film:1'); attendre('un film juste après', lambda e: joue(e, 3), 45); fermer(); return '14 tours'
+def e_double_ok():
+    """Deux OK rapprochés pendant qu'un film s'ouvre : un seul lecteur, et Retour ne plante pas"""
+    if not TV: return 'la TV seulement'
+    vues = lambda: int(sh("logcat -d | grep -c 'VideoOutputManager.create'") or 0)
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); fermer(); time.sleep(3); pid = sh(f'pidof {P}').strip()
+    for pause in (.0, .3, .6, .9, 1.2, .1, .5, .8):
+        ordre('fermer'); time.sleep(2); ordre('fiche:1'); time.sleep(4); n = vues()
+        touche('ok', pause=pause); touche('ok', pause=6); m = vues()
+        verifie(m - n <= 1, f'{m - n} lecteurs ouverts avec {pause} s entre les deux OK')
+        for _ in range(3):
+            if 'lecteur' in etat(): touche('retour', pause=2)
+        verifie(sh(f'pidof {P}').strip() == pid, "l'appli a planté")
+    ordre('fermer')
 def e_erreur():
     """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
     mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()

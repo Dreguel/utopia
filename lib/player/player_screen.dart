@@ -59,12 +59,19 @@ class PlayerScreen extends StatefulWidget {
   /// Titre affiché sur la télécommande du téléphone.
   static String remoteTitle = '';
 
+  static Route<void>? _route;
+
   static Future<void> open(BuildContext context, List<PlayItem> playlist, int index) {
-    return Navigator.of(context).push(PageRouteBuilder(
+    // Deux OK rapprochés pendant que le film s'ouvre : un seul lecteur, pas deux l'un sur l'autre
+    final now = _route;
+    if (now != null && now.isCurrent && ModalRoute.of(context) != now) return now.popped;
+    final route = PageRouteBuilder<void>(
       pageBuilder: (_, __, ___) => PlayerScreen(playlist: playlist, index: index),
       transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
       transitionDuration: const Duration(milliseconds: 250),
-    ));
+    );
+    _route = route;
+    return Navigator.of(context).push(route);
   }
 
   @override
@@ -464,7 +471,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
       ..._subProps(),
-      ...AudioOut.of(player),
       if (PlayerScreen.headless) ...{'vid': 'auto', 'ao': 'null'},
     };
     for (final e in props.entries) {

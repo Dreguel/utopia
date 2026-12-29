@@ -17,8 +17,8 @@ class Voice {
     final session = await Native.voice(mode);
     if (mode == 0 && !playing) return; // le lecteur est déjà réglé d'origine
     final props = <String, String>{
-      if (session != null && mode > 0 && AudioOut.mine(player)) 'audiotrack-session-id': '$session',
-      if (session != null && mode > 0) ...AudioOut.of(player),
+      // Sortie AudioTrack déjà prise par un autre lecteur : celui-ci garde la sortie d'origine (OpenSL)
+      if (session != null && mode > 0 && AudioOut.take(player)) ...{'audiotrack-session-id': '$session', 'ao': 'audiotrack,opensles'},
       'ad-lavc-ac3drc': const ['0', '1', '2', '1'][mode],
       'audio-normalize-downmix': mode == 0 ? 'no' : 'yes',
       'audio-swresample-o': const ['', 'center_mix_level=1.0,surround_mix_level=0.5', 'center_mix_level=1.2,surround_mix_level=0.35', 'center_mix_level=0.9,surround_mix_level=0.6'][mode],

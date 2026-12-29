@@ -9,7 +9,6 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart' hide Video;
 import '../core/app_state.dart';
 import '../core/errors.dart';
 import '../core/native.dart';
-import '../player/audio_out.dart';
 import 'trailer.dart';
 
 /// Flux vidéo d'une bande-annonce, lu par le vrai lecteur de l'appli (décodage matériel) :
@@ -162,7 +161,6 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
     }));
     // Quelques secondes d'avance avant de démarrer : lecture sans à-coups ensuite
     final props = {
-      ...AudioOut.of(p),
       if (src.userAgent != null) 'user-agent': src.userAgent!,
       'cache': 'yes',
       'demuxer-readahead-secs': '30',
@@ -226,7 +224,7 @@ class _TrailerPlayerScreenState extends State<TrailerPlayerScreen> {
     for (final s in _subs) {
       s.cancel();
     }
-    if (player != null) unawaited(AudioOut.close(player!));
+    player?.dispose();
     _focus.dispose();
     super.dispose();
   }
