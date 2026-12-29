@@ -32,7 +32,7 @@ jobs:
       - id: q
         run: |
           Q=${GITHUB_REF_NAME#essais-}; echo "quoi=$Q" >> "$GITHUB_OUTPUT"
-          [ $Q = tel ] && echo "profil=pixel_6" >> "$GITHUB_OUTPUT" || echo "profil=tv_1080p" >> "$GITHUB_OUTPUT"
+          [[ $Q = tel* ]] && echo "profil=pixel_6" >> "$GITHUB_OUTPUT" || echo "profil=tv_1080p" >> "$GITHUB_OUTPUT"
           [ $Q = son ] && echo "entree=outils/banc_son.dart" >> "$GITHUB_OUTPUT" || echo "entree=outils/essai.dart" >> "$GITHUB_OUTPUT"
           [ -f outils/.options ] && cat outils/.options >> "$GITHUB_ENV" || true
       - uses: actions/setup-java@v4
@@ -47,7 +47,7 @@ jobs:
           flutter create --platforms=android --org com.dreguel --project-name onde . >/dev/null
           sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core >/dev/null
           python3 -m pip install -q --break-system-packages pillow numpy rangehttpserver
-          python3 tool/patch_platforms.py && python3 outils/preparer_android.py $(echo ${{ steps.q.outputs.quoi }} | sed 's/^tv.*/tv/')
+          python3 tool/patch_platforms.py && python3 outils/preparer_android.py $(echo ${{ steps.q.outputs.quoi }} | sed 's/^tv.*/tv/;s/^tel.*/tel/')
           flutter pub get >/dev/null
           for i in 1 2 3; do flutter build apk --debug --target-platform android-x64 --dart-define=BUILD_NUMBER=999999 -t ${{ steps.q.outputs.entree }} && break; sleep 20; done
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
@@ -59,7 +59,7 @@ jobs:
           target: google_apis
           profile: ${{ steps.q.outputs.profil }}
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
-          script: bash outils/sur_simulateur.sh $(echo ${{ steps.q.outputs.quoi }} | sed 's/^tv.*/tv/')
+          script: bash outils/sur_simulateur.sh $(echo ${{ steps.q.outputs.quoi }} | sed 's/^tv.*/tv/;s/^tel.*/tel/')
       - if: always()
         run: |
           mkdir -p /tmp/essais && cd /tmp/essais && gzip -f logcat.txt || true
