@@ -20,8 +20,10 @@ jobs:
       - run: cat outils/.options >> "$GITHUB_ENV"
       - uses: subosito/flutter-action@v2
         with: {channel: stable, cache: true}
+      - uses: actions/cache@v4
+        with: {path: ~/debs, key: moteur-2}
       - run: |
-          flutter pub get >/dev/null; sudo apt-get update -qq; sudo apt-get install -y -qq libmpv2 >/dev/null
+          flutter pub get >/dev/null; bash outils/moteur.sh
           SPA_PLUGIN_DIR=/inexistant flutter test checks/explorateur_test.dart checks/donnees_test.dart --dart-define=PAS=${PAS:-500} --dart-define=GRAINES=1 --dart-define=DEPART=${{ matrix.depart }}
   plan:
     if: github.ref_name != 'essais-explorer'
@@ -61,10 +63,12 @@ jobs:
             ~/.gradle/wrapper
           key: gradle-essai-${{ hashFiles('pubspec.yaml', 'outils/preparer_android.py') }}
           restore-keys: gradle-essai-
+      - uses: actions/cache@v4
+        with: {path: ~/debs, key: moteur-2}
       - name: APK d'essai
         run: |
           # vidéos d'intro allégées : le simulateur n'a pas de puce vidéo
-          which ffmpeg || (sudo apt-get update -qq && sudo apt-get install -yqq ffmpeg)
+          bash outils/moteur.sh
           for f in assets/intro_biblio*.mp4 assets/intro_pelli*.mp4 assets/intro_nouvelan*.mp4; do ffmpeg -v error -y -i $f -vf "scale=trunc(iw/8)*2:-2,fps=12" -c:v libx264 -profile:v baseline -tune fastdecode -preset veryfast -crf 28 -c:a copy /tmp/v.mp4 && mv /tmp/v.mp4 $f; done
           flutter create --platforms=android --org com.dreguel --project-name onde . >/dev/null
           sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg espeak-ng fonts-dejavu-core >/dev/null

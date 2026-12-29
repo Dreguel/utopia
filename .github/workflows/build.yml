@@ -27,8 +27,10 @@ jobs:
         run: flutter pub get
       - name: Analyse
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib checks
+      - uses: actions/cache@v4
+        with: {path: ~/debs, key: moteur-2}
       - name: Moteur vidéo
-        run: sudo timeout -k 5 100 sh -c 'apt-get update -qq && apt-get -o DPkg::Lock::Timeout=60 install -y -qq libmpv2' || true
+        run: bash outils/moteur.sh
       - name: Tests de tous les écrans à toutes les tailles
         env:
           SPA_PLUGIN_DIR: /inexistant # PipeWire (audio de Linux) se bloque parfois à l'arrêt : absent des TV et téléphones
@@ -50,8 +52,10 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - uses: actions/cache@v4
+        with: {path: ~/debs, key: moteur-2}
       - name: Moteur vidéo (test réel de la reprise face à un faux serveur IPTV)
-        run: for i in 1 2 3; do sudo timeout -k 5 240 sh -c 'dpkg --configure -a; apt-get update -qq && apt-get -o DPkg::Lock::Timeout=60 install -y -qq libmpv2 ffmpeg' && break; sudo pkill -9 apt-get; sleep 10; done
+        run: bash outils/moteur.sh
       - name: Essais
         env:
           SPA_PLUGIN_DIR: /inexistant
