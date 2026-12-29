@@ -14,3 +14,20 @@ Le propriétaire veut ses modifications **vite**. Une petite modification doit �
 - Un problème rare trouvé en route et sans rapport avec la demande : le noter et le traiter à part, sauf s'il vient de la modification.
 - iPhone : l'IPA suit toute seule après la mise en ligne, ne jamais l'attendre.
 - Jamais de clé ni de mot de passe dans ce dépôt public.
+
+## Tester sur place (à préférer dès que le réseau le permet)
+
+Si `storage.googleapis.com` et `pub.dev` répondent : installer Flutter (même version que la CI, 3.50.4 stable) dans `~/flutter`, `flutter pub get`, `bash outils/moteur.sh`, puis avant tout envoi :
+`flutter analyze --no-fatal-infos --no-fatal-warnings lib checks` et `flutter test checks/screens_test.dart --plain-name "<écran modifié>"`. Captures : `flutter test shots/ --update-goldens` (dossier `shots/out`). L'APK reste fabriqué par GitHub (clé de signature).
+
+## Ce que le propriétaire a décidé
+
+- Répondre en français simple et court, il lit sur son téléphone. Prévenir par notification quand une mise à jour est installable.
+- Android (TV, Fire TV, téléphones) d'abord ; iPhone seulement quand il le demande.
+- Un seul APK pour tous les appareils : il ne veut pas qu'on le sépare en deux.
+- Chaînes en FHD par défaut (puis HD, 4K, SD) ; ↓ sur une chaîne montre les qualités. Menu en haut, ← ouvre le volet.
+- Lecteur natif seulement pour Groot, sur TV. Pas d'option « vraie 4K ».
+- Intro Éclipse par défaut ; les nouvelles jamais par défaut, sauf Noël (24-25/12) et Nouvel An (31/12-1/1).
+- « Mes vidéos » pas sur l'accueil. « Tu regardes toujours ? » jamais pour les films.
+- V1 gardée sous l'étiquette `v1-derniere`. Pas de logos de marques ni de vraies affiches dans le dépôt.
+- Supabase : seulement le coin `utopia` ; ne pas toucher au reste.
