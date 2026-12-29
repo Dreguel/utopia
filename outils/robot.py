@@ -415,13 +415,13 @@ def e_double_ok():
     if not TV: return 'la TV seulement'
     vues = lambda: int(sh("logcat -d | grep -c 'VideoOutputManager.create'") or 0)
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); fermer(); time.sleep(3); pid = sh(f'pidof {P}').strip()
-    for pause in (.0, .3, .6, .9, 1.2, .1, .5, .8):
-        ordre('fermer'); time.sleep(2); ordre('fiche:1'); time.sleep(4); n = vues()
-        touche('ok', pause=pause); touche('ok', pause=6); m = vues()
-        verifie(m - n <= 1, f'{m - n} lecteurs ouverts avec {pause} s entre les deux OK')
-        for _ in range(3):
+    for tour in range(6): # à froid, l'ouverture prend plus de deux secondes : c'est là que les OK s'empilent
+        lancer(); attendre("l'accueil", lambda e: e['age'] < 4 and len(e['textes']) > 8, 120); time.sleep(5); touche('bas', pause=.5); touche('bas', 'haut', pause=.3); n = vues()
+        for _ in range(4 if tour % 2 else 3): touche('ok', pause=(.1, .35, .7)[tour % 3])
+        time.sleep(8); m = vues(); print(f'      endroit tour {tour} : {m - n} lecteur(s)'); pid = sh(f'pidof {P}').strip()
+        for _ in range(5):
             if 'lecteur' in etat(): touche('retour', pause=2)
-        verifie(sh(f'pidof {P}').strip() == pid, "l'appli a planté")
+        verifie(sh(f'pidof {P}').strip() == pid, "l'appli a planté"); verifie(m - n <= 1, f'{m - n} lecteurs ouverts')
     ordre('fermer')
 def e_erreur():
     """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""

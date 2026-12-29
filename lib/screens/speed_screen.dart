@@ -58,7 +58,8 @@ class SpeedTest {
   static String can(double mbps) => mbps >= 25 ? 'assez pour la 4K' : mbps >= 8 ? 'assez pour la Full HD' : mbps >= 4 ? 'assez pour la HD, pas plus' : 'trop lent pour une image nette';
 
   Future<void> run(void Function() changed) async {
-    final s = AppState.I;
+    final s = AppState.I, api = s.api;
+    if (api == null) return; // compte fermé entre-temps
     Future<void> step(SpeedStep t, Future<void> Function() f) async {
       if (_stop) return;
       t.text = 'Mesure en cours…';
@@ -83,7 +84,7 @@ class SpeedTest {
       final times = <int>[];
       for (var i = 0; i < 3 && !_stop; i++) {
         final w = Stopwatch()..start();
-        await s.api!.authenticate();
+        await api.authenticate();
         times.add(w.elapsedMilliseconds);
       }
       times.sort();
@@ -109,7 +110,7 @@ class SpeedTest {
         channel.text = 'Aucune chaîne à essayer';
         return;
       }
-      final (mbps, ms) = await measure(Uri.parse(s.api!.liveUrls(c.id, preferHls: false).first), secs: 6);
+      final (mbps, ms) = await measure(Uri.parse(api.liveUrls(c.id, preferHls: false).first), secs: 6);
       channel.value = mbps;
       // Un direct n'envoie que ce qu'il faut : c'est le fait que ça arrive sans attendre qui compte
       channel.ok = ms < 6000;

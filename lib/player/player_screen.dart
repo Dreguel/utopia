@@ -60,11 +60,14 @@ class PlayerScreen extends StatefulWidget {
   static String remoteTitle = '';
 
   static Route<void>? _route;
+  static final _since = Stopwatch();
 
   static Future<void> open(BuildContext context, List<PlayItem> playlist, int index) {
-    // Deux OK rapprochés pendant que le film s'ouvre : un seul lecteur, pas deux l'un sur l'autre
+    // Plusieurs OK pendant que le film s'ouvre (démarrage à froid) : un seul lecteur, pas deux l'un sur l'autre
     final now = _route;
-    if (now != null && now.isCurrent && ModalRoute.of(context) != now) return now.popped;
+    if (now != null && now.isActive && ModalRoute.of(context) != now && (now.isCurrent || _since.elapsed < const Duration(seconds: 4))) return now.popped;
+    _since.reset();
+    _since.start();
     final route = PageRouteBuilder<void>(
       pageBuilder: (_, __, ___) => PlayerScreen(playlist: playlist, index: index),
       transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),

@@ -18,6 +18,11 @@ class SyncScreen extends StatelessWidget {
     final page = Navigator.of(context).context;
     final why = await withLoading(context, Sync.I.link(code, create: create).then((e) => e ?? ''));
     if (!page.mounted || why == null) return;
+    // Les boutons ont pu changer pendant l'attente : la télécommande garde toujours une sélection
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final pf = FocusManager.instance.primaryFocus;
+      if (page.mounted && isWide(page) && pf is FocusScopeNode) pf.nextFocus();
+    });
     showToast(page, why.isEmpty ? 'C’est relié' : why, icon: why.isEmpty ? Icons.check_circle_rounded : Icons.error_outline_rounded);
   }
 
