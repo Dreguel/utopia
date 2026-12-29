@@ -381,6 +381,40 @@ class ShelfContent {
     return of;
   }
 
+  /// Prépare les rayons pendant que l'accueil est affiché, par petits morceaux : la page s'ouvre ensuite d'un coup.
+  static Future<void> warm() async {
+    final s = AppState.I;
+    for (final movies in [true, false]) {
+      final v = s.catalogVersion;
+      if (_made[movies]?.$1 == v) continue;
+      Future<void> breathe() => Future<void>.delayed(const Duration(milliseconds: 2));
+      final big = s.movies.length + s.series.length > 4000;
+      final byCat = <String, List<Object>>{}, of = <String, List<Object>>{};
+      final shelves = Shelves.of(movies);
+      if (big) await breathe();
+      for (final x in shelves) {
+        final l = of[x.id] = <Object>[];
+        for (final c in x.cats) {
+          byCat[c] = l;
+        }
+      }
+      final List<Object> all = movies ? s.movies : s.series;
+      for (var i = 0; i < all.length; i++) {
+        if (big && i % 3000 == 2999) await breathe();
+        final o = all[i];
+        byCat[o is Movie ? o.categoryId : (o as Series).categoryId]?.add(o);
+      }
+      if (v != s.catalogVersion) return; // catalogue changé entre-temps : ce sera refait
+      _made[movies] = (v, of);
+      // Les premières lignes, celles qu'on voit en ouvrant
+      for (final x in shelves.take(4)) {
+        if (big) await breathe();
+        if (v == s.catalogVersion) top(movies, x.id);
+      }
+    }
+    LiveShelves.all();
+  }
+
   static List<Object> of(bool movies, String shelf) => _all(movies)[shelf] ?? const [];
 
   static int _added(Object o) => o is Movie ? o.added : (o as Series).lastModified;

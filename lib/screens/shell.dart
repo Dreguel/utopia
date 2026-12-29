@@ -9,7 +9,9 @@ import '../core/look.dart';
 import '../core/backup.dart';
 import '../core/airdates.dart';
 import '../core/epg_cache.dart';
+import '../core/errors.dart';
 import '../core/launcher.dart';
+import '../core/shelves.dart';
 import '../core/native.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
@@ -121,6 +123,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     _alerts?.cancel();
+    _warm?.cancel();
     _daily?.cancel();
     if (AppState.I.rescheduleRefresh == _scheduleDaily) AppState.I.rescheduleRefresh = null;
     _content.dispose();
@@ -183,7 +186,15 @@ class _ShellState extends State<Shell> {
     ));
   }
 
+  int _warmFor = -1;
+  Timer? _warm;
+
   Widget _body(AppState s) {
+    if (s.hasCatalog && _warmFor != s.catalogVersion) {
+      _warmFor = s.catalogVersion;
+      _warm?.cancel();
+      _warm = Timer(const Duration(milliseconds: 1200), () => ShelfContent.warm().catchError((Object e, StackTrace st) => ErrorLog.add(e, st, where: 'rayons')));
+    }
     if (s.loading && !s.hasCatalog) return const _Loading();
     if (!s.hasCatalog && s.loadError != null) return _LoadError(error: s.loadError!);
     return Appear(key: ValueKey(tab), dy: 12, durationMs: 220, child: _page());
