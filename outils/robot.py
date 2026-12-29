@@ -445,7 +445,7 @@ def e_v2():
         lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil')
         def page(n):
             if 'Non merci' in ou(): touche('ok', pause=1.5)
-            touche('retour', pause=1.2); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
+            touche('retour', pause=2.5); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
             for _ in range(8): touche('gauche', pause=.15)
             for _ in range(n): touche('droite', pause=.25)
             touche('ok', pause=1); time.sleep(6); photo(f'v2_page{n}'); e = etat(); o = ou(e); verifie('menu' not in o and e['focus'] and not e['focus']['fige'], f'page {n} : sélection sur {o}'); return o
