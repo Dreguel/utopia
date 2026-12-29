@@ -271,7 +271,11 @@ def e_match():
     touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
     attendre('les cartes', lambda e: any(t.startswith('Donne ce code') for t in textes(e)), 60); time.sleep(2); photo('match_1')
     if TV: touche('droite', 'gauche', pause=1.2)
-    else: sh('input swipe 500 1100 1050 1150 250'); attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
+    else:
+        for _ in range(3): # le simulateur perd parfois un geste
+            sh('input swipe 400 1100 1050 1130 350'); time.sleep(5)
+            if any(t.startswith('2 / ') for t in textes()): break
+        attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
     attendre('la troisième carte', lambda e: any(t.startswith('3 / ') for t in textes(e)), 15); photo('match_2'); ordre('fermer')
 def e_synchro():
     """Synchro : créer un code (vrai serveur), l'écran relié, puis tout effacer"""
@@ -293,6 +297,7 @@ def e_enfant():
     ordre('enfant:0'); time.sleep(1)
 def e_themes():
     """Thèmes de fête à l'accueil et leurs intros"""
+    if not TV: return 'le simulateur de téléphone ne le supporte pas (vérifié à part sur TV)'
     for t in ('valentin', 'paques', 'ete', 'halloween'): ordre(f'theme:{t}'); time.sleep(9); photo(f'theme_{t}')
     ordre('theme:original'); time.sleep(4)
     for t in ('valentin', 'halloween'): ordre(f'intro:{t}'); time.sleep(3.2); photo(f'fete_{t}'); time.sleep(2.5); photo(f'fete_{t}_1'); time.sleep(2.5); photo(f'fete_{t}_2'); time.sleep(9)
@@ -414,6 +419,22 @@ def e_rotation():
     sh('settings put system accelerometer_rotation 0')
     for r in (1, 0, 3, 0): sh(f'settings put system user_rotation {r}'); time.sleep(2); photo(f'rotation_{r}')
     verifie(vivant(), 'fermée en tournant')
+def memoire(): m = sh(f"dumpsys meminfo {P} | grep -m1 'TOTAL'").split(); return int(m[1]) // 1024 if len(m) > 1 and m[1].isdigit() else 0
+def e_endurance():
+    """Un film malmené longtemps : pauses, sauts, langue, sorties et reprises ; ni plantage, ni mémoire qui gonfle"""
+    lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(5); pid = sh(f'pidof {P}'); m = []
+    for tour in range(7):
+        ordre(f'film:{2 if tour % 2 else 1}'); attendre('la lecture', lambda e: joue(e, 1), 60); time.sleep(8)
+        for but in (120 + tour * 60, 40, 700 + tour * 20): ordre(f'aller:{but}'); attendre(f'le saut à {but}', lambda e: joue(e, but + 1) and e['lecteur']['position'] < but + 40, 40)
+        if TV:
+            touche('pause'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); time.sleep(3); touche('pause'); attendre('la relance', lambda e: e['lecteur']['joue'], 8)
+            p = etat()['lecteur']['position']; touche('avance', 'avance'); attendre("l'avance", lambda e: joue(e, p + 25), 20)
+            touche('bas', pause=.5); aller_sur('Audio'); touche('ok', pause=1.2); touche('bas', 'haut', pause=.3); touche('retour', pause=1.2)
+        else:
+            for _ in range(4): sh(f"input tap {random.randint(200, 900)} {random.randint(500, 1800)}"); time.sleep(.5)
+            ordre('pause'); time.sleep(2); ordre('film:1') if 'lecteur' not in etat() else sh('input keyevent 85'); time.sleep(3)
+        time.sleep(20); l = etat()['lecteur']; verifie(not l['erreur'], f"erreur au tour {tour + 1} : {l['erreur']}"); fermer(); time.sleep(3); m.append(memoire()); verifie(sh(f'pidof {P}') == pid, f"l'appli a redémarré au tour {tour + 1}")
+    print('      mémoire après chaque tour (Mo) :', m, flush=True); verifie(m[-1] < m[1] + 260, f'la mémoire gonfle : {m}'); return f'7 tours, mémoire {m[1]} → {m[-1]} Mo'
 def e_v2():
     """Toutes les pages de la V2, vues comme à la télé ou au téléphone"""
     if TV:

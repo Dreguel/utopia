@@ -26,7 +26,7 @@ jobs:
   essais:
     if: github.ref_name != 'essais-explorer'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - id: q
