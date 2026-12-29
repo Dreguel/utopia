@@ -230,10 +230,10 @@ class LiveShelves {
   /// Vide pendant le tout premier calcul d'un gros catalogue (fait hors du fil d'affichage).
   static List<LiveShelf> all() {
     final s = AppState.I;
-    final key = '${s.catalogVersion}|${s.channelPicks}';
+    final key = '${s.catalogVersion}';
     if (key == _key) return _made;
     _key = key;
-    final names = {for (final c in s.liveCats) c.id: c.name}, a = (s.channels, names, Map.of(s.channelPicks));
+    final names = {for (final c in s.liveCats) c.id: c.name}, a = (s.channels, names);
     void set(List<(String, String, List<(String, String, List<int>)>)> r) {
       final byId = <int, ChannelGroup>{};
       _made = [
@@ -270,8 +270,8 @@ class LiveShelves {
   }
 
   /// (bouquet, nom, [(clé, nom de la chaîne, ses versions, la meilleure d'abord)])
-  static List<(String, String, List<(String, String, List<int>)>)> sort((List<LiveChannel>, Map<String, String>, Map<String, int>) a) {
-    final (channels, names, picks) = a;
+  static List<(String, String, List<(String, String, List<int>)>)> sort((List<LiveChannel>, Map<String, String>) a) {
+    final (channels, names) = a;
     final lands = {for (final e in names.entries) e.key: Shelves.country(e.value)};
     final themes = <String, String>{
       for (final e in names.entries) e.key: _byCat.entries.where((t) => t.value.hasMatch(e.value)).firstOrNull?.key ?? '',
@@ -290,10 +290,9 @@ class LiveShelves {
     }
     final byTheme = <String, List<(String, String, List<int>)>>{}, byLand = <String, List<(String, String, List<int>)>>{};
     for (final e in groups.entries) {
-      final l = e.value, pick = picks[e.key];
+      final l = e.value;
       final order = l.indexed.toList()
         ..sort((a, b) {
-          if (pick != null && (a.$2.id == pick) != (b.$2.id == pick)) return a.$2.id == pick ? -1 : 1;
           final r = rank(a.$2.name).compareTo(rank(b.$2.name));
           return r != 0 ? r : a.$1.compareTo(b.$1);
         });
@@ -341,6 +340,20 @@ class LiveShelves {
     if (RegExp(r'\b(fhd|1080p?)\b').hasMatch(f)) return 0;
     if (RegExp(r'\b(sd|480p?|576p?)\b').hasMatch(f)) return 4;
     return RegExp(r'\b(hd|720p?)\b').hasMatch(f) ? 1 : 2;
+  }
+
+  /// « FHD », « HD », « 4K »… : libellés courts et tous différents.
+  static List<String> shortQualities(List<LiveChannel> l) {
+    final out = <String>[];
+    for (final c in l) {
+      var n = switch (rank(c.name)) { 0 => 'FHD', 1 => 'HD', 3 => '4K', 4 => 'SD', 5 => 'Secours', _ => 'Auto' };
+      if (out.contains(n) && RegExp(r'\b(hevc|h\.?265|x265)\b').hasMatch(fold(c.name))) n = '$n HEVC';
+      for (var k = 2, base = n; out.contains(n); k++) {
+        n = '$base $k';
+      }
+      out.add(n);
+    }
+    return out;
   }
 
   /// « Full HD », « 4K »… pour choisir entre les versions d'une chaîne.

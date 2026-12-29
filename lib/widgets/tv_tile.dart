@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/epg_art.dart';
 import '../core/epg_cache.dart';
 import '../core/models.dart';
+import '../core/native.dart';
+import '../core/shelves.dart';
 import '../core/theme.dart';
 import 'common.dart';
 
@@ -17,7 +20,7 @@ String shortSpan(Duration d) {
 const _note = Color(0xFFA7AEBB);
 
 /// Hauteur d'une tuile : image 16:9 et deux lignes de texte (texte agrandi compris).
-double tileHeight(BuildContext context, double width) => width * 9 / 16 + 8 + MediaQuery.textScalerOf(context).scale(42);
+double tileHeight(BuildContext context, double width) => width * 9 / 16 + 8 + MediaQuery.textScalerOf(context).scale(isWide(context) ? 56 : 48);
 
 SliverGridDelegate tileGrid(BuildContext context, BoxConstraints box) {
   final side = pageSide(context), wide = isWide(context), gap = wide ? 18.0 : 12.0;
@@ -28,36 +31,111 @@ SliverGridDelegate tileGrid(BuildContext context, BoxConstraints box) {
 }
 
 /// Une chaîne : ce qui passe maintenant, en image quand on la connaît, sinon son logo en grand.
-class ChannelTile extends StatelessWidget {
+/// Plusieurs qualités : des boutons apparaissent dessous (↓ à la télécommande ; toujours là au doigt).
+class ChannelTile extends StatefulWidget {
   final LiveChannel channel;
   final String name;
   final bool fav, autofocus;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
-  final ValueChanged<bool>? onFocus;
-  const ChannelTile({super.key, required this.channel, required this.name, required this.onTap, this.onLongPress, this.onFocus, this.fav = false, this.autofocus = false});
+  final List<LiveChannel> variants;
+  final ValueChanged<LiveChannel>? onVariant;
+  const ChannelTile(
+      {super.key, required this.channel, required this.name, required this.onTap, this.onLongPress, this.variants = const [], this.onVariant, this.fav = false, this.autofocus = false});
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<List<EpgEntry>?>(
-        valueListenable: EpgCache.I.listen(channel.id),
+  State<ChannelTile> createState() => _ChannelTileState();
+}
+
+class _ChannelTileState extends State<ChannelTile> {
+  final _nodes = List.generate(6, (i) => FocusNode(debugLabel: 'qualite-$i'));
+  final _tile = FocusNode(debugLabel: 'chaine');
+  bool _on = false; // la télécommande est sur la tuile ou sur ses boutons
+
+  @override
+  void dispose() {
+    _tile.dispose();
+    for (final n in _nodes) {
+      n.dispose();
+    }
+    super.dispose();
+  }
+
+  bool get _many => widget.variants.length > 1 && widget.onVariant != null;
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent || !_many) return KeyEventResult.ignored;
+    final k = e.logicalKey, n = widget.variants.length.clamp(0, 6), i = _nodes.indexWhere((x) => x.hasPrimaryFocus);
+    if (k == LogicalKeyboardKey.arrowDown && i < 0 && e is KeyDownEvent && _nodes[1].context != null) {
+      _nodes[1].requestFocus(); // la première est déjà celle que lance la chaîne
+      return KeyEventResult.handled; // (touche maintenue : on file droit aux rangées suivantes)
+    }
+    if (i < 0) return KeyEventResult.ignored;
+    if (k == LogicalKeyboardKey.arrowUp) {
+      _tile.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      _nodes[(i + (k == LogicalKeyboardKey.arrowRight ? 1 : -1)).clamp(0, n - 1)].requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _pills(bool wide) {
+    final names = LiveShelves.shortQualities(widget.variants.take(6).toList());
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(children: [
+        for (final (i, n) in names.indexed)
+          Pressable(
+            key: ValueKey('qualite-$n'),
+            focusNode: _nodes[i],
+            onTap: () => widget.onVariant!(widget.variants[i]),
+            builder: (f) => Container(
+              height: wide ? 31 : 26,
+              margin: const EdgeInsets.only(right: 6),
+              padding: EdgeInsets.symmetric(horizontal: wide ? 12 : 10),
+              decoration: BoxDecoration(color: f ? C.button : Colors.white.withValues(alpha: i == 0 ? .2 : .09), borderRadius: BorderRadius.circular(16)),
+              child: Center(child: Text(n, style: TextStyle(fontSize: wide ? 14.5 : 12, height: 1.1, fontWeight: FontWeight.w800, color: f ? C.buttonText : Colors.white, shadows: f ? const [] : null))),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = isWide(context), touch = !Native.isTv && FocusManager.instance.highlightMode == FocusHighlightMode.touch;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _key,
+      onFocusChange: (f) => _many ? setState(() => _on = f) : null,
+      child: ValueListenableBuilder<List<EpgEntry>?>(
+        valueListenable: EpgCache.I.listen(widget.channel.id),
         builder: (context, epg, _) {
           final now = epg?.where((e) => e.isNow).firstOrNull;
           return TvTile(
             entry: now,
-            logo: channel.logo,
-            name: name,
-            badge: name,
-            star: fav,
+            node: _tile,
+            logo: widget.channel.logo,
+            name: widget.name,
+            badge: widget.name,
+            star: widget.fav,
             progress: now?.progress,
-            title: now == null || now.title.isEmpty ? name : now.title,
+            title: now == null || now.title.isEmpty ? widget.name : now.title,
             text: now == null ? (epg == null ? '' : 'En direct') : 'Reste ${shortSpan(now.end.difference(DateTime.now()))}',
-            autofocus: autofocus,
-            onTap: onTap,
-            onLongPress: onLongPress,
-            onFocus: onFocus,
+            below: _many && (_on || !wide || touch) ? _pills(wide) : null,
+            autofocus: widget.autofocus,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
           );
         },
-      );
+      ),
+    );
+  }
 }
 
 /// Tuile du Direct et du Replay.
@@ -67,7 +145,8 @@ class TvTile extends StatefulWidget {
   final bool star, live, off, autofocus;
   final double? progress;
   final VoidCallback? onTap, onLongPress;
-  final ValueChanged<bool>? onFocus;
+  final FocusNode? node;
+  final Widget? below; // à la place de la deuxième ligne
   const TvTile({
     super.key,
     required this.entry,
@@ -83,7 +162,8 @@ class TvTile extends StatefulWidget {
     this.autofocus = false,
     this.progress,
     this.onLongPress,
-    this.onFocus,
+    this.node,
+    this.below,
   });
 
   @override
@@ -129,7 +209,7 @@ class _TvTileState extends State<TvTile> {
           autofocus: w.autofocus,
           onTap: w.onTap,
           onLongPress: w.onLongPress,
-          onFocus: w.onFocus,
+          focusNode: w.node,
           child: AspectRatio(
             aspectRatio: 16 / 9,
             child: Stack(fit: StackFit.expand, children: [
@@ -186,7 +266,10 @@ class _TvTileState extends State<TvTile> {
         ),
         const SizedBox(height: 8),
         Flexible(child: Text(w.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w700))),
-        Flexible(child: Text(w.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3, color: _note))),
+        if (w.below != null)
+          Expanded(child: Padding(padding: const EdgeInsets.only(top: 3), child: Align(alignment: Alignment.topLeft, child: w.below)))
+        else
+          Flexible(child: Text(w.text, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3, color: _note))),
       ]),
     );
   }

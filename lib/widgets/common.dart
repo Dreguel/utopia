@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -77,6 +78,9 @@ class Focusable extends StatefulWidget {
   State<Focusable> createState() => _FocusableState();
 }
 
+/// Une autre page vient de s'ouvrir par-dessus : un deuxième OK ne doit plus rien lancer ici.
+bool _covered(BuildContext context) => !(ModalRoute.of(context)?.isCurrent ?? true);
+
 class _FocusableState extends State<Focusable> {
   final _own = FocusNode();
   FocusNode get _node => widget.focusNode ?? _own;
@@ -111,6 +115,7 @@ class _FocusableState extends State<Focusable> {
 
   void _tap() {
     // Anti double-déclenchement (double appui très rapide = une seule ouverture)
+    if (_covered(context)) return;
     final now = DateTime.now();
     if (now.difference(_lastTap) < const Duration(milliseconds: 450)) return;
     _lastTap = now;
@@ -148,6 +153,7 @@ class _FocusableState extends State<Focusable> {
       return KeyEventResult.handled;
     }
     if (!_isOkKey(k)) return KeyEventResult.ignored;
+    if (_covered(context)) return KeyEventResult.handled;
     if (widget.onLongPress == null) {
       // Effet « enfoncé » uniquement ; l'action reste gérée par les raccourcis (ActivateIntent)
       if (e is KeyDownEvent) _setPressed(true);
@@ -540,6 +546,17 @@ Widget _touch(VoidCallback onTap, VoidCallback? onLongPress, Widget child) => Na
     ? child
     : GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, onLongPress: onLongPress, child: child);
 
+/// Une icône devient l'autre : fondu, flou et petite pulsation (cœur vide → cœur plein), jamais un échange sec.
+Widget iconMorph(Widget child, Animation<double> a) => AnimatedBuilder(
+      animation: a,
+      child: child,
+      builder: (_, c) {
+        final v = a.value.clamp(0.0, 1.0), blur = (1 - v) * 3;
+        final icon = Transform.scale(scale: .6 + .4 * a.value, child: Opacity(opacity: v, child: c));
+        return blur < .1 ? icon : ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: icon);
+      },
+    );
+
 /// Petite ligne sous une affiche : « 2024  ·  ★ 7.5 ».
 String posterNote(String year, double rating) =>
     [if (yearOf(year).isNotEmpty) yearOf(year), if (rating > 0 && Look.cur.showRatings) '★ ${rating.toStringAsFixed(1)}'].join('  ·  ');
@@ -837,7 +854,7 @@ class Rail extends StatelessWidget {
   /// Rubrique de l'accueil à laquelle appartient la ligne (pour l'ordre choisi par l'utilisateur).
   final String group;
 
-  /// L'action est un « Tout voir » discret : ← depuis la première affiche y mène (↑ change de ligne).
+  /// L'action est un « Tout voir » discret, pour le doigt (la télécommande a le volet et la dernière vignette).
   final bool more;
 
   const Rail({
@@ -872,7 +889,9 @@ class Rail extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: Text(sectionText(title), style: sectionStyle)),
-                Focusable(
+                ExcludeFocus(
+                  excluding: more,
+                  child: Focusable(
                   focusNode: actionNode,
                   onTap: onAction,
                   radius: 16,
@@ -889,6 +908,7 @@ class Rail extends StatelessWidget {
                       ],
                     ),
                   ),
+                ),
                 ),
               ],
             ),
@@ -1212,7 +1232,7 @@ class _PressableState extends State<Pressable> {
         onFocusChange: (f) => setState(() => _focused = f),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-            widget.onTap();
+            if (!_covered(context)) widget.onTap();
             return null;
           }),
         },

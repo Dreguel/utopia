@@ -439,19 +439,6 @@ class AppState extends ChangeNotifier {
   }
 
   /// Catégories masquées par l'utilisateur (« live:ID », « vod:ID », « series:ID »).
-  /// Qualité choisie pour une chaîne qui en a plusieurs (clé du groupe → chaîne).
-  Map<String, int> get channelPicks => _picks ??= {
-        for (final e in _prefs.getStringList('opt.channelPicks') ?? const <String>[])
-          if (e.contains('=')) e.substring(0, e.lastIndexOf('=')): asInt(e.substring(e.lastIndexOf('=') + 1)),
-      };
-  Map<String, int>? _picks;
-
-  Future<void> pickChannel(String key, int id) async {
-    channelPicks[key] = id;
-    await _prefs.setStringList('opt.channelPicks', [for (final e in channelPicks.entries) '${e.key}=${e.value}']);
-    notifyListeners();
-  }
-
   Set<String> get hiddenCats => (_prefs.getStringList('opt.hiddenCats') ?? []).toSet();
   Future<void> setCatHidden(String key, bool hidden) => setCatsHidden([key], hidden);
 
@@ -480,7 +467,6 @@ class AppState extends ChangeNotifier {
       };
 
   Future<void> importPrefs(Map<String, dynamic> data) async {
-    _picks = null;
     for (final e in data.entries) {
       final v = e.value;
       if (v is bool) await _prefs.setBool(e.key, v);
@@ -671,6 +657,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Vérifie les identifiants, enregistre le compte et le sélectionne.
+  /// Vient de se connecter sur cet appareil : le bon moment pour proposer de le relier aux autres.
+  bool justLoggedIn = false;
+
   Future<void> login(Account a) async {
     final testApi = XtreamApi(a, userAgent: userAgent);
     status = await testApi.authenticate();
@@ -679,6 +668,7 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('accounts', jsonEncode(accounts.map((e) => e.toJson()).toList()));
     await _prefs.setString('currentAccount', a.id);
     _attach(a);
+    justLoggedIn = true;
     _clearCatalog();
     notifyListeners();
   }

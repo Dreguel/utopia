@@ -6,7 +6,6 @@ import '../screens/my_videos_screen.dart';
 import '../widgets/common.dart' show shortTitle;
 import '../widgets/item_menu.dart';
 import '../widgets/list_menu.dart';
-import '../widgets/panels.dart';
 import 'app_state.dart';
 import 'models.dart';
 import 'shelves.dart';
@@ -221,20 +220,14 @@ class Menus {
       MenuEntry(Icons.play_arrow_rounded, 'Regarder', () => Launcher.playChannels(context, list, i)),
       MenuEntry(fav ? Icons.star_rounded : Icons.star_outline_rounded,
           fav ? 'Retirer des favoris' : 'Ajouter aux favoris', () => _s.toggleFav(key)),
-      if (g.all.length > 1) MenuEntry(Icons.high_quality_outlined, 'Qualité : ${LiveShelves.qualityOf(c.name)}', () => _quality(context, g, c)),
+      if (g.all.length > 1)
+        for (final (k, n) in LiveShelves.shortQualities(g.all).indexed)
+          if (g.all[k].id != c.id) MenuEntry(Icons.high_quality_outlined, 'Regarder en $n', () => Launcher.playChannels(context, [...list]..[i] = g.all[k], i)),
       if (_s.recentChannels.contains(c.id))
         MenuEntry(Icons.history_toggle_off_rounded, 'Retirer des chaînes récentes', () => _s.removeRecentChannel(c.id),
             danger: true),
     ]);
   }
-
-  /// Choix de la version d'une chaîne (Full HD, HD, 4K…), retenu pour la prochaine fois.
-  static Future<void> _quality(BuildContext context, ChannelGroup g, LiveChannel now) => showPanel(context, title: g.name, subtitle: 'La qualité choisie est retenue', sections: [
-        PanelSection('', [
-          for (final x in g.all)
-            PanelOption(label: LiveShelves.qualityOf(x.name), sublabel: x.name, selected: x.id == now.id, onTap: () => _s.pickChannel(g.key, x.id)),
-        ]),
-      ]);
 
   static Future<void> episode(BuildContext context, Series s, SeriesInfo info, Episode e) {
     final key = 'ep:${e.id}';

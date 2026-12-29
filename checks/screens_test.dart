@@ -265,19 +265,28 @@ void main() {
         testWidgets('direct : Sport → paquet beIN → retour aux paquets', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const LiveScreen());
-          await tester.tap(find.text('Sport'));
-          await settle(tester);
-          expect(find.text('Canal+'), findsWidgets);
-          expect(find.text('beIN Sports'), findsOneWidget);
-          expect(find.text('Sport TV'), findsOneWidget);
-          await tester.tap(find.text('beIN Sports'));
+          // Écran large : par le volet ; téléphone : par les pastilles
+          void choisir(String id) => Shell.volet!()!.onPick(id);
+          if (d.tv) {
+            choisir('t:sport');
+            await settle(tester);
+            final v = Shell.volet!()!;
+            expect(v.items.map((e) => e.label), containsAll(['Canal+', 'beIN Sports', 'Sport TV']));
+            choisir('p:beIN Sports');
+          } else {
+            await tester.tap(find.text('Sport'));
+            await settle(tester);
+            expect(find.text('Canal+'), findsWidgets);
+            expect(find.text('Sport TV'), findsOneWidget);
+            await tester.tap(find.text('beIN Sports'));
+          }
           await settle(tester);
           expect(find.text('beIN SPORTS 1'), findsWidgets);
           expect(find.text('beIN SPORTS 2'), findsWidgets);
           expect(find.text('RMC SPORT 1'), findsNothing);
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
-          expect(find.text('Canal+'), findsWidgets);
+          expect(find.text('RMC SPORT 1'), findsWidgets);
           expect(Shell.backHandler!(), isFalse);
         });
       }
@@ -286,12 +295,12 @@ void main() {
         await setDevice(tester, d);
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
         expect(find.text('Nouveautés'), findsOneWidget);
+        if (!d.tv) {
         await tester.scrollUntilVisible(find.text('Tous les rayons'), 200, scrollable: find.descendant(of: find.byType(ChipRow), matching: find.byType(Scrollable)).first);
         await tester.ensureVisible(find.text('Tous les rayons'));
         await settle(tester, 2);
         await tester.tap(find.text('Tous les rayons'));
         await settle(tester);
-        if (!d.tv) {
           // Le filtre de la liste des rayons
           await tester.enterText(find.byType(TextField).last, 'gorie 5');
           await settle(tester, 2);
@@ -752,6 +761,16 @@ void main() {
       });
 
       if (d.tv) {
+        testWidgets('ouverture : jamais sur « Gérer », toujours sur la première vignette', (tester) async {
+          await setDevice(tester, d);
+          await pumpScreen(tester, const HomeScreen());
+          Focus.of(tester.element(find.text('Gérer').first)).requestFocus();
+          await settle(tester, 6);
+          final pf = FocusManager.instance.primaryFocus!;
+          expect(find.descendant(of: find.byElementPredicate((e) => e == pf.context), matching: find.text('Gérer')), findsNothing);
+          expect(pf.ancestors.any((n) => (n.debugLabel ?? '').startsWith('ligne-Continuer')), isTrue);
+        });
+
         testWidgets('ouverture : sélection sur le Top 10, films du Drive absents des récents', (tester) async {
           await setDevice(tester, d);
           final s = AppState.I, progress = s.progress;
@@ -819,7 +838,6 @@ void main() {
           }
 
           Rect at() => FocusManager.instance.primaryFocus!.rect;
-          String label() => '${FocusManager.instance.primaryFocus?.debugLabel}';
           expect(at().height, greaterThan(100), reason: 'une affiche au départ');
           await key(LogicalKeyboardKey.arrowUp);
           expect(at().height, lessThan(70), reason: 'les pastilles');
@@ -828,10 +846,9 @@ void main() {
           await key(LogicalKeyboardKey.arrowRight);
           await key(LogicalKeyboardKey.arrowDown);
           expect(at().height, greaterThan(100), reason: 'ligne suivante');
-          await key(LogicalKeyboardKey.arrowLeft);
-          expect(label(), startsWith('tout-'), reason: '« Tout voir » à gauche de la première affiche');
-          final rayon = label();
-          await key(LogicalKeyboardKey.select);
+          expect(find.text('Tout voir'), findsWidgets);
+          final v = Shell.volet!()!;
+          v.onPick(v.items.lastWhere((e) => e.id != null).id!);
           await settle(tester);
           expect(find.text('Trier'), findsOneWidget);
           expect(at().height, greaterThan(100), reason: 'dans la grille');
@@ -841,7 +858,58 @@ void main() {
           expect(at().height, greaterThan(100));
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
-          expect(label(), rayon, reason: 'Retour : là où on était');
+          expect(find.text('Trier'), findsNothing);
+          expect(at().height, greaterThan(100), reason: 'Retour : dans les lignes');
+        });
+      }
+
+      if (d.tv) {
+        testWidgets('volet de gauche : ← l’ouvre partout, pages et rayons', (tester) async {
+          await setDevice(tester, d);
+          await tester.pumpWidget(const UtopiaApp());
+          await settle(tester);
+          String label() => '${FocusManager.instance.primaryFocus?.debugLabel}';
+          Future<void> key(LogicalKeyboardKey k) async {
+            await tester.sendKeyEvent(k);
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+
+          await key(LogicalKeyboardKey.arrowDown);
+          await key(LogicalKeyboardKey.arrowDown);
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), 'volet-page-0');
+          await key(LogicalKeyboardKey.arrowRight); // → referme, on retrouve sa place
+          expect(label(), isNot(startsWith('volet')));
+          await key(LogicalKeyboardKey.arrowLeft);
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(label(), 'volet-page-3');
+          await key(LogicalKeyboardKey.select);
+          await settle(tester);
+          expect(find.text('Surprends-moi'), findsOneWidget); // Films
+          expect(label(), isNot(startsWith('menu')));
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), 'volet-0');
+          await key(LogicalKeyboardKey.arrowDown);
+          await key(LogicalKeyboardKey.select);
+          await settle(tester);
+          expect(find.text('Trier'), findsOneWidget);
+          expect(label(), isNot(startsWith('volet')));
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), 'volet-1', reason: 'le rayon ouvert');
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), 'volet-page-3');
+          for (var i = 0; i < 2; i++) {
+            await key(LogicalKeyboardKey.arrowDown);
+          }
+          await key(LogicalKeyboardKey.select); // Direct
+          await settle(tester);
+          expect(find.text('Guide TV'), findsOneWidget);
+          await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), startsWith('volet-'));
+          expect(find.text('Par thème'), findsOneWidget);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 2));
         });
       }
 
