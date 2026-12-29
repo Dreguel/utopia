@@ -249,7 +249,7 @@ def e_telephone():
     appuie('haut', 'haut', 'haut', 'haut', 'haut', 'haut', 'haut'); verifie('menu' in ou(), f'menu du haut : {ou()}')
     for _ in range(9):
         if 'Recherche' in ou() or ou().startswith('menu-5'): break
-        appuie('droite')
+        appuie('droite', pause=2.2) # l'état affiché arrive avec un peu de retard
     appuie('ok', pause=2.5); photo('telephone_recherche')
     for _ in range(4):
         if dit('/etat').get('champ'): break
