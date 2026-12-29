@@ -425,7 +425,7 @@ def e_endurance():
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(5); pid = sh(f'pidof {P}'); m = []
     for tour in range(7):
         ordre(f'film:{2 if tour % 2 else 1}'); attendre('la lecture', lambda e: joue(e, 1), 60); time.sleep(8)
-        for but in (120 + tour * 60, 40, 700 + tour * 20): ordre(f'aller:{but}'); attendre(f'le saut à {but}', lambda e: joue(e, but + 1) and e['lecteur']['position'] < but + 40, 40)
+        for but in ((120 + tour * 40, 40, 400) if tour % 2 else (120 + tour * 60, 40, 700 + tour * 20)): ordre(f'aller:{but}'); attendre(f'le saut à {but}', lambda e: joue(e, but + 1) and e['lecteur']['position'] < but + 40, 40)
         if TV:
             touche('pause'); attendre('la pause', lambda e: not e['lecteur']['joue'], 8); time.sleep(3); touche('pause'); attendre('la relance', lambda e: e['lecteur']['joue'], 8)
             p = etat()['lecteur']['position']; touche('avance', 'avance'); attendre("l'avance", lambda e: joue(e, p + 25), 20)
