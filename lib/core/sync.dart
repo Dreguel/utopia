@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' as c;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +12,14 @@ import 'native.dart';
 import 'room.dart';
 import 'tmdb.dart' show showTitle;
 import 'watch_log.dart';
+
+/// Un profil déjà synchronisé ailleurs avec le même abonnement.
+class SyncFound {
+  final String code, name;
+  final List<String> devices;
+  final int at;
+  const SyncFound(this.code, this.name, this.devices, this.at);
+}
 
 /// Le même profil sur plusieurs appareils, relié par un code. Fusionne, n'efface jamais ce que l'autre a fait.
 class Sync extends ChangeNotifier with WidgetsBindingObserver {
@@ -151,10 +160,77 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  // ---------- Retrouver ses appareils sans rien taper ----------
+  // Une salle chiffrée par l'abonnement lui-même (identifiant et mot de passe, jamais envoyés) : elle dit
+  // quels profils sont synchronisés, pour le proposer dès l'ouverture sur un nouvel appareil.
+  final Map<String, Room> _dirs = {};
+  String _told = '';
+
+  Future<Room?> _directory() async {
+    final a = AppState.I.current;
+    if (a == null || a.username.isEmpty) return null;
+    final h = c.sha256.convert(utf8.encode('${a.username}\u0000${a.password}')).toString();
+    return _dirs[h] ??= await Room.open(h, 'annuaire 1');
+  }
+
+  Future<void> _edit(void Function(Map<String, dynamic> p) change) async {
+    final room = await _directory();
+    if (room == null) return;
+    for (var i = 0; i < 3; i++) {
+      final (rev, got) = await room.read();
+      final p = Map<String, dynamic>.from(SyncMerge._m(SyncMerge._m(got)['p'])), before = jsonEncode(p);
+      change(p);
+      final old = DateTime.now().subtract(const Duration(days: 120)).millisecondsSinceEpoch;
+      p.removeWhere((_, v) => SyncMerge._at(v) < old);
+      if (jsonEncode(p) == before) return;
+      final (ok, _, _) = await room.write(rev, {'p': p});
+      if (ok) return;
+    }
+  }
+
+  /// Dit aux autres appareils que ce profil se synchronise (une fois par ouverture).
+  Future<void> _tell() async {
+    final s = AppState.I, key = '$_scope|$code|${devices.length}';
+    if (!on || code.isEmpty || _told == key) return;
+    _told = key;
+    final mine = code, name = s.profile.name, names = [for (final d in devices.values) asStr(SyncMerge._m(d)['n'])];
+    try {
+      await _edit((p) => p[mine] = {'n': name, 'd': names, 'at': DateTime.now().millisecondsSinceEpoch});
+    } catch (e) {
+      _told = ''; // pas de réseau : la prochaine fois
+    }
+  }
+
+  /// Profils synchronisés ailleurs avec cet abonnement, sauf ceux déjà reliés ici.
+  Future<List<SyncFound>> find() async {
+    final room = await _directory();
+    if (room == null) return const [];
+    final (_, got) = await room.read();
+    final p = await SharedPreferences.getInstance(), here = <String>{};
+    for (final k in p.getKeys().where((k) => k.startsWith('sync|'))) {
+      try {
+        here.add(asStr((jsonDecode(p.getString(k) ?? '{}') as Map)['code']));
+      } catch (_) {}
+    }
+    final mine = fold(AppState.I.profile.name);
+    return [
+      for (final e in SyncMerge._m(SyncMerge._m(got)['p']).entries)
+        if (!here.contains('${e.key}'))
+          SyncFound('${e.key}', asStr(SyncMerge._m(e.value)['n']), [for (final d in SyncMerge._l(SyncMerge._m(e.value)['d'])) '$d'], SyncMerge._at(e.value)),
+    ]..sort((a, b) {
+        final x = fold(a.name) == mine, y = fold(b.name) == mine;
+        return x != y ? (x ? -1 : 1) : b.at.compareTo(a.at);
+      });
+  }
+
   /// Cet appareil arrête de suivre les autres (tout ce qu'il a reste là). [erase] : supprime aussi la copie en ligne.
   Future<void> unlink({bool erase = false}) async {
     final p = await SharedPreferences.getInstance(), r = _room;
-    if (erase) await r?.erase();
+    if (erase) {
+      final gone = code;
+      await r?.erase();
+      unawaited(_edit((p) => p.remove(gone)).catchError((Object _) {}));
+    }
     await p.remove('sync|$_scope');
     await p.remove('syncbase|$_scope');
     await open();
@@ -213,6 +289,7 @@ class Sync extends ChangeNotifier with WidgetsBindingObserver {
       }
       last = DateTime.now();
       error = '';
+      unawaited(_tell());
     } catch (e, st) {
       error = 'Pas de réponse, on réessaiera tout seul.';
       if (e is! TimeoutException) ErrorLog.add(e, st, where: 'synchro');

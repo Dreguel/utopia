@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -28,6 +32,8 @@ class RailListState extends State<RailList> {
 
   @override
   void dispose() {
+    _retry?.cancel();
+    FocusManager.instance.removeListener(_watch);
     for (final n in _nodes.values) {
       n.dispose();
     }
@@ -61,6 +67,7 @@ class RailListState extends State<RailList> {
 
   bool _moved = false; // la télécommande a déjà servi ici
   String? _top;
+  Timer? _retry;
 
   /// À l'ouverture, les lignes arrivent au fur et à mesure (Top 10 après les récents) : tant qu'on
   /// n'a pas bougé, la sélection reste en haut de la page.
@@ -68,11 +75,29 @@ class RailListState extends State<RailList> {
     _keepInView();
     if (_moved || _ids.isEmpty || _ids.first == _top) return;
     _top = _ids.first;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final pf = FocusManager.instance.primaryFocus;
-      final free = pf is FocusScopeNode || _nodes.values.any((n) => n.hasFocus);
-      if (mounted && !_moved && free && (ModalRoute.of(context)?.isCurrent ?? true)) go(0);
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _first());
+  }
+
+  /// La première vignette, dès qu'elle existe (sur un appareil lent, elle peut arriver après son titre).
+  void _first([int tries = 30]) {
+    final pf = FocusManager.instance.primaryFocus;
+    final free = pf is FocusScopeNode || _nodes.values.any((n) => n.hasFocus);
+    if (!mounted || _moved || !free || !(ModalRoute.of(context)?.isCurrent ?? true) || go(0) || tries == 0) return;
+    _retry?.cancel();
+    _retry = Timer(const Duration(milliseconds: 100), () => _first(tries - 1));
+  }
+
+  /// Sans avoir touché à rien, la sélection ne reste jamais sur « Gérer » : c'est la première vignette.
+  void _watch() {
+    if (_moved || !mounted) return;
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf != null && _rails.any((r) => !r.more && r.actionNode == pf)) WidgetsBinding.instance.addPostFrameCallback((_) => _first());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_watch);
   }
 
   String _shape = '';
@@ -110,6 +135,16 @@ class RailListState extends State<RailList> {
     return (k > 0 && go(k)) || go(0);
   }
 
+  /// Sélectionne la ligne d'un rayon (retour de « Tout voir ») ; faux si elle n'est pas à l'écran.
+  bool goTo(String title) {
+    final k = _rails.indexWhere((r) => r.title == title);
+    if (k < 0) return false;
+    _moved = true;
+    return go(k);
+  }
+
+  final Map<String, GlobalKey<BumpState>> _bumps = {};
+
   String _lastRow = '';
 
   KeyEventResult _key(int i, KeyEvent e) {
@@ -119,16 +154,10 @@ class RailListState extends State<RailList> {
     final pf = FocusManager.instance.primaryFocus;
     final action = _rails[i].actionNode;
     final onAction = action != null && action.hasPrimaryFocus, more = _rails[i].more;
-    if (more && action != null && action.context != null) {
-      if (k == LogicalKeyboardKey.arrowLeft && onAction || k == LogicalKeyboardKey.arrowRight && onAction) {
-        if (k == LogicalKeyboardKey.arrowLeft) go(i);
-        return KeyEventResult.handled;
-      }
-      if (k == LogicalKeyboardKey.arrowLeft && e is KeyDownEvent && pf != null && !_cardsOf(_ids[i], action).any((n) => n.rect.right < pf.rect.left + 4)) {
-        _last[_ids[i]] = pf;
-        action.requestFocus();
-        return KeyEventResult.handled;
-      }
+    // Bout de la ligne : un petit rebond au lieu de rien du tout
+    if (k == LogicalKeyboardKey.arrowRight && e is KeyDownEvent && pf != null && !onAction && !_cardsOf(_ids[i], action).any((n) => n.rect.left > pf.rect.right - 4)) {
+      _bumps[_ids[i]]?.currentState?.bump();
+      return KeyEventResult.handled;
     }
     if (k != LogicalKeyboardKey.arrowUp && k != LogicalKeyboardKey.arrowDown) return KeyEventResult.ignored;
     if (pf != null && !onAction) _last[_ids[i]] = pf;
@@ -166,9 +195,39 @@ class RailListState extends State<RailList> {
               _lastRow = _ids[i];
               _show(_ids[i]);
             },
-            child: isWide(context) ? NearestScrollOnly(child: _rails[i]) : _rails[i],
+            child: isWide(context) ? NearestScrollOnly(child: Bump(key: _bumps.putIfAbsent(_ids[i], GlobalKey.new), child: _rails[i])) : _rails[i],
           ),
       ],
     );
   }
+}
+
+/// Petit rebond quand on pousse au bout d'une ligne.
+class Bump extends StatefulWidget {
+  final Widget child;
+  const Bump({super.key, required this.child});
+
+  @override
+  State<Bump> createState() => BumpState();
+}
+
+class BumpState extends State<Bump> with SingleTickerProviderStateMixin {
+  late final _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+
+  void bump() {
+    if (Look.cur.animations) _a.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _a,
+        child: widget.child,
+        builder: (_, child) => Transform.translate(offset: Offset(-14 * math.sin(math.pi * Curves.easeOut.transform(_a.value)), 0), child: child),
+      );
 }

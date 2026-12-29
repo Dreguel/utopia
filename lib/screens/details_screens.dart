@@ -334,7 +334,7 @@ class _ActionIcon extends StatelessWidget {
                 AnimatedSwitcher(
                   duration: Duration(milliseconds: Look.cur.animations ? 320 : 0),
                   switchInCurve: Curves.easeOutBack,
-                  transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                  transitionBuilder: iconMorph,
                   child: Icon(icon, key: ValueKey(icon), size: 19, color: active == true ? C.accent2 : Colors.white),
                 ),
                 const SizedBox(width: 8),
@@ -380,7 +380,7 @@ class _ActionIcon extends StatelessWidget {
                     AnimatedSwitcher(
                       duration: Duration(milliseconds: Look.cur.animations ? 320 : 0),
                       switchInCurve: Curves.easeOutBack,
-                      transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                      transitionBuilder: iconMorph,
                       child: Icon(icon, key: ValueKey(icon), size: active == null ? 26 : 22),
                     ),
                   ],

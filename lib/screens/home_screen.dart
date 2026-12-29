@@ -236,7 +236,7 @@ class _HomeScreenState extends State<HomeScreen> {
           for (final l in s.lists)
             (l, [for (final k in l.keys) k.startsWith('movie:') ? _movieById[int.tryParse(k.substring(6))] : _seriesById[int.tryParse(k.substring(7))]].whereType<Object>().toList()),
         ];
-        final recentCh = s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>().toList();
+        final recentCh = [for (final g in LiveShelves.groupsOf(s.recentChannels.map((id) => s.channelById[id]).whereType<LiveChannel>())) g.main];
         // Images paysage des films en cours (bannières nettes), chargées en fond
         final missingArt = [
           for (final e in cont)
@@ -921,6 +921,7 @@ class _SpotInfo extends StatelessWidget {
       case LogicalKeyboardKey.arrowUp:
         if (e is KeyDownEvent) Shell.toMenu();
       case LogicalKeyboardKey.arrowLeft:
+        if (play.hasPrimaryFocus) return KeyEventResult.ignored; // le volet
         play.requestFocus();
       case LogicalKeyboardKey.arrowRight:
         if (info.context != null) info.requestFocus();

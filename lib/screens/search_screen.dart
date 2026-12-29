@@ -240,6 +240,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                 autofocus: wide && i == 0,
                                 channel: ch[i],
                                 name: LiveShelves.cleanName(ch[i].name),
+                                variants: LiveShelves.groupOf(ch[i]).all,
+                                onVariant: (c) => Launcher.playChannels(context, [...ch]..[i] = c, i),
                                 fav: LiveShelves.groupOf(ch[i]).all.any((c) => AppState.I.isFav('live:${c.id}')),
                                 onTap: () {
                                   AppState.I.addSearch(_ctrl.text);

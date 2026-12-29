@@ -139,7 +139,7 @@ def e_tri():
     """Films : trier de A à Z et filtrer par note, à la télécommande"""
     ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Nouveautés' in textes(), 'lignes absentes')
     if TV:
-        touche('gauche', pause=1); verifie('Tout voir' in ou(), f'à gauche de la première affiche : {ou()}'); touche('ok', pause=3); photo('rayon')
+        touche('haut', pause=1.5); touche('ok', pause=2.5); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('bas', pause=1.5); touche('ok', pause=3); photo('rayon')
         touche('haut', pause=1)
         for _ in range(4):
             if 'Trier' in ou(): break
@@ -215,7 +215,7 @@ def e_envoi():
     if not TV: return 'la TV seulement'
     import hashlib
     ordre('fermer'); time.sleep(3); adb('forward', 'tcp:47811', 'tcp:47811')
-    cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
+    cle = hashlib.sha256(('utopia-tv|http://10.0.2.2:8099|essai|' + etat()['passe']).encode()).hexdigest()
     def dit(chemin, corps=None, c=cle):
         q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': c})
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
@@ -239,7 +239,7 @@ def e_telephone():
     """Le téléphone pilote toute l'appli : flèches, OK, clavier, retour, son ; et le lecteur de Groot"""
     if not TV: return 'la TV seulement'
     import hashlib
-    ordre('fermer'); time.sleep(2); adb('forward', 'tcp:47811', 'tcp:47811'); cle = hashlib.sha256('utopia-tv|http://10.0.2.2:8099|essai|essai'.encode()).hexdigest()
+    ordre('fermer'); time.sleep(2); adb('forward', 'tcp:47811', 'tcp:47811'); cle = hashlib.sha256(('utopia-tv|http://10.0.2.2:8099|essai|' + etat()['passe']).encode()).hexdigest()
     def dit(chemin, corps=None):
         q = urllib.request.Request(f'http://127.0.0.1:47811{chemin}', data=json.dumps(corps).encode() if corps is not None else None, headers={'x-utopia': cle})
         with urllib.request.urlopen(q, timeout=15) as r: return json.load(r)
@@ -275,13 +275,19 @@ def e_match():
         for _ in range(3): # le simulateur perd parfois un geste
             sh('input swipe 400 1100 1050 1130 350'); time.sleep(5)
             if any(t.startswith('2 / ') for t in textes()): break
-        attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5); sh('input swipe 500 1100 -50 1150 250'); time.sleep(1.5)
+        attendre('la deuxième carte', lambda e: any(t.startswith('2 / ') for t in textes(e)), 15); time.sleep(1.5)
+        for _ in range(3):
+            sh('input swipe 700 1100 60 1150 300'); time.sleep(4)
+            if any(t.startswith('3 / ') for t in textes()): break
     attendre('la troisième carte', lambda e: any(t.startswith('3 / ') for t in textes(e)), 15); photo('match_2'); ordre('fermer')
 def e_synchro():
     """Synchro : créer un code (vrai serveur), l'écran relié, puis tout effacer"""
     ordre('synchro'); time.sleep(4); photo('synchro_0'); t = [x for x in etat()['textes'] if x['t'] == 'Créer un code'][0]
     touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
-    attendre('le code', lambda e: any(t.startswith('À jour') for t in textes(e)), 60); time.sleep(1); photo('synchro_1'); ordre('synchro:fin'); time.sleep(6); photo('synchro_2'); verifie('Créer un code' in textes(), 'toujours relié'); ordre('fermer')
+    attendre('le code', lambda e: any(t.startswith('À jour') for t in textes(e)), 60); time.sleep(1); photo('synchro_1'); ordre('fermer'); time.sleep(6)
+    ordre('synchro:neuf'); attendre('la proposition', lambda e: any(t.startswith('Reprendre «') for t in textes(e)), 30); time.sleep(1); photo('synchro_neuf'); t = [x for x in etat()['textes'] if x['t'].startswith('Reprendre «')][0]
+    touche('ok') if TV else sh(f"input tap {t['x']} {t['y']}")
+    time.sleep(5); photo('synchro_neuf_2'); ordre('synchro'); attendre('relié sans code', lambda e: any(t.startswith('À jour') for t in textes(e)), 30); ordre('synchro:fin'); time.sleep(6); photo('synchro_2'); verifie('Créer un code' in textes(), 'toujours relié'); ordre('fermer')
 def e_veille():
     """Écran de veille, réveillé par une touche ; quiz à deux joueurs"""
     ordre('veille'); time.sleep(6); photo('veille_0'); time.sleep(14); photo('veille_1'); touche('ok') if TV else sh('input tap 500 900'); time.sleep(2); photo('veille_fin')
@@ -379,7 +385,11 @@ def e_equipes():
         for _ in range(9):
             if 'Les matchs de tes équipes' in textes(): break
             touche('bas', pause=1.5)
-    else: sh('input swipe 500 1500 500 900 400')
+    else:
+        for _ in range(30): # la ligne arrive quand les programmes sont lus ; le simulateur perd parfois un geste
+            if 'Les matchs de tes équipes' in textes(): break
+            sh('input swipe 500 1500 500 1000 400'); time.sleep(3)
+            if _ % 8 == 7: [sh('input swipe 500 700 500 1700 300') for _ in range(6)]
     attendre("la ligne de l'accueil", lambda e: 'Les matchs de tes équipes' in textes(e), 90); time.sleep(3); photo('equipes_accueil')
 def e_secours():
     """Une chaîne morte : son autre version prend le relais toute seule"""
@@ -392,6 +402,27 @@ def e_deux():
     ordre('deux:3:4'); time.sleep(16); photo('deux')
     if TV: touche('droite', pause=2); photo('deux_droite'); touche('bas', pause=8); photo('deux_zap'); touche('ok'); attendre('le plein écran', lambda e: joue(e, 1), 45); touche('retour', 'retour', 'retour', pause=1.5) if 'lecteur' in etat() else None
     ordre('fermer'); time.sleep(2); verifie(vivant(), "l'appli tourne encore")
+def e_deux_boucle():
+    """Deux chaînes ouvertes puis fermées, encore et encore, puis un film aussitôt : le son ne plante jamais"""
+    pid = sh(f'pidof {P}').strip()
+    for i in range(14):
+        ordre('deux:1:7'); time.sleep(7); ordre('fermer'); time.sleep(.4 if i % 2 else 2)
+        if i % 3 == 2: ordre('film:1'); time.sleep(6); ordre('fermer'); time.sleep(.3)
+        verifie(sh(f'pidof {P}').strip() == pid, f"l'appli a planté au tour {i + 1}")
+    ordre('film:1'); attendre('un film juste après', lambda e: joue(e, 3), 45); fermer(); return '14 tours'
+def e_double_ok():
+    """Deux OK rapprochés pendant qu'un film s'ouvre : un seul lecteur, et Retour ne plante pas"""
+    if not TV: return 'la TV seulement'
+    vues = lambda: int(sh("logcat -d | grep -c 'VideoOutputManager.create'") or 0)
+    ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 45); fermer(); time.sleep(3); pid = sh(f'pidof {P}').strip()
+    for tour in range(6): # à froid, l'ouverture prend plus de deux secondes : c'est là que les OK s'empilent
+        lancer(); attendre("l'accueil", lambda e: e['age'] < 4 and len(e['textes']) > 8, 120); time.sleep(5); touche('bas', pause=.5); touche('bas', 'haut', pause=.3); n = vues()
+        for _ in range(4 if tour % 2 else 3): touche('ok', pause=(.1, .35, .7)[tour % 3])
+        time.sleep(8); m = vues(); print(f'      endroit tour {tour} : {m - n} lecteur(s)'); pid = sh(f'pidof {P}').strip()
+        for _ in range(5):
+            if 'lecteur' in etat(): touche('retour', pause=2)
+        verifie(sh(f'pidof {P}').strip() == pid, "l'appli a planté"); verifie(m - n <= 1, f'{m - n} lecteurs ouverts')
+    ordre('fermer')
 def e_erreur():
     """Serveur en panne au lancement d'un film : le message, « Réessayer » sélectionné, et ça repart avec OK"""
     mode('panne'); ordre('film:2'); attendre('le message', lambda e: e['lecteur']['erreur'], 240); time.sleep(1); photo('erreur'); o = ou()
@@ -445,14 +476,22 @@ def e_v2():
         lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8 and e['catalogue']['films'] > 1000, 90); time.sleep(8); touche('ok', pause=1) if 'Non merci' in ou() else None; photo('v2_accueil')
         def page(n):
             if 'Non merci' in ou(): touche('ok', pause=1.5)
-            touche('retour', pause=1.2); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
+            touche('retour', pause=2.5); verifie('menu-' in ou(), f'Retour ne mène pas au menu : {ou()}')
             for _ in range(8): touche('gauche', pause=.15)
             for _ in range(n): touche('droite', pause=.25)
             touche('ok', pause=1); time.sleep(6); photo(f'v2_page{n}'); e = etat(); o = ou(e); verifie('menu' not in o and e['focus'] and not e['focus']['fige'], f'page {n} : sélection sur {o}'); return o
-        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); touche('ok', pause=1.5) if 'Non merci' in ou() else None; photo('v2_films_bas'); touche('gauche', pause=1); touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour'); verifie('Tout voir' in ou(), f'Retour du rayon : {ou()}')
+        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); touche('ok', pause=1.5) if 'Non merci' in ou() else None; photo('v2_films_bas'); touche('gauche', pause=2); photo('v2_volet_films')
+        for _ in range(8): touche('bas', pause=.3)
+        touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour')
         l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1)
-        for _ in range(3): touche('droite', pause=.6)
-        touche('ok', pause=5); photo('v2_direct_2'); touche('bas', pause=1); touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
+        touche('ok', pause=2.5); photo('v2_volet_direct'); verifie('volet' in ou(), f'volet du Direct : {ou()}')
+        for _ in range(12): touche('haut', pause=.3)
+        for _ in range(16):
+            time.sleep(1.5)
+            if 'ralistes' in ou(): break
+            touche('bas', pause=.4)
+        verifie('ralistes' in ou(), f'Généralistes introuvable : {ou()}'); touche('ok', pause=4); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
+        touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
         l.append(page(4)); l.append(page(5)); l.append(page(6)); touche('droite', 'ok', pause=2); photo('v2_reglage'); touche('retour', pause=1.5); verifie('reglage-' in ou() or 'Mes appareils' in ou(), f'Retour du réglage : {ou()}'); return ' ; '.join(l)
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')
     for n in ('Films', 'Séries', 'Direct', 'Recherche'):

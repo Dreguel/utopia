@@ -8,6 +8,7 @@ import '../core/genre_tags.dart';
 import '../core/badges.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
+import '../core/native.dart';
 import '../core/sagas.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart' show Tmdb;
@@ -16,6 +17,7 @@ import '../core/launcher.dart';
 import '../widgets/chips.dart';
 import '../widgets/panels.dart';
 import '../widgets/rail_list.dart';
+import '../widgets/volet.dart';
 import '../widgets/zones.dart';
 import 'discover_screens.dart';
 import 'shell.dart';
@@ -41,7 +43,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
   final _scroll = ScrollController();
   final _zones = GlobalKey<ZonesState>();
   final _rows = GlobalKey<RailListState>();
-  final Map<String, FocusNode> _allNodes = {}; // « Tout voir »
 
   bool get isMovies => widget.kind == CatalogKind.movies;
 
@@ -49,6 +50,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   void initState() {
     super.initState();
     Shell.backHandler = _onBack;
+    Shell.volet = _volet;
   }
 
   /// Retour dans un rayon : on revient aux lignes.
@@ -62,8 +64,34 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return true;
   }
 
+  /// Volet de gauche : tous les rayons, rangés par famille.
+  VoletSource _volet() {
+    final out = <VoletItem>[
+      const VoletItem('', 'Tout en lignes', icon: Icons.view_stream_rounded),
+      const VoletItem('__recent', 'Nouveautés', icon: Icons.fiber_new_rounded),
+      const VoletItem('__fav', 'Ma liste', icon: Icons.favorite_rounded),
+      for (final l in _lists) VoletItem('__${l.id}', l.name, icon: Icons.playlist_play_rounded),
+      if (_hasSagas) const VoletItem('__sagas', 'Sagas', icon: Icons.auto_stories_rounded),
+      const VoletItem('__surprise', 'Surprends-moi', icon: Icons.casino_outlined),
+    ];
+    var g = '';
+    for (final x in Shelves.of(isMovies)) {
+      if (x.group != g) out.add(VoletItem.title(Shelves.groups[g = x.group] ?? ''));
+      out.add(VoletItem(x.id, x.title, count: ShelfContent.of(isMovies, x.id).length));
+    }
+    return VoletSource(title: isMovies ? 'Films' : 'Séries', selected: selected, items: out, onPick: (id) => id == '__surprise' ? _surprise() : id.isEmpty ? _family('') : _open(id));
+  }
+
+  // Place dans les lignes, retrouvée en revenant d'un rayon
+  ScrollController _lines_ = ScrollController();
+
   /// Ouvre un rayon en grille (vide = retour aux lignes).
   void _open(String id) {
+    if (selected.isEmpty && id.isNotEmpty && _lines_.hasClients) {
+      final old = _lines_;
+      _lines_ = ScrollController(initialScrollOffset: old.offset);
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
     setState(() {
       _from = selected;
       selected = id;
@@ -76,6 +104,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   void _family(String g) {
+    final old = _lines_;
+    _lines_ = ScrollController();
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     setState(() {
       group = g;
       selected = '';
@@ -91,11 +122,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !isWide(context)) return;
       if (selected.isEmpty) {
-        final i = _shown.indexWhere((x) => x.id == _from), n = _allNodes[_from];
-        if (i >= 0 && n?.context != null) {
-          n!.requestFocus();
-          return;
-        }
+        final x = _shown.where((x) => x.id == _from).firstOrNull;
+        if (x != null && (_rows.currentState?.goTo(x.title) ?? false)) return;
       }
       if (!(_zones.currentState?.go(1) ?? false)) _zones.currentState?.go(0);
     });
@@ -265,7 +293,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       );
 
   List<Widget> _tools() => [
-        if (isWide(context)) _tool(Icons.menu_rounded, 'Changer de rayon', _pickShelf),
+        if (isWide(context)) _tool(Icons.menu_rounded, 'Rayons', Shell.openVolet),
         if (selected != '__sagas') ...[
           _tool(Icons.swap_vert_rounded, 'Trier', _pickSort, on: _sift.sort.isNotEmpty),
           _tool(Icons.filter_list_rounded, _sift.filters == 0 ? 'Filtrer' : 'Filtrer (${_sift.filters})', _pickFilters, on: _sift.filters > 0),
@@ -310,9 +338,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   void dispose() {
     if (Shell.backHandler == _onBack) Shell.backHandler = null;
-    for (final n in _allNodes.values) {
-      n.dispose();
-    }
+    if (Shell.volet == _volet) Shell.volet = null;
+    _lines_.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -338,6 +365,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
     final shown = _shown;
     return RailList(
       key: _rows,
+      controller: _lines_,
       onTop: () => _zones.currentState?.go(0) ?? false,
       rails: [
         for (final (k, x) in shown.indexed)
@@ -345,8 +373,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
             title: x.title,
             more: true,
             group: 'rayon',
-            actionLabel: 'Tout voir',
-            actionNode: _allNodes.putIfAbsent(x.id, () => FocusNode(debugLabel: 'tout-${x.id}')),
+            // À la télécommande : le volet (←) ou la dernière vignette ; le bouton est pour le doigt
+            actionLabel: Native.isTv ? null : 'Tout voir',
             onAction: () => _open(x.id),
             // Une ligne vide n'est pas affichée : le vrai contenu n'est trié que quand elle arrive à l'écran
             count: _countOf(x) == 0 ? 0 : (_countOf(x) > 18 ? 19 : _countOf(x)),
@@ -375,7 +403,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   void _chip(String id) {
-    if (id == '__surprise') {
+    if (id == '__volet') {
+      Shell.openVolet();
+    } else if (id == '__surprise') {
       _surprise();
     } else if (id == '__tous') {
       _pickShelf();
@@ -407,7 +437,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ChipRow(
                 selected: group,
                 onTap: _chip,
-                items: [
+                items: wide ? [
+                  const ChipItem('__volet', 'Rayons', Icons.menu_rounded),
+                  const ChipItem('', 'Tout'),
+                  const ChipItem('__fav', 'Ma liste'),
+                  if (_hasSagas) const ChipItem('__sagas', 'Sagas'),
+                  const ChipItem('__surprise', 'Surprends-moi', Icons.casino_outlined),
+                ] : [
                   const ChipItem('', 'Tout'),
                   if (have.contains('genres')) const ChipItem('genres', 'Genres'),
                   if (_hasSagas) const ChipItem('__sagas', 'Sagas'),

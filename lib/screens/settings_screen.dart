@@ -257,7 +257,8 @@ class _SecTile extends StatelessWidget {
 class _RowShell extends StatefulWidget {
   final Widget Function(bool focused) builder;
   final VoidCallback? onTap;
-  const _RowShell({required this.builder, this.onTap});
+  final bool autofocus;
+  const _RowShell({required this.builder, this.onTap, this.autofocus = false});
 
   @override
   State<_RowShell> createState() => _RowShellState();
@@ -270,6 +271,7 @@ class _RowShellState extends State<_RowShell> {
   Widget build(BuildContext context) {
     final visible = focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return FocusableActionDetector(
+      autofocus: widget.autofocus,
       enabled: widget.onTap != null,
       onFocusChange: (f) {
         setState(() => focused = f);
@@ -308,7 +310,7 @@ class _Row extends StatelessWidget {
   final String value;
   final bool? toggle;
   final bool danger;
-  final bool chevron;
+  final bool chevron, autofocus;
   final VoidCallback? onTap;
   const _Row({
     required this.icon,
@@ -319,6 +321,7 @@ class _Row extends StatelessWidget {
     this.danger = false,
     this.chevron = false,
     this.onTap,
+    this.autofocus = false,
   });
 
   @override
@@ -328,6 +331,7 @@ class _Row extends StatelessWidget {
       opacity: enabled || toggle == null && value.isEmpty && !chevron ? 1 : 0.45,
       child: _RowShell(
         onTap: onTap,
+        autofocus: autofocus,
         builder: (f) {
           final fg = f ? Colors.black : (danger ? C.danger : Colors.white);
           return Row(
@@ -1313,6 +1317,7 @@ class _HiddenCatsPageState extends State<_HiddenCatsPage> {
             padding: EdgeInsets.symmetric(horizontal: isWide(context) ? 40 : 8, vertical: 12),
             children: [
               _Row(
+                autofocus: isWide(context), // la télécommande a tout de suite sa place
                 icon: Icons.visibility_rounded,
                 title: 'Tout afficher',
                 subtitle: '${hiddenHere.length} catégorie${hiddenHere.length > 1 ? 's' : ''} masquée${hiddenHere.length > 1 ? 's' : ''} sur ${cats.length}',

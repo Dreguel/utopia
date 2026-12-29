@@ -87,6 +87,7 @@ class UtopiaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       showPerformanceOverlay: AppState.I.perfOverlay,
       theme: buildTheme(),
+      scrollBehavior: const _Elastic(),
       shortcuts: tvShortcuts,
       // Toucher en dehors d'un champ de texte ferme le clavier (iPhone notamment)
       builder: (context, child) => _TvScaler(
@@ -160,4 +161,15 @@ class _TvScaler extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Au doigt, les listes ont un peu d'élastique au bout au lieu de s'arrêter net. Sur TV, rien à tirer.
+class _Elastic extends MaterialScrollBehavior {
+  const _Elastic();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => Native.isTv ? const ClampingScrollPhysics() : const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+
+  @override
+  Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
 }

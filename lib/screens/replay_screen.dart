@@ -8,6 +8,7 @@ import '../player/player_screen.dart';
 import '../widgets/chips.dart';
 import '../widgets/common.dart';
 import '../widgets/tv_tile.dart';
+import '../widgets/volet.dart';
 import '../widgets/zones.dart';
 import 'shell.dart';
 
@@ -37,6 +38,28 @@ class _ReplayScreenState extends State<ReplayScreen> {
   int? selected;
   int day = 0; // 0 = aujourd'hui, 1 = hier…
   final _zones = GlobalKey<ZonesState>();
+
+  @override
+  void initState() {
+    super.initState();
+    Shell.volet = _volet;
+  }
+
+  @override
+  void dispose() {
+    if (Shell.volet == _volet) Shell.volet = null;
+    super.dispose();
+  }
+
+  VoletSource _volet() {
+    final l = _channels();
+    return VoletSource(
+      title: 'Chaînes en replay',
+      selected: '${selected ?? l.firstOrNull?.$2.id}',
+      items: [for (final (n, c) in l) VoletItem('${c.id}', n)],
+      onPick: (id) => _open(int.parse(id)),
+    );
+  }
 
   String _key = '';
   List<(String, LiveChannel)> _chans = const [];
@@ -87,7 +110,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
           : const EmptyState(Icons.history_toggle_off_rounded, "Ton abonnement ne propose pas de replay (aucune chaîne n'a d'archive).");
     }
     final cur = l.where((e) => e.$2.id == selected).firstOrNull ?? l.first;
-    final near = l.take(wide ? 9 : 14).toList();
+    final near = l.take(wide ? 5 : 14).toList();
     if (!near.contains(cur)) near.insert(0, cur);
     final maxDays = cur.$2.archiveDays > 0 ? cur.$2.archiveDays.clamp(1, 14) : 7, now = DateTime.now();
     return Zones(
@@ -97,10 +120,11 @@ class _ReplayScreenState extends State<ReplayScreen> {
         ChipRow(
           selected: '${cur.$2.id}',
           autofocus: wide,
-          onTap: (id) => id.isEmpty ? _all(l, cur.$2.id) : _open(int.parse(id)),
+          onTap: (id) => id.isNotEmpty ? _open(int.parse(id)) : wide ? Shell.openVolet() : _all(l, cur.$2.id),
           items: [
+            if (wide) const ChipItem('', 'Chaînes', Icons.menu_rounded),
             for (final (n, c) in near) ChipItem('${c.id}', n),
-            if (l.length > near.length) const ChipItem('', 'Toutes les chaînes', Icons.menu_rounded),
+            if (!wide && l.length > near.length) const ChipItem('', 'Toutes les chaînes', Icons.menu_rounded),
           ],
         ),
         ChipRow(

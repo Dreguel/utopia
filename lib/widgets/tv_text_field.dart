@@ -160,10 +160,17 @@ class _TvKeyboardState extends State<TvKeyboard> {
 
   void _set(String v) {
     setState(() => text = v);
-    widget.editable.userUpdateTextEditingValue(
-      TextEditingValue(text: v, selection: TextSelection.collapsed(offset: v.length)),
-      SelectionChangedCause.keyboard,
-    );
+    try {
+      if (!widget.editable.mounted) throw FlutterError('champ fermé');
+      widget.editable.userUpdateTextEditingValue(
+        TextEditingValue(text: v, selection: TextSelection.collapsed(offset: v.length)),
+        SelectionChangedCause.keyboard,
+      );
+    } on FlutterError {
+      // Le champ a disparu derrière le clavier (page refermée) : le clavier se ferme aussi
+      final r = ModalRoute.of(context);
+      if (r != null && r.isCurrent) Navigator.of(context).pop();
+    }
   }
 
   void _type(String s) {
