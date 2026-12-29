@@ -8,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/badges.dart';
 import '../core/image_cache.dart';
 import '../core/look.dart';
+import '../core/models.dart' show yearOf;
 import '../core/native.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart' show showTitle;
