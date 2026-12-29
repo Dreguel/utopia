@@ -16,4 +16,4 @@ fi
 for i in $(seq 1 100); do curl -s "http://127.0.0.1:8099/essai" | grep -q '"pret": true' && break; sleep 3; done; cat $S/serveur.txt
 adb shell settings put global window_animation_scale 0
 adb install -r build/app/outputs/flutter-apk/app-debug.apk >/dev/null
-python3 outils/robot.py $1 --sortie $S --touches ${TOUCHES:-250} --graine ${GRAINE:-1} --seul "$SEUL"
+python3 outils/robot.py $1 --sortie $S --touches ${TOUCHES:-250} --graine ${GRAINE:-1} --seul "$SEUL" --part "${PART:-1}/${PARTS:-1}"

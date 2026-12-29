@@ -2,7 +2,7 @@ name: Build UTOPIA
 
 on:
   push:
-    branches: [main, dev]
+    branches: [dev] # main ne refabrique rien : publier.yml met en ligne ce que dev a déjà fabriqué et vérifié
   workflow_dispatch:
 
 permissions:
@@ -27,15 +27,39 @@ jobs:
         run: flutter pub get
       - name: Analyse
         run: flutter analyze --no-fatal-infos --no-fatal-warnings lib checks
-      - name: Moteur vidéo (test réel de la reprise face à un faux serveur IPTV)
-        run: for i in 1 2 3; do sudo timeout -k 5 240 sh -c 'dpkg --configure -a; apt-get update -qq && apt-get -o DPkg::Lock::Timeout=60 install -y -qq libmpv2 ffmpeg' && break; sudo pkill -9 apt-get; sleep 10; done
+      - name: Moteur vidéo
+        run: sudo timeout -k 5 100 sh -c 'apt-get update -qq && apt-get -o DPkg::Lock::Timeout=60 install -y -qq libmpv2' || true
       - name: Tests de tous les écrans à toutes les tailles
         env:
           SPA_PLUGIN_DIR: /inexistant # PipeWire (audio de Linux) se bloque parfois à l'arrêt : absent des TV et téléphones
-        # la mesure de fluidité tourne seule : à côté des autres essais, elle mesurait surtout la machine de GitHub
+        run: flutter test $(ls checks/*_test.dart | grep -vE 'perf_test|resume_test') --reporter expanded --dart-define=CLE_TMDB=${{ secrets.TMDB_KEY }}
+
+  # Ces essais regardent de vrais films en temps réel : à la suite ils prenaient neuf minutes, en parallèle moins de trois
+  lecteur:
+    name: Lecteur ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7, fluidité]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Moteur vidéo (test réel de la reprise face à un faux serveur IPTV)
+        run: for i in 1 2 3; do sudo timeout -k 5 240 sh -c 'dpkg --configure -a; apt-get update -qq && apt-get -o DPkg::Lock::Timeout=60 install -y -qq libmpv2 ffmpeg' && break; sudo pkill -9 apt-get; sleep 10; done
+      - name: Essais
+        env:
+          SPA_PLUGIN_DIR: /inexistant
+          PART: ${{ matrix.part }}
         run: |
-          flutter test checks/perf_test.dart --reporter expanded
-          flutter test $(ls checks/*_test.dart | grep -v perf_test) --reporter expanded --dart-define=CLE_TMDB=${{ secrets.TMDB_KEY }}
+          # la mesure de fluidité tourne seule : à côté des autres essais, elle mesurait surtout la machine de GitHub
+          if [ "$PART" = fluidité ]; then flutter test checks/perf_test.dart --reporter expanded
+          else flutter test checks/resume_test.dart --total-shards 8 --shard-index $PART --reporter expanded; fi
 
   shots:
     name: Captures d'écran
@@ -62,7 +86,6 @@ jobs:
 
   android:
     name: APK Android / Android TV / Fire TV
-    needs: tests
     runs-on: ubuntu-latest
     env:
       ONDE_KEYSTORE_PASSWORD: ${{ secrets.ONDE_KEYSTORE_PASSWORD }}
@@ -91,6 +114,14 @@ jobs:
           channel: stable
           cache: true
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-apk-${{ hashFiles('pubspec.yaml', 'tool/patch_platforms.py') }}
+          restore-keys: gradle-apk-
+
       - name: Générer le projet Android
         run: |
           flutter --version
@@ -114,63 +145,22 @@ jobs:
           }
           fabrique || { sleep 45; fabrique; } || { sleep 120; fabrique; }
 
-      - name: Renommer + fichier de version
-        env:
-          MSG: ${{ github.event.head_commit.message }}
-          BUILD: ${{ github.run_number }}
-          REPO: ${{ github.repository }}
+      - name: Vérifier l'APK
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk UTOPIA.apk
           # Jamais d'APK publié sans l'appli et le moteur vidéo des TV (32 bits) et téléphones (64 bits)
           ls -l UTOPIA.apk && unzip -Z1 UTOPIA.apk | grep '^lib/' | tee libs.txt
           for abi in armeabi-v7a arm64-v8a; do for so in libapp libflutter libmpv; do grep -q "^lib/$abi/$so.so$" libs.txt; done; done
           ! grep -q x86 libs.txt
-          python3 - <<'PY'
-          import json, os
-          msg = (os.environ.get("MSG") or "").strip()
-          lines = [l for l in msg.splitlines() if l.strip() and not l.startswith(("Co-Authored-By", "Claude-Session"))]
-          notes = "\n".join(lines[:12])
-          json.dump({
-              "build": int(os.environ["BUILD"]),
-              "apk": f"https://github.com/{os.environ['REPO']}/releases/download/latest/UTOPIA.apk",
-              "notes": notes,
-          }, open("version.json", "w"), ensure_ascii=False)
-          PY
-          cat version.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: UTOPIA-android
           path: UTOPIA.apk
-
-      - name: Retirer les anciens fichiers ONDE de la release
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete-asset latest ONDE.apk -y -R ${{ github.repository }} || true
-          gh release delete-asset latest ONDE.ipa -y -R ${{ github.repository }} || true
-
-      - name: Publier (release "latest")
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: UTOPIA (dernière version)
-          prerelease: false
-          make_latest: true
-          body: |
-            Build #${{ github.run_number }} — ${{ github.sha }}
-
-            **Fire TV / Android TV** : avec l'appli Downloader, tape
-            `https://github.com/${{ github.repository }}/releases/latest/download/UTOPIA.apk`
-          files: |
-            UTOPIA.apk
-            version.json
+          compression-level: 0
 
   ios:
     name: IPA iPhone / iPad (non signée)
-    needs: android
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -206,10 +196,3 @@ jobs:
         with:
           name: UTOPIA-ios
           path: UTOPIA.ipa
-
-      - name: Ajouter l'IPA à la release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          files: UTOPIA.ipa

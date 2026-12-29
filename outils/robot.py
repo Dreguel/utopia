@@ -7,7 +7,7 @@ L'APK doit être compilé avec -t outils/essai.dart et outils/serveur.py doit to
 Rend un code d'erreur si un essai échoue ; rapport.md et captures dans le dossier de sortie.
 """
 import argparse, json, os, random, subprocess, sys, time, traceback, urllib.error, urllib.request
-A = argparse.ArgumentParser(); A.add_argument('ecran', choices=['tv', 'tel']); A.add_argument('--touches', type=int, default=250); A.add_argument('--graine', type=int, default=1); A.add_argument('--sortie', default='/tmp/essais'); A.add_argument('--seul', default=''); A.add_argument('--port', default='8099')
+A = argparse.ArgumentParser(); A.add_argument('ecran', choices=['tv', 'tel']); A.add_argument('--touches', type=int, default=250); A.add_argument('--graine', type=int, default=1); A.add_argument('--sortie', default='/tmp/essais'); A.add_argument('--seul', default=''); A.add_argument('--part', default='1/1'); A.add_argument('--port', default='8099')
 O = A.parse_args(); os.makedirs(O.sortie, exist_ok=True)
 P = 'com.dreguel.onde'; TV = O.ecran == 'tv'
 K = dict(haut=19, bas=20, gauche=21, droite=22, ok=23, retour=4, accueil=3, pause=85, avance=90, suivant=87, menu=82)
@@ -534,10 +534,17 @@ def e_singe():
 
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
 ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule', 'nouvelan')) # le plus lourd pour le simulateur : en dernier
+# Durée habituelle en secondes (les autres : 30), pour partager le travail à égalité entre les simulateurs
+LONGS = {'endurance': 490, 'intro': 270, 'v2': 150, 'double_ok': 190, 'apercu': 145, 'deux_boucle': 145, 'themes': 90, 'groot': 85, 'equipes': 75, 'erreur': 60, 'guide': 60, 'accueil': 50, 'profils': 55, 'telephone': 50, 'deux': 50}
+def ma_part(noms):
+    k, n = map(int, O.part.split('/')); tas = [[0, i, []] for i in range(1, n + 1)]
+    for x in sorted(noms, key=lambda x: -(LONGS.get(x, 30) if x != 'singe' else 1.6 * O.touches)):
+        m = min(tas); m[0] += LONGS.get(x, 30) if x != 'singe' else 1.6 * O.touches; m[2].append(x)
+    return tas[k - 1][2]
 def main():
-    details = set(); res = []; choisis = [x for x in O.seul.split(',') if x]; journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
+    details = set(); res = []; choisis = ma_part([n for n, _ in ESSAIS if n != 'demarrage' and n in (O.seul.split(',') if O.seul else dict(ESSAIS))]); journal = subprocess.Popen(f'adb logcat -G 16M; adb logcat -c; exec adb logcat > {O.sortie}/logcat.txt', shell=True); connues = set()
     for nom, f in ESSAIS:
-        if choisis and nom not in choisis and nom != 'demarrage': continue
+        if nom not in choisis and nom != 'demarrage': continue
         t0 = time.time(); mode('normal')
         try:
             if not vivant() and nom != 'demarrage': lancer(); attendre("l'accueil", lambda e: e['age'] < 4 and len(e['textes']) > 8, 120)

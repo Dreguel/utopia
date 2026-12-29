@@ -1,0 +1,53 @@
+# Met en ligne ce que dev a déjà fabriqué et vérifié (rien n'est recompilé). Se lance avec outils/lancer.sh publier.
+name: Publier UTOPIA
+on:
+  workflow_dispatch:
+    inputs:
+      passage: {description: 'Numéro du passage de dev', required: true}
+      notes: {description: 'Nouveautés', required: true}
+      cible: {description: 'latest, ou essai pour vérifier ce circuit sans toucher aux appareils', default: latest}
+permissions:
+  contents: write
+  actions: read
+concurrency: {group: publier, cancel-in-progress: false}
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  R: ${{ inputs.passage }}
+  T: ${{ inputs.cible }}
+jobs:
+  android:
+    name: Mise en ligne
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Tout doit avoir réussi
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$R/jobs?per_page=100" -q '.jobs[]|select(.name|test("^(Tests|Lecteur|APK)"))|"\(.conclusion) \(.name)"' | tee /tmp/j
+          [ "$(grep -c . /tmp/j)" -ge 11 ]
+          ! grep -qv '^success ' /tmp/j
+          [ "$(gh api repos/$GH_REPO/actions/runs/$R -q .head_branch)" = dev ]
+      - run: gh run download $R -n UTOPIA-android
+      - name: Publier (release "latest")
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          B=$(gh api repos/$GH_REPO/actions/runs/$R -q .run_number); S=$(gh api repos/$GH_REPO/actions/runs/$R -q .head_sha)
+          jq -n --argjson b $B --arg n "$NOTES" --arg u "https://github.com/$GH_REPO/releases/download/latest/UTOPIA.apk" '{build:$b,apk:$u,notes:$n}' > version.json
+          cat version.json; unzip -tq UTOPIA.apk
+          printf 'Build #%s — %s\n\n**Fire TV / Android TV** : avec l’appli Downloader, tape\n`https://github.com/%s/releases/latest/download/UTOPIA.apk`\n' "$B" "$S" "$GH_REPO" > corps.md
+          gh release view $T >/dev/null 2>&1 || gh release create $T --prerelease --notes essai
+          # L'APK d'abord : version.json n'annonce la mise à jour qu'une fois l'APK en place
+          for i in 1 2 3; do gh release upload $T UTOPIA.apk --clobber && break; sleep 10; done
+          gh release upload $T version.json --clobber
+          gh release edit $T --notes-file corps.md
+          [ $T != latest ] || gh release edit latest --latest
+  iphone:
+    name: IPA iPhone
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - run: |
+          for i in $(seq 1 110); do c=$(gh api "repos/$GH_REPO/actions/runs/$R/jobs?per_page=100" -q '.jobs[]|select(.name|startswith("IPA"))|.conclusion // ""'); [ -n "$c" ] && break; sleep 30; done
+          [ "$c" = success ] && gh run download $R -n UTOPIA-ios && gh release upload $T UTOPIA.ipa --clobber
