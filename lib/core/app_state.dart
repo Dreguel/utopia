@@ -657,6 +657,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Vérifie les identifiants, enregistre le compte et le sélectionne.
+  /// Vient de se connecter sur cet appareil : le bon moment pour proposer de le relier aux autres.
+  bool justLoggedIn = false;
+
   Future<void> login(Account a) async {
     final testApi = XtreamApi(a, userAgent: userAgent);
     status = await testApi.authenticate();
@@ -665,6 +668,7 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('accounts', jsonEncode(accounts.map((e) => e.toJson()).toList()));
     await _prefs.setString('currentAccount', a.id);
     _attach(a);
+    justLoggedIn = true;
     _clearCatalog();
     notifyListeners();
   }

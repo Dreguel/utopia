@@ -358,6 +358,56 @@ void main() {
       expect(() => Room.unseal(t, autre.secret), throwsA(anything));
       expect(Room.newCode(10), matches(RegExp('^[${Room.alphabet}]{10}\$')));
     });
+    test('nouvel appareil : le profil déjà synchronisé est retrouvé sans code', () async {
+      setupCatalog();
+      final salles = <String, (int, String)>{};
+      Room.debugCall = (f, a) async {
+        final id = a['p_id'] as String, s = salles[id];
+        if (f == 'utopia_effacer') return salles.remove(id) == null ? null : null;
+        if (f == 'utopia_lire') return s == null ? null : {'rev': s.$1, if (s.$1 > (a['p_rev'] as int)) 'contenu': s.$2};
+        if ((s?.$1 ?? 0) != a['p_rev']) return {'ok': false, 'rev': s!.$1, 'contenu': s.$2};
+        salles[id] = ((s?.$1 ?? 0) + 1, a['p_contenu'] as String);
+        return {'ok': true, 'rev': salles[id]!.$1};
+      };
+      final s = AppState.I, y = Sync.I, p = await SharedPreferences.getInstance();
+      addTearDown(() {
+        y.stop();
+        Room.debugCall = null;
+      });
+      await y.open();
+      expect(await y.find(), isEmpty);
+      expect(await y.link('7KQ2MX9FTP', create: true), isNull);
+      for (var i = 0; i < 60 && salles.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(salles.length, 2, reason: 'le profil et l’annuaire');
+      expect(await y.find(), isEmpty, reason: 'déjà relié ici');
+      for (final v in salles.entries) {
+        expect(v.key, isNot(contains(s.current!.username)));
+        expect(v.value.$2, isNot(contains('7KQ2MX9FTP')));
+      }
+      // Le même abonnement sur un appareil tout neuf
+      await p.remove('sync|${s.scope}');
+      await p.remove('syncbase|${s.scope}');
+      await y.open();
+      expect(y.on, isFalse);
+      final l = await y.find();
+      expect(l.single.name, s.profile.name);
+      expect(l.single.devices, isNotEmpty);
+      expect(await y.link(l.single.code), isNull);
+      expect(y.on, isTrue);
+      // Un autre abonnement ne voit rien
+      final ici = s.current!;
+      s.current = Account(name: 'x', server: ici.server, username: ici.username, password: 'autre');
+      expect(await y.find(), isEmpty);
+      s.current = ici;
+      // Tout effacer : il disparaît aussi de l'annuaire
+      await y.unlink(erase: true);
+      for (var i = 0; i < 40 && (await y.find()).isNotEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(await y.find(), isEmpty);
+    });
     test('deux appareils, une coupure et un effacement', () async {
       setupCatalog();
       final salles = <String, (int, String)>{};

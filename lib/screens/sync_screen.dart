@@ -51,7 +51,7 @@ class SyncScreen extends StatelessWidget {
                       Text('Le profil « ${AppState.I.profile.name} » devient le même partout : là où tu t’es arrêté, Ma liste, tes listes et tes avis.', style: muted),
                       const SizedBox(height: 16),
                       const _Step(1, 'Sur un premier appareil, crée un code.'),
-                      const _Step(2, 'Sur les autres, ouvre ton profil habituel et entre ce code, une seule fois.'),
+                      const _Step(2, 'Sur les autres, avec le même abonnement, UTOPIA te propose de reprendre dès l’ouverture. Sinon, entre ce code.'),
                       const _Step(3, 'Ce qui est déjà sur chaque appareil est réuni. Rien n’est effacé.'),
                       const SizedBox(height: 20),
                       Wrap(spacing: 12, runSpacing: 12, children: [
@@ -66,7 +66,7 @@ class SyncScreen extends StatelessWidget {
                         ),
                       ]),
                       const SizedBox(height: 18),
-                      Text('Ton compte IPTV et son mot de passe ne sont jamais envoyés. Le reste est chiffré avec ton code avant de partir.', style: muted.copyWith(fontSize: 13)),
+                      Text('Ton compte IPTV et son mot de passe ne sont jamais envoyés. Si tu partages ton abonnement, les autres verront le nom de ton profil et pourront le relier. Le reste est chiffré avec ton code avant de partir.', style: muted.copyWith(fontSize: 13)),
                     ] else ...[
                       Text('Ton code, à entrer une fois sur chaque appareil :', style: muted),
                       const SizedBox(height: 10),
@@ -79,7 +79,7 @@ class SyncScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text('Sur l’autre appareil : Réglages > Profil > Synchroniser mes appareils > J’ai déjà un code. Garde-le pour toi.', style: muted.copyWith(fontSize: 13)),
+                      Text('Sur l’autre appareil : Réglages > Mes appareils > Synchroniser mes appareils > J’ai déjà un code. Garde-le pour toi.', style: muted.copyWith(fontSize: 13)),
                       const SizedBox(height: 16),
                       for (final e in s.devices.values.whereType<Map>())
                         Padding(

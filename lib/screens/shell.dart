@@ -17,6 +17,7 @@ import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
+import '../widgets/sync_offer.dart';
 import '../widgets/volet.dart';
 import 'catalog_screen.dart';
 import 'home_screen.dart';
@@ -110,7 +111,7 @@ class _ShellState extends State<Shell> {
   final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
   DateTime? _exitArmed; // 1er appui sur Retour : « appuie encore pour quitter »
 
-  Timer? _alerts;
+  Timer? _alerts, _offer;
 
   @override
   void initState() {
@@ -130,6 +131,15 @@ class _ShellState extends State<Shell> {
         showToast(context, l.length > 2 ? 'Nouveaux épisodes : $n, et ${l.length - 2} autre${l.length > 3 ? 's' : ''}' : 'Nouvel épisode : $n', icon: Icons.fiber_new_rounded);
       }
       await AirDates.refresh();
+    });
+    // Appareil pas encore relié : on propose tout de suite de reprendre ce qu'il y a sur les autres
+    var asks = 0;
+    _offer = Timer.periodic(const Duration(seconds: 2), (t) async {
+      if (!AppState.I.hasCatalog || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      t.cancel();
+      while (mounted && asks++ < 3 && !await offerSync(context)) {
+        await Future.delayed(const Duration(seconds: 20));
+      }
     });
     // Vérifie s'il existe une nouvelle version (Android uniquement)
     if (Updater.supported && AppState.I.autoUpdate) {
@@ -162,6 +172,7 @@ class _ShellState extends State<Shell> {
   void dispose() {
     if (_open == _volet) _open = null;
     _alerts?.cancel();
+    _offer?.cancel();
     _warm?.cancel();
     _daily?.cancel();
     if (AppState.I.rescheduleRefresh == _scheduleDaily) AppState.I.rescheduleRefresh = null;
