@@ -1,0 +1,5 @@
+PAS=500
+TOUCHES=250
+GRAINE=1
+SEUL=telechargement,decodeurs
+PARTS=2
