@@ -929,6 +929,7 @@ void main() {
           await setDevice(tester, d);
           final s = AppState.I, a = s.current!.id;
           late Directory dir;
+          s.accounts = [s.current!];
           await tester.runAsync(() async {
             dir = await Directory.systemTemp.createTemp('utopia_dl');
             await File('${dir.path}/ok.mkv').writeAsBytes(List.filled(4096, 7));

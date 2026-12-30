@@ -20,45 +20,42 @@ void main() {
   late HttpServer server;
   late Directory dir;
   var demandes = <String>[], enMeme = 0, pireEnMeme = 0;
-  // Réponse particulière à la énième demande (0 = la première)
-  Future<bool> Function(int n, HttpRequest r)? caprice;
-  var lent = false;
+  // Ce que fait le serveur à la énième demande (0 = la première)
+  var code = (int n) => 200;
+  var coupeApres = (int n) => 1 << 40; // octets envoyés avant que la connexion casse
+  var saitReprendre = true, web = false, lent = false;
 
-  /// Moins d'octets qu'annoncé : la connexion se casse net.
-  Future<void> coupe(HttpRequest r) async {
-    try {
-      await r.response.close();
-    } catch (_) {}
-  }
-
+  /// Serveur à la main : on voit tout de suite quand le téléphone raccroche, et on peut couper net.
   Future<void> repond(HttpRequest r) async {
-    final n = demandes.length;
-    final range = r.headers.value('range');
+    final n = demandes.length, range = r.headers.value('range');
     demandes.add(range ?? 'tout');
+    final socket = await r.response.detachSocket(writeHeaders: false);
+    socket.done.ignore();
     enMeme++;
     pireEnMeme = math.max(pireEnMeme, enMeme);
+    var parti = false;
+    socket.listen((_) {}, onDone: () => parti = true, onError: (_) => parti = true);
     try {
-      if (caprice != null && await caprice!(n, r)) return;
-      final from = range == null ? 0 : int.parse(RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!);
-      r.response.headers.set('content-type', 'video/x-matroska');
-      if (from >= film.length) {
-        r.response.statusCode = 416;
-        return await r.response.close().then((_) {});
+      if (code(n) != 200 || web) {
+        final corps = web && code(n) == 200 ? '<html>non</html>' : '';
+        socket.write('HTTP/1.1 ${code(n)} X\r\nContent-Type: text/html\r\nContent-Length: ${corps.length}\r\nConnection: close\r\n\r\n$corps');
+        await socket.flush();
+        return;
       }
-      if (range != null) {
-        r.response.statusCode = 206;
-        r.response.headers.set('content-range', 'bytes $from-${film.length - 1}/${film.length}');
+      final from = range == null || !saitReprendre ? 0 : int.parse(RegExp(r'bytes=(\d+)-').firstMatch(range)!.group(1)!);
+      final suite = range != null && saitReprendre;
+      socket.write('HTTP/1.1 ${suite ? '206 Partial Content' : '200 OK'}\r\nContent-Type: video/x-matroska\r\nContent-Length: ${film.length - from}\r\n'
+          '${suite ? 'Content-Range: bytes $from-${film.length - 1}/${film.length}\r\n' : ''}Connection: close\r\n\r\n');
+      for (var i = from; i < film.length && !parti && i - from < coupeApres(n); i += 64 * 1024) {
+        socket.add(film.sublist(i, math.min(i + 64 * 1024, film.length)));
+        await socket.flush();
+        if (lent) await Future<void>.delayed(const Duration(milliseconds: 20));
       }
-      r.response.contentLength = film.length - from;
-      for (var i = from; i < film.length; i += 128 * 1024) {
-        r.response.add(film.sublist(i, math.min(i + 128 * 1024, film.length)));
-        await r.response.flush();
-        if (lent) await Future<void>.delayed(const Duration(milliseconds: 40));
-      }
-      await r.response.close();
+      await Future<void>.delayed(const Duration(milliseconds: 30)); // le temps que tout soit lu
     } catch (_) {
     } finally {
       enMeme--;
+      socket.destroy();
     }
   }
 
@@ -71,13 +68,16 @@ void main() {
 
   setUp(() async {
     setupCatalog();
+    AppState.I.accounts = [AppState.I.current!];
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen(repond);
     dir = await Directory.systemTemp.createTemp('utopia_dl');
     demandes = [];
     enMeme = pireEnMeme = 0;
-    caprice = null;
-    lent = false;
+    code = (_) => 200;
+    coupeApres = (_) => 1 << 40;
+    saitReprendre = true;
+    web = lent = false;
     Downloads.debugOn = true;
     Downloads.debugDir = dir;
     Downloads.retryBase = const Duration(milliseconds: 60);
@@ -125,20 +125,7 @@ void main() {
   });
 
   test('coupures en plein milieu : reprend au même octet', () async {
-    caprice = (n, r) async {
-      if (n > 2) return false;
-      final from = r.headers.value('range') == null ? 0 : int.parse(RegExp(r'bytes=(\d+)-').firstMatch(r.headers.value('range')!)!.group(1)!);
-      if (from > 0) {
-        r.response.statusCode = 206;
-        r.response.headers.set('content-range', 'bytes $from-${film.length - 1}/${film.length}');
-      }
-      r.response.contentLength = film.length - from;
-      r.response.add(film.sublist(from, from + 500 * 1024));
-      await r.response.flush();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      await coupe(r);
-      return true;
-    };
+    coupeApres = (n) => n > 2 ? 1 << 40 : 500 * 1024;
     ajoute();
     await attend(() => Downloads.I.ready.length == 1, 'fini malgré trois coupures');
     await entier('movie:1001');
@@ -190,53 +177,30 @@ void main() {
   });
 
   test('serveur qui refuse d’abord (connexion pas encore libérée), puis accepte', () async {
-    caprice = (n, r) async {
-      if (n > 2) return false;
-      r.response.statusCode = 403;
-      await r.response.close();
-      return true;
-    };
+    code = (n) => n > 2 ? 200 : 403;
     ajoute();
     await attend(() => Downloads.I.ready.length == 1, 'fini');
     await entier('movie:1001');
   });
 
   test('refus définitif et page web à la place du film : un message clair, puis Réessayer marche', () async {
-    caprice = (n, r) async {
-      if (n.isEven) {
-        r.response.headers.contentType = ContentType.html;
-        r.response.write('<html>non</html>');
-      } else {
-        r.response.statusCode = 404;
-      }
-      await r.response.close();
-      return true;
-    };
+    web = true;
+    code = (n) => n.isEven ? 200 : 404;
     ajoute();
     final x = Downloads.I.items.single;
     await attend(() => x.state == DlState.error, 'en échec');
     expect(x.error, anyOf(contains('plus disponible'), contains('pas envoyé')));
     expect(Downloads.I.local(x.key), isNull);
-    caprice = null;
+    web = false;
+    code = (_) => 200;
     Downloads.I.resume(x);
     await attend(() => x.done, 'réessayé');
     await entier(x.key);
   });
 
   test('serveur qui ne sait pas reprendre : repart du début sans abîmer le fichier', () async {
-    caprice = (n, r) async {
-      r.response.contentLength = film.length;
-      if (n == 0) {
-        r.response.add(film.sublist(0, 700 * 1024));
-        await r.response.flush();
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-        await coupe(r);
-        return true;
-      }
-      r.response.add(film);
-      await r.response.close();
-      return true;
-    };
+    saitReprendre = false;
+    coupeApres = (n) => n == 0 ? 700 * 1024 : 1 << 40;
     ajoute();
     await attend(() => Downloads.I.ready.length == 1, 'fini');
     await entier('movie:1001');

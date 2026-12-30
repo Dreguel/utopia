@@ -20,6 +20,7 @@ import '../core/tmdb.dart';
 import '../core/updater.dart';
 import '../widgets/common.dart';
 import '../widgets/sync_offer.dart';
+import '../widgets/tv_text_field.dart';
 import '../widgets/volet.dart';
 import 'catalog_screen.dart';
 import 'downloads_screen.dart';
@@ -107,6 +108,10 @@ class _ShellState extends State<Shell> {
     return KeyEventResult.handled;
   }
 
+  void _fieldLeft() {
+    if (mounted && _content.descendants.contains(FocusManager.instance.primaryFocus)) _SideNav.focusMenu();
+  }
+
   Timer? _daily;
   bool _scrolled = false; // la barre du haut devient opaque quand on fait défiler l'accueil
   final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
@@ -118,6 +123,7 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     _open = _volet;
+    TvTextField.onLeftEdge = _fieldLeft;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!AppState.I.hasCatalog) AppState.I.loadCatalog();
     });
@@ -173,6 +179,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     if (_open == _volet) _open = null;
+    if (TvTextField.onLeftEdge == _fieldLeft) TvTextField.onLeftEdge = null;
     _alerts?.cancel();
     _offer?.cancel();
     _net?.cancel();

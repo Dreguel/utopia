@@ -8,6 +8,10 @@ class _ShowKeyboardIntent extends Intent {
   const _ShowKeyboardIntent();
 }
 
+class _LeaveLeftIntent extends Intent {
+  const _LeaveLeftIntent();
+}
+
 /// Type de clavier d'un champ : sur Android TV / Fire TV, le clavier système n'est pas
 /// utilisable à la télécommande (les flèches partent dans l'appli), donc on le coupe
 /// et c'est le clavier UTOPIA ([TvKeyboard]) qui s'ouvre avec OK.
@@ -20,6 +24,9 @@ TextInputType tvKeyboardType([TextInputType type = TextInputType.text]) => Nativ
 class TvTextField extends StatelessWidget {
   final Widget child;
   const TvTextField({super.key, required this.child});
+
+  /// ← depuis un champ tout à gauche de la page (TV) : le menu de l'appli.
+  static VoidCallback? onLeftEdge;
 
   static void showKeyboard() {
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -42,7 +49,7 @@ class TvTextField extends StatelessWidget {
             const DirectionalFocusIntent(TraversalDirection.up, ignoreTextFields: false),
         // Sur TV on écrit avec le clavier de l'appli : ← → quittent le champ (micro à droite, menu à gauche)
         if (Native.isTv) ...{
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): const DirectionalFocusIntent(TraversalDirection.left, ignoreTextFields: false),
+          const SingleActivator(LogicalKeyboardKey.arrowLeft, includeRepeats: false): const _LeaveLeftIntent(),
           const SingleActivator(LogicalKeyboardKey.arrowRight): const DirectionalFocusIntent(TraversalDirection.right, ignoreTextFields: false),
         },
         const SingleActivator(LogicalKeyboardKey.select): const _ShowKeyboardIntent(),
@@ -52,6 +59,10 @@ class TvTextField extends StatelessWidget {
       },
       child: Actions(
         actions: <Type, Action<Intent>>{
+          _LeaveLeftIntent: CallbackAction<_LeaveLeftIntent>(onInvoke: (_) {
+            if (!(FocusManager.instance.primaryFocus?.focusInDirection(TraversalDirection.left) ?? false)) onLeftEdge?.call();
+            return null;
+          }),
           _ShowKeyboardIntent: CallbackAction<_ShowKeyboardIntent>(onInvoke: (_) {
             showKeyboard();
             return null;
