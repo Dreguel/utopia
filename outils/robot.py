@@ -515,7 +515,7 @@ def e_v2():
         l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); touche('ok', pause=1.5) if 'Non merci' in ou() else None; photo('v2_films_bas'); touche('gauche', pause=2); photo('v2_menu'); verifie('menu-3' in ou(), f'← ouvre le menu : {ou()}'); touche('droite', pause=1.5); touche('haut', 'haut', 'haut', 'haut', pause=1.2); photo('v2_bulles'); bulle('Tous les rayons'); photo('v2_volet_films')
         for _ in range(8): touche('bas', pause=.3)
         touche('ok', pause=4); photo('v2_rayon'); touche('retour', pause=2.5); photo('v2_retour')
-        l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1.2); bulle('ralistes'); time.sleep(1.5); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
+        l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', pause=1.2); bulle('ralistes'); time.sleep(1.5); photo('v2_direct_2'); touche('droite', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
         touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
         l.append(page(4)); l.append(page(5)); l.append(page(6)); touche('droite', 'ok', pause=2); photo('v2_reglage'); touche('retour', pause=1.5); verifie('reglage-' in ou() or 'Mes appareils' in ou(), f'Retour du réglage : {ou()}'); return ' ; '.join(l)
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')
