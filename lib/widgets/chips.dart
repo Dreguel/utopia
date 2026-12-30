@@ -158,7 +158,7 @@ class _FoldButtonState extends State<FoldButton> {
       label: w.label,
       button: true,
       child: Tooltip(
-        message: named ? '' : w.label,
+        message: w.label, // (toujours le même : vide, tout le bouton serait recréé et perdrait la sélection)
         excludeFromSemantics: true,
         child: Focusable(
           focusNode: w.focusNode,
