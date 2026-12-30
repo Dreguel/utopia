@@ -25,7 +25,7 @@ Si `storage.googleapis.com` et `pub.dev` répondent : installer Flutter (même v
 - Répondre en français simple et court, il lit sur son téléphone. Prévenir par notification quand une mise à jour est installable.
 - Android (TV, Fire TV, téléphones) d'abord ; iPhone seulement quand il le demande.
 - Un seul APK pour tous les appareils : il ne veut pas qu'on le sépare en deux.
-- Chaînes en FHD par défaut (puis HD, 4K, SD) ; ↓ sur une chaîne montre les qualités. Menu en haut, ← ouvre le volet.
+- Chaînes en FHD par défaut (puis HD, 4K, SD) ; ↓ sur une chaîne montre les qualités. Menu à gauche comme Netflix (icônes toujours visibles, ← tout à gauche l'ouvre, → le ferme) ; la ligne sous Films/Séries/Direct ouvre la liste complète. Téléchargements hors connexion sur téléphone/tablette (`lib/core/downloads.dart`) : un à la fois, en pause pendant une lecture en ligne.
 - Lecteur natif seulement pour Groot, sur TV. Pas d'option « vraie 4K ».
 - Intro Éclipse par défaut ; les nouvelles jamais par défaut, sauf Noël (24-25/12) et Nouvel An (31/12-1/1).
 - « Mes vidéos » pas sur l'accueil. « Tu regardes toujours ? » jamais pour les films.

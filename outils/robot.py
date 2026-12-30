@@ -265,6 +265,21 @@ def e_mini():
     if TV: return 'téléphone seulement'
     ordre('film:1'); attendre('la lecture', lambda e: joue(e, 3), 60); p = etat()['lecteur']['position']; sh('input keyevent 3'); time.sleep(6); photo('mini'); d = sh('dumpsys activity activities | grep -i -m3 "pinned"'); verifie('pinned' in d.lower(), 'pas de mini-fenêtre')
     attendre('le film qui continue', lambda e: e['lecteur']['position'] > p + 4, 20); sh(f'am start -n {P}/.MainActivity'); time.sleep(4); photo('mini_retour'); verifie(joue(etat()), 'le film ne continue pas'); fermer()
+def e_telechargement():
+    """Un film téléchargé : continue écran éteint, reprend après une coupure, puis se regarde sans internet"""
+    if TV: return 'téléphone seulement'
+    def appuie(t):
+        x = [x for x in attendre(f'« {t} »', lambda e: any(x['t'] == t for x in e['textes']), 20)['textes'] if x['t'] == t][-1]; sh(f"input tap {x['x']} {x['y']}"); time.sleep(1.5)
+    def dl(e=None): return (e or etat())['telecharges'][0]
+    sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS'); mode('lent'); ordre('fiche:1'); time.sleep(5); photo('dl_fiche'); appuie('Télécharger')
+    attendre('le début du téléchargement', lambda e: dl(e)['etat'] == 'run' and dl(e)['recu'] > 1_000_000, 40); photo('dl_en_cours'); ordre('telechargements'); time.sleep(4); photo('dl_page')
+    sh('input keyevent 3'); time.sleep(3); a = dl()['recu']; n = sh(f'dumpsys notification --noredact | grep -A25 "pkg={P}" | grep -m2 -E "android.t(itle|ext)="'); sh('cmd statusbar expand-notifications'); time.sleep(2); photo('dl_notif'); sh('cmd statusbar collapse'); time.sleep(12); b = dl()['recu']
+    verifie(b > a + 2_000_000, f"arrêté en arrière-plan : {a} puis {b}"); verifie('Essai film normal' in n, f'pas de notification : {n}')
+    lancer(); e = attendre('la reprise après fermeture forcée', lambda e: e['age'] < 4 and dl(e)['etat'] == 'run', 90); c = dl(e)['recu']; verifie(c > 1_000_000, f'reparti de zéro : {c}')
+    ordre('film:6'); attendre('un autre film en ligne', lambda e: joue(e, 2), 90); time.sleep(3); x = dl(); time.sleep(5); y = dl(); verifie(x['recu'] == y['recu'], f'télécharge pendant un film en ligne : {x} {y}'); fermer(); mode('normal')
+    attendre('la fin du téléchargement', lambda e: dl(e)['etat'] == 'done', 200); f = dl(); verifie(f['recu'] == f['total'], str(f))
+    mode('panne'); lancer(); attendre('le mode sans internet', lambda e: e['age'] < 4 and e['hors_ligne'], 120); time.sleep(3); photo('dl_sans_internet'); ordre('telechargements'); time.sleep(3); photo('dl_page_fini')
+    appuie('Essai film normal'); attendre('le film sans internet', lambda e: joue(e, 3), 40); ordre('aller:1200'); attendre('le saut à 20:00 sans internet', lambda e: joue(e, 1203), 30); photo('dl_lecture'); fermer(); mode('normal'); return f"{f['total'] // 1_000_000} Mo"
 def e_match():
     """On regarde quoi ? : la partie se lance (vrai serveur de synchro)"""
     ordre('match'); time.sleep(4); photo('match_0'); t = [x for x in etat()['textes'] if x['t'] == 'Lancer une partie'][0]
@@ -539,7 +554,7 @@ def e_singe():
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
 ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule', 'nouvelan')) # le plus lourd pour le simulateur : en dernier
 # Durée habituelle en secondes (les autres : 30), pour partager le travail à égalité entre les simulateurs
-LONGS = {'endurance': 490, 'intro': 270, 'v2': 150, 'double_ok': 190, 'apercu': 145, 'deux_boucle': 145, 'themes': 90, 'groot': 85, 'equipes': 75, 'erreur': 60, 'guide': 60, 'accueil': 50, 'profils': 55, 'telephone': 50, 'deux': 50}
+LONGS = {'endurance': 490, 'telechargement': 260, 'intro': 270, 'v2': 150, 'double_ok': 190, 'apercu': 145, 'deux_boucle': 145, 'themes': 90, 'groot': 85, 'equipes': 75, 'erreur': 60, 'guide': 60, 'accueil': 50, 'profils': 55, 'telephone': 50, 'deux': 50}
 def ma_part(noms):
     k, n = map(int, O.part.split('/')); tas = [[0, i, []] for i in range(1, n + 1)]
     for x in sorted(noms, key=lambda x: -(LONGS.get(x, 30) if x != 'singe' else 1.6 * O.touches)):
