@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/secrets.dart';
 import '../core/app_state.dart';
+import '../core/downloads.dart';
 import '../core/launcher.dart';
 import '../core/look.dart';
 import '../core/models.dart';
@@ -16,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/list_menu.dart';
 import '../widgets/trailer.dart';
 import 'discover_screens.dart';
+import 'downloads_screen.dart';
 
 /// En-tête commun. TV/tablette : image à droite, texte à gauche.
 /// Téléphone : grande image 16:9 en haut, contenu en dessous.
@@ -409,6 +411,20 @@ Widget _tasteButton(BuildContext context, String key, String title) {
   );
 }
 
+/// « Télécharger » (téléphones, tablettes) : lance, puis montre où ça en est.
+Widget _dlButton(BuildContext context, PlayItem item, String ext) => ListenableBuilder(
+      listenable: Downloads.I,
+      builder: (context, _) {
+        final x = Downloads.I.of(item.key);
+        return _ActionIcon(
+          icon: dlIcon(x?.state == DlState.pause ? null : x),
+          active: x?.done ?? false,
+          label: dlLabel(x),
+          onTap: () => x == null ? startDownload(context, [(item, ext)]) : downloadMenu(context, x),
+        );
+      },
+    );
+
 Widget _listsButton(BuildContext context, String key, String title) {
   final n = AppState.I.lists.where((l) => l.keys.contains(key)).length;
   return _ActionIcon(
@@ -567,6 +583,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                           label: 'Ma liste',
                           onTap: () => s.toggleFav(key),
                         ),
+                        if (Downloads.supported) _dlButton(context, Launcher.movieItem(m), m.extension),
                         _tasteButton(context, key, m.name),
                         _listsButton(context, key, m.name),
                         if (trailersSupported && ((i?.trailer ?? '').isNotEmpty || Tmdb.available))
@@ -672,6 +689,26 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     // Les épisodes actuels sont « vus » : le badge « Nouvel épisode » disparaît
     AppState.I.markSeriesSeen(widget.series);
     _load();
+  }
+
+  Future<void> _downloadSeason(Series s, List<Episode> l) async {
+    final todo = [for (final e in l) if (Downloads.I.of('ep:${e.id}') == null) e];
+    if (todo.length > 1) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          backgroundColor: C.sheet,
+          title: Text('Télécharger ${todo.length} épisodes ?'),
+          content: const Text('Ils se téléchargent un par un. Compte souvent plusieurs centaines de Mo par épisode.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Télécharger')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    startDownload(context, [for (final e in todo) (Launcher.episodeItem(s, e), e.extension)]);
   }
 
   @override
@@ -865,6 +902,8 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                   label: 'Où j’en étais ?',
                                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RecapScreen(series: s, info: i))),
                                 ),
+                              if (Downloads.supported && episodes.isNotEmpty)
+                                _ActionIcon(icon: Icons.download_rounded, label: 'Télécharger la saison', onTap: () => _downloadSeason(s, episodes)),
                               _tasteButton(context, key, s.name),
                               _listsButton(context, key, s.name),
                               if (trailersSupported && ((i?.trailer ?? '').isNotEmpty || Tmdb.available))
@@ -1008,6 +1047,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                         final row = _EpisodeRow(
                           episode: episodes[k],
                           fallbackImage: s.backdrop.isNotEmpty ? s.backdrop : s.poster,
+                          download: Downloads.supported ? Launcher.episodeItem(s, episodes[k]) : null,
                           onTap: () => Launcher.playEpisode(context, s, i!, episodes[k]),
                           onMenu: () => Menus.episode(context, s, i!, episodes[k]),
                         );
@@ -1047,8 +1087,9 @@ class _EpisodeRow extends StatelessWidget {
   final String fallbackImage;
   final VoidCallback onTap;
   final VoidCallback onMenu;
+  final PlayItem? download;
 
-  const _EpisodeRow({required this.episode, required this.fallbackImage, required this.onTap, required this.onMenu});
+  const _EpisodeRow({this.download, required this.episode, required this.fallbackImage, required this.onTap, required this.onMenu});
 
   @override
   Widget build(BuildContext context) {
@@ -1115,6 +1156,23 @@ class _EpisodeRow extends StatelessWidget {
                               style: const TextStyle(fontWeight: FontWeight.w700)),
                         ),
                         if (done) Icon(Icons.check_circle_rounded, color: C.accent2, size: 18),
+                        if (download != null)
+                          ListenableBuilder(
+                            listenable: Downloads.I,
+                            builder: (context, _) {
+                              final x = Downloads.I.of(download!.key);
+                              return Padding(
+                                padding: const EdgeInsets.only(left: 4),
+                                child: IconButton(
+                                  tooltip: dlLabel(x, none: 'Télécharger l’épisode'),
+                                  constraints: const BoxConstraints.tightFor(width: 44, height: 36),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () => x == null ? startDownload(context, [(download!, e.extension)]) : downloadMenu(context, x),
+                                  icon: DlMark(x),
+                                ),
+                              );
+                            },
+                          ),
                       ],
                     ),
                     if (e.durationSecs > 0)

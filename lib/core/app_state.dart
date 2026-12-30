@@ -799,6 +799,23 @@ class AppState extends ChangeNotifier {
 
   Object? _loadingFor;
 
+  /// Pas d'internet au dernier essai : on propose les téléchargements.
+  bool offline = false;
+
+  static bool _noNet(Object e) => e is IOException || e is TimeoutException || '$e'.contains('SocketException') || '$e'.contains('Failed host lookup');
+
+  /// Internet est-il revenu ?
+  Future<void> checkOnline() async {
+    final a = api;
+    if (a == null || !offline || loading || refreshing) return;
+    try {
+      final st = await a.authenticate();
+      if (api == a) status = st;
+      offline = false;
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> _loadCatalog(bool force) async {
     final a = api;
     final acc = current;
@@ -847,7 +864,9 @@ class AppState extends ChangeNotifier {
       try {
         final st = await a.authenticate();
         if (api == a) status = st;
+        offline = false;
       } catch (e) {
+        offline = _noNet(e);
         if (!hasCatalog) rethrow;
       }
       final fresh = <String, Uint8List>{};

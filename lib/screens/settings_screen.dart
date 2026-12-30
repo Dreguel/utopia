@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 
 import '../core/my_videos.dart';
 import 'my_videos_screen.dart';
+import 'downloads_screen.dart';
 import '../core/app_state.dart';
+import '../core/downloads.dart';
 import '../core/fluidity.dart';
 import '../core/image_cache.dart';
 import '../core/kid_time.dart';
@@ -51,7 +53,7 @@ class _Sec {
 
 const _allSections = [
   _Sec('profil', 'Mon profil', 'Équipes, bilan de l’année, profils', Icons.person_rounded, [('profil', '')]),
-  _Sec('appareils', 'Mes appareils', 'Synchro et télécommande', Icons.devices_rounded, [('synchro', ''), ('telecommande', ''), ('sauvegarde', 'Sauvegarde')]),
+  _Sec('appareils', 'Mes appareils', 'Synchro et télécommande', Icons.devices_rounded, [('synchro', ''), ('telechargements', ''), ('telecommande', ''), ('sauvegarde', 'Sauvegarde')]),
   _Sec('lecture', 'Lecture', 'Langues, sous-titres, épisode suivant', Icons.play_circle_rounded, [('lecture', '')]),
   _Sec('direct', 'Direct', 'Zapping, ordre des chaînes', Icons.live_tv_rounded, [('direct', '')]),
   _Sec('apparence', 'Apparence', 'Couleurs, intro, accueil', Icons.palette_rounded, [('apparence', ''), ('accueil', 'Écran d’accueil')]),
@@ -823,6 +825,18 @@ class _SectionBody extends StatelessWidget {
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SyncScreen())),
             ),
           ),
+        ];
+
+      case 'telechargements':
+        return [
+          if (Downloads.supported)
+            _Row(
+              icon: Icons.download_rounded,
+              title: 'Téléchargements',
+              subtitle: 'Tes films et épisodes à regarder sans internet',
+              chevron: true,
+              onTap: () => openDownloads(context),
+            ),
         ];
 
       case 'telecommande':

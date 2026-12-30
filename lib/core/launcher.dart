@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../player/player_screen.dart';
 import '../screens/details_screens.dart';
+import '../screens/downloads_screen.dart';
 import '../screens/my_videos_screen.dart';
 import '../widgets/common.dart' show shortTitle;
 import '../widgets/item_menu.dart';
 import '../widgets/list_menu.dart';
 import 'app_state.dart';
+import 'downloads.dart';
 import 'models.dart';
 import 'shelves.dart';
 import 'theme.dart';
@@ -143,6 +145,14 @@ class Menus {
   static void openSeries(BuildContext context, Series s) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => SeriesDetailScreen(series: s)));
 
+  static List<MenuEntry> _dl(BuildContext context, PlayItem p, String ext) {
+    if (!Downloads.supported) return const [];
+    final x = Downloads.I.of(p.key);
+    return [
+      MenuEntry(dlIcon(x), x == null ? 'Télécharger' : 'Téléchargement : ${dlLabel(x).toLowerCase()}', () => x == null ? startDownload(context, [(p, ext)]) : downloadMenu(context, x)),
+    ];
+  }
+
   static List<MenuEntry> _more(BuildContext context, String key, String name) {
     final v = _s.taste(key);
     return [
@@ -162,6 +172,7 @@ class Menus {
       MenuEntry(Icons.info_outline_rounded, 'Infos', () => openMovie(context, m)),
       MenuEntry(fav ? Icons.check_rounded : Icons.add_rounded, fav ? 'Retirer de ma liste' : 'Ajouter à ma liste',
           () => _s.toggleFav(key)),
+      ..._dl(context, Launcher.movieItem(m), m.extension),
       ..._more(context, key, m.name),
       MenuEntry(watched ? Icons.visibility_off_outlined : Icons.check_circle_outline_rounded,
           watched ? 'Marquer comme non vu' : 'Marquer comme vu',
@@ -240,6 +251,7 @@ class Menus {
       if (started)
         MenuEntry(Icons.replay_rounded, 'Lire depuis le début',
             () => Launcher.playEpisode(context, s, info, e, fromStart: true)),
+      ..._dl(context, Launcher.episodeItem(s, e), e.extension),
       MenuEntry(watched ? Icons.visibility_off_outlined : Icons.check_circle_outline_rounded,
           watched ? 'Marquer comme non vu' : 'Marquer comme vu',
           () => _s.markWatched(key, Launcher.episodeItem(s, e).meta, !watched)),

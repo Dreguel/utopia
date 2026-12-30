@@ -21,6 +21,7 @@ import '../core/spare.dart';
 import '../core/subs_online.dart';
 import '../core/tmdb.dart' show Tmdb, cleanTitle;
 import '../core/cast.dart';
+import '../core/downloads.dart';
 import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -512,7 +513,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
       if (tries++ >= 2) {
-        if (!_useRelay) {
+        if (_local == null && !_useRelay) {
           _recover('Reprise impossible');
           return;
         }
@@ -534,8 +535,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static const _near = Duration(seconds: 15);
   static final _refused = RegExp(r'http error [45]\d\d|seek failed|failed to seek', caseSensitive: false);
 
-  String get _url => item.urls[urlIndex % item.urls.length];
-  bool get _useRelay => !isLive && Relay.hosts.contains(Uri.tryParse(_url)?.host);
+  String? _local; // le film est sur le téléphone : pas besoin du serveur
+  bool _held = false;
+
+  /// Lecture en ligne : les téléchargements laissent la connexion. Depuis le téléphone : ils continuent.
+  Future<void> _takeLine() async {
+    if (_local != null) {
+      if (_held) Downloads.I.release();
+      _held = false;
+    } else if (!_held) {
+      _held = true;
+      if (Downloads.I.hold()) await Future<void>.delayed(const Duration(milliseconds: 1200));
+    }
+  }
+
+  String get _url => _local ?? item.urls[urlIndex % item.urls.length];
+  bool get _useRelay => !isLive && _local == null && Relay.hosts.contains(Uri.tryParse(_url)?.host);
 
   void _want(Duration? target) {
     _wanted = target;
@@ -558,11 +573,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Ouvre le flux, en démarrant directement à la position voulue si besoin.
   Future<void> _openMedia() async {
     final gen = _gen;
+    await _takeLine();
+    if (!mounted || gen != _gen) return;
     var url = _url;
     _dropThumbs();
     _relay?.close();
     _relay = null;
-    if (!isLive && Thumbs.single) Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
+    if (!isLive && _local == null && Thumbs.single) Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
     if (_useRelay) {
       try {
         final r = await Relay.start(url, AppState.I.userAgent);
@@ -615,6 +632,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _onlineSub = '';
     if (instead == null) _spareTried.clear();
     _gen++;
+    _local = isLive ? null : Downloads.I.local(item.key);
     _retrying = false;
     urlIndex = 0;
     retries = 0;
@@ -891,7 +909,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _relay?.close();
     _relay = null;
     var url = _url;
-    if (Thumbs.single || _useRelay) {
+    await _takeLine();
+    if (!mounted) return;
+    if (_local == null && (Thumbs.single || _useRelay)) {
       Relay.hosts.add(Uri.tryParse(url)?.host ?? '');
       try {
         url = (_relay = await Relay.start(url, AppState.I.userAgent)).url;
@@ -1050,11 +1070,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _retrying = false;
       return;
     }
+    if (_local != null && retries > 2) _local = null; // fichier abîmé : on repasse par le serveur
     if (item.urls.length > 1 && retries.isEven) urlIndex++;
     var resumeAt = isLive ? null : (player.state.position > Duration.zero ? player.state.position : _lastPos);
     final w = _wanted;
     if (w != null) resumeAt = w;
-    if (!isLive && !_useRelay && (w != null || retries > 1)) {
+    if (!isLive && _local == null && !_useRelay && (w != null || retries > 1)) {
       Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
       _logResume('$reason, on passe par le relais');
     } else if (w != null && ++_wantedFails >= (_relay?.refused ?? false ? 3 : 6)) {
@@ -2041,6 +2062,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _thumbTimer?.cancel();
     _thumbs?.dispose();
     unawaited(AudioOut.close(player));
+    if (_held) Downloads.I.release();
     _relay?.close();
     rootFocus.dispose();
     playFocus.dispose();
