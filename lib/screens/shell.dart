@@ -634,10 +634,10 @@ class _SideNavState extends State<_SideNav> {
             button: true,
             selected: on,
             excludeSemantics: true,
-            child: AnimatedContainer(
+            // (hauteur fixée d'un coup : animée, elle débordait un instant en tournant le téléphone)
+            child: SizedBox(height: h, child: AnimatedContainer(
               duration: Look.cur.dur(140),
               curve: Curves.easeOutCubic,
-              height: h - 4,
               width: _in ? _wide - 20 : 48,
               margin: const EdgeInsets.symmetric(vertical: 2),
               clipBehavior: Clip.hardEdge,
@@ -655,7 +655,7 @@ class _SideNavState extends State<_SideNav> {
                     ),
                   ),
               ]),
-            ),
+            )),
           );
         },
       );

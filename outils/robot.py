@@ -285,7 +285,7 @@ def e_decodeurs():
     vus = []
     for f in (1, 3):
         ordre(f'film:{f}'); attendre('la lecture', lambda e: joue(e, 2), 60)
-        for d in (1, 3, 0): ordre(f'decodeur:{d}'); time.sleep(3); p = etat()['lecteur']['position']; attendre(f'le film {f} avec le décodage {d}', lambda e: joue(e, p + 4), 40); photo(f'decodeur_{f}_{d}')
+        for d in (1, 0): ordre(f'decodeur:{d}'); time.sleep(3); p = etat()['lecteur']['position']; attendre(f'le film {f} avec le décodage {d}', lambda e: joue(e, p + 4), 40); photo(f'decodeur_{f}_{d}')
         fermer(); time.sleep(2)
     return ''
 def e_match():

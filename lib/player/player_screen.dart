@@ -281,7 +281,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!PlayerScreen.headless) {
       controller = VideoController(
         player,
-        configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode, hwdec: _decoder == 1 || _decoder == 3 ? _decoders[_decoder].key : null, vo: _decoder == 3 ? 'mediacodec_embed' : null),
+        configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode, hwdec: _decoder == 1 ? _decoders[1].key : null),
       );
     }
     _configured = _configureNative();
@@ -927,10 +927,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     MapEntry('auto-safe', 'Automatique'),
     MapEntry('mediacodec-copy', 'Compatible'),
     MapEntry('no', 'Sans la puce vidéo'),
-    MapEntry('mediacodec', 'Directe'), // la puce écrit droit dans l'écran, sans passer par la puce graphique
   ];
   /// « Compatible » d'office si c'est ce qui a rendu les films fluides sur cet appareil.
-  int _decoder = !Platform.isAndroid || !AppState.I.hwDecode ? 0 : AppState.I.opt('directVideo', false) ? 3 : AppState.I.opt('smoothDecoder', false) ? 1 : 0;
+  int _decoder = !Platform.isAndroid || !AppState.I.hwDecode ? 0 : AppState.I.opt('smoothDecoder', false) ? 1 : 0;
   int _blind = 0; // contrôles de suite où le son avance sans aucune image
   Duration _blindPos = Duration.zero;
   bool _pictureChecked = false;
@@ -1037,14 +1036,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Choix fait à la main : gardé pour les prochaines vidéos de cet appareil.
   Future<void> chooseDecoder(int i) async {
     await AppState.I.setOpt('smoothDecoder', i == 1);
-    await AppState.I.setOpt('directVideo', i == 3);
     _lostBefore = 0; // on ne change plus rien dans son dos
     _smooth.reset();
     await _setDecoder(i);
   }
 
   Future<void> _setDecoder(int i) async {
-    final direct = _decoder == 3 || i == 3;
     _decoder = i;
     _blind = 0;
     _pictureChecked = false;
@@ -1056,7 +1053,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
       await p.setProperty('vd-lavc-skiploopfilter', i == 2 ? 'nonref' : 'default');
       // Le décodeur n'est recréé pour de bon qu'en resélectionnant l'image
       await p.setProperty('vid', 'no');
-      if (direct && Platform.isAndroid) await p.setProperty('vo', i == 3 ? 'mediacodec_embed' : 'gpu');
       await p.setProperty('vid', 'auto');
     } catch (_) {}
     if (!isLive && mounted && at > Duration.zero) await player.seek(at);
@@ -1086,7 +1082,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
     // Plus grand que la Full HD : décoder sans la puce figerait l'appareil
     final last = (int.tryParse(await _prop('track-list/0/demux-w')) ?? 0) > 1920 ? 1 : 2;
     if (!mounted || gen != _gen) return;
-    if (!none && AppState.I.hwDecode && _decoder == 3) return chooseDecoder(0);
     if (!none && AppState.I.hwDecode && _decoder < last) {
       _logPicture('aucune image ($info), on essaie « ${_decoders[_decoder + 1].value} »');
       _flash("Pas d'image, j'essaie autrement…", secs: 4);
@@ -1765,10 +1760,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ]),
       if (AppState.I.hwDecode)
         PanelSection("Pas d'image, image verte ou saccadée ?", [
-          for (final i in [0, 1, if (Platform.isAndroid) 3, 2])
+          for (var i = 0; i < _decoders.length; i++)
             PanelOption(
               label: _decoders[i].value,
-              sublabel: const ['La puce vidéo fait tout', 'La puce vidéo, autrement', 'Lit presque tout, mais saccade en 4K', 'La plus légère, à essayer si ça saccade sur une TV'][i],
+              sublabel: const ['La puce vidéo fait tout', 'La puce vidéo, autrement', 'Lit presque tout, mais saccade en 4K'][i],
               icon: Icons.developer_board_rounded,
               selected: i == _decoder,
               onTap: () => chooseDecoder(i),
