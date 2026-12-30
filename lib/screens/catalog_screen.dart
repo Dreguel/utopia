@@ -111,7 +111,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (_hasSagas) const ChipItem('__sagas', 'Sagas'),
       if (now != null && !first.contains(now)) ChipItem(now.id, now.title),
       for (final x in first) ChipItem(x.id, x.title),
-      if (all.length > first.length || all.length > 6) const ChipItem('__tous', 'Tous les rayons', Icons.expand_more_rounded),
+      if (!isWide(context) && (all.length > first.length || all.length > 6)) const ChipItem('__tous', 'Tous les rayons', Icons.expand_more_rounded),
     ];
   }
 
@@ -257,6 +257,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   /// Boutons ronds à droite du titre : ils se déploient à la télécommande.
   List<Widget> _tools() => [
+        // (à la télécommande, le bout de la rangée de bulles est loin)
+        if (isWide(context)) FoldButton(icon: Icons.grid_view_rounded, label: 'Tous les rayons', onTap: Shell.openVolet),
         if (selected != '__sagas') ...[
           FoldButton(icon: Icons.swap_vert_rounded, label: 'Trier', onTap: _pickSort, on: isWide(context) && _sift.sort.isNotEmpty),
           FoldButton(icon: Icons.tune_rounded, label: _sift.filters == 0 ? 'Filtrer' : 'Filtrer (${_sift.filters})', onTap: _pickFilters, on: _sift.filters > 0),
@@ -367,7 +369,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               note: _sorting ? 'Je trie…' : '${_thousands(n)} ${selected == '__sagas' ? 'saga' : isMovies ? 'film' : 'série'}${n > 1 ? 's' : ''}',
               tools: _tools(),
             ),
-            ChipRow(selected: selected, items: _bubbles(), onTap: (id) => id == '__tous' ? (wide ? Shell.openVolet() : _pickShelf()) : _open(id)),
+            ChipRow(selected: selected, items: _bubbles(), onTap: (id) => id == '__tous' ? _pickShelf() : _open(id)),
           ],
           body: grid,
         );
