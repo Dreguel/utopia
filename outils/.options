@@ -1,0 +1,5 @@
+PAS=500
+TOUCHES=250
+GRAINE=1
+SEUL=decodeurs,film,direct,apercu_reel
+PARTS=2
