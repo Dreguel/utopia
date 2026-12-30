@@ -151,7 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ? _SectionBody(key: ValueKey(x.id), sec: x, wide: true)
           : LayoutBuilder(builder: (context, box) {
               final n = box.maxWidth >= 820 ? 4 : 3, lines = (_allSections.length / n).ceil();
-              final h = ((box.maxHeight - 40 - 16 * (lines - 1)) / lines).clamp(128 * MediaQuery.textScalerOf(context).scale(1), 210.0);
+              final h = ((box.maxHeight - 40 - 16 * (lines - 1)) / lines).clamp(142 * MediaQuery.textScalerOf(context).scale(1), 210.0);
               return GridView.builder(
                 padding: EdgeInsets.fromLTRB(side, 16, side, 24),
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: n, crossAxisSpacing: 16, mainAxisSpacing: 16, mainAxisExtent: h),

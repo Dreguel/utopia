@@ -1,0 +1,34 @@
+/// Mesure les images perdues pendant un film ou une chaîne, par morceaux de quelques secondes.
+class Smooth {
+  static const limit = .06; // au-delà, ça se voit
+  int _drops = -1, _bad = 0;
+  Duration _at = Duration.zero;
+
+  /// Part des images perdues sur le dernier morceau, et le pire depuis le début.
+  double lost = 0, worst = 0;
+
+  /// [drops] : total des images perdues, [at] : endroit du film. Vrai quand ça saccade pour de bon
+  /// (deux morceaux de suite) : il faut soulager l'appareil.
+  bool add(int drops, Duration at, double fps) {
+    final n = drops - _drops, secs = (at - _at).inMilliseconds / 1000, first = _drops < 0;
+    _drops = drops;
+    _at = at;
+    // Un saut, une pause ou un nouveau film : ce morceau ne dit rien
+    if (first || n < 0 || secs < 2 || secs > 9 || fps <= 0) {
+      _bad = 0;
+      return false;
+    }
+    lost = (n / (fps * secs)).clamp(0.0, 1.0);
+    if (lost > worst) worst = lost;
+    _bad = lost > limit ? _bad + 1 : 0;
+    if (_bad < 2) return false;
+    _bad = 0;
+    return true;
+  }
+
+  void reset() {
+    _drops = -1;
+    _bad = 0;
+    lost = worst = 0;
+  }
+}

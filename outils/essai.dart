@@ -162,6 +162,8 @@ Future<void> _obeit(String ordre) async {
       Launcher.playEpisode(ctx, serie, infos, infos.seasons[n(2)]!.firstWhere((e) => e.number == n(3)));
     case 'chaine':
       Launcher.playChannels(ctx, s.channelById.values.take(30).toList(), n(1));
+    case 'decodeur':
+      await _lecteur?.chooseDecoder(n(1));
     case 'pause':
       _lecteur?.player.pause();
     case 'aller':

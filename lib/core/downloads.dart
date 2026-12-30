@@ -273,14 +273,19 @@ class Downloads extends ChangeNotifier {
     _holds++;
     final cut = _now != null;
     if (cut) _cut();
-    if (_ready) notifyListeners();
+    _tell();
     return cut;
   }
+
+  /// (un écran s'ouvre ou se ferme à cet instant : on prévient juste après)
+  void _tell() => scheduleMicrotask(() {
+        if (_ready) notifyListeners();
+      });
 
   void release() {
     if (_holds > 0) _holds--;
     if (_holds > 0) return;
-    if (_ready) notifyListeners();
+    _tell();
     Timer(const Duration(milliseconds: 1500), _pump);
   }
 

@@ -802,7 +802,7 @@ class AppState extends ChangeNotifier {
   /// Pas d'internet au dernier essai : on propose les téléchargements.
   bool offline = false;
 
-  static bool _noNet(Object e) => e is IOException || e is TimeoutException || '$e'.contains('SocketException') || '$e'.contains('Failed host lookup');
+  static bool _noNet(Object e) => e is IOException || e is TimeoutException || '$e'.contains('SocketException') || '$e'.contains('Failed host lookup') || e is XtreamException && '$e'.startsWith('Impossible de joindre') && !'$e'.contains('Erreur serveur');
 
   /// Internet est-il revenu ?
   Future<void> checkOnline() async {

@@ -280,6 +280,14 @@ def e_telechargement():
     attendre('la fin du téléchargement', lambda e: dl(e)['etat'] == 'done', 200); f = dl(); verifie(f['recu'] == f['total'], str(f))
     mode('panne'); lancer(); attendre('le mode sans internet', lambda e: e['age'] < 4 and e['hors_ligne'], 120); time.sleep(3); photo('dl_sans_internet'); ordre('telechargements'); time.sleep(3); photo('dl_page_fini')
     appuie('Essai film normal'); attendre('le film sans internet', lambda e: joue(e, 3), 40); ordre('aller:1200'); attendre('le saut à 20:00 sans internet', lambda e: joue(e, 1203), 30); photo('dl_lecture'); fermer(); mode('normal'); return f"{f['total'] // 1_000_000} Mo"
+def e_decodeurs():
+    """Chaque façon de décoder donne une image, en Full HD et en 4K, et l'appli compte les images perdues"""
+    vus = []
+    for f in (1, 3):
+        ordre(f'film:{f}'); attendre('la lecture', lambda e: joue(e, 2), 60)
+        for d in (1, 3, 0): ordre(f'decodeur:{d}'); time.sleep(3); p = etat()['lecteur']['position']; attendre(f'le film {f} avec le décodage {d}', lambda e: joue(e, p + 4), 40); photo(f'decodeur_{f}_{d}')
+        fermer(); time.sleep(2)
+    return ''
 def e_match():
     """On regarde quoi ? : la partie se lance (vrai serveur de synchro)"""
     ordre('match'); time.sleep(4); photo('match_0'); t = [x for x in etat()['textes'] if x['t'] == 'Lancer une partie'][0]

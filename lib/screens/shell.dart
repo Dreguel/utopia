@@ -685,7 +685,7 @@ class _SideNavState extends State<_SideNav> {
           right: false,
           child: LayoutBuilder(builder: (context, box) {
             // Téléphone couché : les lignes se resserrent pour que tout tienne
-            final lines = _SideNav.tabs.length + 3, h = ((box.maxHeight - 20) / lines).clamp(28.0, 46.0);
+            final lines = _SideNav.tabs.length + 3, h = ((box.maxHeight - 20) / lines).clamp(24.0, 46.0);
             Widget item(int i) => _line(
                   key: ValueKey('nav-$i'),
                   node: _itemNodes[i],
@@ -697,7 +697,9 @@ class _SideNavState extends State<_SideNav> {
                 );
             return SizedBox(
               width: _in ? _wide : Shell.rail,
-              child: Padding(
+              // (très petite fenêtre : le menu défile au lieu de déborder)
+              child: SingleChildScrollView(child: Container(
+                height: math.max(box.maxHeight, lines * h + 20),
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   _line(
@@ -730,7 +732,7 @@ class _SideNavState extends State<_SideNav> {
                   const Spacer(),
                   item(6),
                 ]),
-              ),
+              )),
             );
           }),
         ),
