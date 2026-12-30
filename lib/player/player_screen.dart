@@ -300,6 +300,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
         }
       }
       if (d > Duration.zero && !_segsLoading && _segs.isEmpty) _loadSegments(d);
+      if (d > Duration.zero) Timer(const Duration(milliseconds: 400), _matchScreen);
     }));
     _subs.add(player.stream.playing.listen((p) {
       if (!mounted) return;
@@ -371,6 +372,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     });
     _thumbTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       _fillThumbs();
+      _matchScreen();
       _checkSmooth();
     });
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) {
@@ -481,6 +483,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ..._subProps(),
       // Image dessinée au plus simple pour les puces graphiques des TV, et rien d'écrit sur leur mémoire (lente)
       if (Platform.isAndroid) ...{
+        ..._ahead(_decoder == 1),
         'cscale': 'bilinear', 'dither-depth': 'no', 'deband': 'no', 'cache-on-disk': 'no', //
       },
       if (PlayerScreen.headless) ...{'vid': 'auto', 'ao': 'null'},
@@ -649,6 +652,31 @@ class _PlayerScreenState extends State<PlayerScreen> {
     return 0;
   }
 
+  // Fréquence de la TV calée sur la vidéo
+  double _matched = 0; // images/s pour lesquelles l'écran est déjà réglé
+  bool _matching = false, _screenChanged = false;
+  double _screenHz = 0;
+
+  Future<void> _matchScreen() async {
+    if (!mounted || !Native.isTv || _matching || casting || _inNative || !AppState.I.opt('matchScreen', true)) return;
+    _matching = true;
+    try {
+      final fps = await _fps();
+      if (!mounted || fps <= 0 || (fps - _matched).abs() < .02) return;
+      final m = await Native.screenModes();
+      if (!mounted || m == null) return;
+      _matched = fps;
+      final to = bestScreen(fps, m.$1, m.$2);
+      _screenHz = m.$2[to ?? m.$1] ?? 0;
+      if (to == null) return;
+      _screenChanged = true;
+      await Native.screenMode(to);
+      _smooth.reset(); // le temps du changement ne compte pas
+    } finally {
+      _matching = false;
+    }
+  }
+
   /// Compte les images perdues ; si ça saccade, on allège d'abord ce qui tourne à côté, puis on essaie
   /// l'autre façon de décoder et on garde la meilleure.
   Future<void> _checkSmooth() async {
@@ -668,8 +696,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
         return _dropThumbs();
       }
       if (!Platform.isAndroid || !AppState.I.hwDecode || _decoder > 1) return;
-      if (before == null && lost > .2) {
+      if (before == null && lost > .08 && !AppState.I.opt('decoderTried', false)) {
         _lostBefore = lost;
+        unawaited(AppState.I.setOpt('decoderTried', true)); // une fois par appareil
         _smooth.reset();
         await _setDecoder(1 - _decoder);
         unawaited(AppState.I.setOpt('smoothDecoder', _decoder == 1));
@@ -688,6 +717,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final fps = await _fps(), hw = await _prop('hwdec-current');
     return [
       if (fps > 0) '${fps.toStringAsFixed(fps == fps.roundToDouble() ? 0 : 2).replaceAll('.', ',')} images/s',
+      if (_screenHz > 0) 'écran ${_screenHz.round()} Hz',
       '${(_smooth.lost * 100).round()} % perdues (pire ${(_smooth.worst * 100).round()} %)',
       hw.isEmpty || hw == 'no' ? 'sans la puce vidéo' : hw == 'mediacodec-copy' ? 'puce vidéo, compatible' : 'puce vidéo',
     ].join(' · ');
@@ -1036,10 +1066,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Choix fait à la main : gardé pour les prochaines vidéos de cet appareil.
   Future<void> chooseDecoder(int i) async {
     await AppState.I.setOpt('smoothDecoder', i == 1);
+    await AppState.I.setOpt('decoderTried', true);
     _lostBefore = 0; // on ne change plus rien dans son dos
     _smooth.reset();
     await _setDecoder(i);
   }
+
+  /// Quelques images décodées d'avance, pour absorber un ralentissement de la puce. Seulement en
+  /// « Compatible » : dans l'autre mode, la puce attend qu'on lui rende chaque image.
+  static Map<String, String> _ahead(bool on) => {'vd-queue-enable': on ? 'yes' : 'no', 'vd-queue-max-samples': '6', 'vd-queue-max-bytes': '${48 * 1024 * 1024}'};
 
   Future<void> _setDecoder(int i) async {
     _decoder = i;
@@ -1048,6 +1083,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final at = player.state.position, p = player.platform as dynamic;
     try {
       await p.setProperty('hwdec', _decoders[i].key);
+      if (Platform.isAndroid) {
+        for (final e in _ahead(i == 1).entries) {
+          await p.setProperty(e.key, e.value);
+        }
+      }
       // Sans la puce, on simplifie le calcul pour garder un maximum de fluidité
       await p.setProperty('vd-lavc-fast', i == 2 ? 'yes' : 'no');
       await p.setProperty('vd-lavc-skiploopfilter', i == 2 ? 'nonref' : 'default');
@@ -2138,6 +2178,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _countTimer?.cancel();
     _zapTimer?.cancel();
     _thumbTimer?.cancel();
+    if (_screenChanged) unawaited(Native.screenMode(0));
     _thumbs?.dispose();
     unawaited(AudioOut.close(player));
     if (_held) Downloads.I.release();

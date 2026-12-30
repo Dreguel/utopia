@@ -37,4 +37,16 @@ void main() {
       expect(topBy(l.indexed, 300, (e) => e.$2), want.take(300));
     }
   });
+  test('fréquence de la TV calée sur la vidéo', () {
+    const tv = {1: 60.0, 2: 59.94, 3: 50.0, 4: 24.0, 5: 23.976};
+    expect(bestScreen(24, 1, tv), 4);
+    expect(bestScreen(23.976, 1, tv), 5);
+    expect(bestScreen(25, 1, tv), 3);
+    expect(bestScreen(50, 1, tv), 3);
+    expect(bestScreen(30, 1, tv), isNull, reason: 'déjà bon');
+    expect(bestScreen(25, 3, tv), isNull, reason: 'déjà bon');
+    expect(bestScreen(24, 1, {1: 60.0}), isNull, reason: 'TV à une seule fréquence');
+    expect(bestScreen(24, 1, {1: 60.0, 2: 48.0, 3: 24.0}), 2);
+    expect(bestScreen(0, 1, tv), isNull);
+  });
 }

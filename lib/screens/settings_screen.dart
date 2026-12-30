@@ -709,6 +709,14 @@ class _SectionBody extends StatelessWidget {
             toggle: s.hwDecode,
             onTap: () => s.setHwDecode(!s.hwDecode),
           ),
+          if (Native.isTv)
+            _Row(
+              icon: Icons.tv_rounded,
+              title: 'Écran calé sur le film',
+              subtitle: "Mouvements plus fluides. L'image peut devenir noire une seconde au début",
+              toggle: s.opt('matchScreen', true),
+              onTap: () => s.setOpt('matchScreen', !s.opt('matchScreen', true)),
+            ),
           _Row(
             icon: Icons.memory_rounded,
             title: 'Mémoire tampon',

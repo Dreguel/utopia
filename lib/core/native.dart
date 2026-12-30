@@ -81,6 +81,26 @@ class Native {
     }
   }
 
+  /// Fréquences possibles de l'écran (numéro → images par seconde) et celle en cours.
+  static Future<(int, Map<int, double>)?> screenModes() async {
+    if (!_isAndroid) return null;
+    try {
+      final m = await _android.invokeMapMethod<String, dynamic>('ecranModes');
+      if (m == null) return null;
+      return ((m['id'] as num).toInt(), {for (final x in m['modes'] as List) ((x as Map)['id'] as num).toInt(): (x['hz'] as num).toDouble()});
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Change la fréquence de l'écran ([id] 0 : retour au réglage de la TV).
+  static Future<void> screenMode(int id) async {
+    if (!_isAndroid) return;
+    try {
+      await _android.invokeMethod('ecran', {'id': id});
+    } catch (_) {}
+  }
+
   /// Place libre en octets, si on peut la connaître.
   static Future<int?> freeSpace() async {
     if (!canSwitchIcon) return null;
