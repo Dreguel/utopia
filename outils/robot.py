@@ -135,11 +135,16 @@ def e_surprise():
     ordre('surprise'); attendre('un titre', lambda e: 'Regarder' in textes(e), 40); time.sleep(2); photo('surprise'); a = textes()
     if TV: touche('droite', 'ok'); time.sleep(5); attendre('un autre titre', lambda e: 'Regarder' in textes(e), 25); photo('surprise_2'); verifie(textes() != a, 'toujours le même titre')
     ordre('fermer')
+def bulle(nom):
+    for _ in range(12):
+        if nom in ou(): break
+        touche('droite', pause=1.2)
+    verifie(nom in ou(), f'bulle « {nom} » introuvable : {ou()}'); touche('ok', pause=2.5)
 def e_tri():
     """Films : trier de A à Z et filtrer par note, à la télécommande"""
     ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Nouveautés' in textes(), 'lignes absentes')
     if TV:
-        touche('haut', pause=1.5); touche('ok', pause=2.5); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('bas', pause=1.5); touche('ok', pause=3); photo('rayon')
+        touche('haut', pause=1.5); bulle('Tous les rayons'); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('bas', pause=1.5); touche('ok', pause=3); photo('rayon')
         touche('haut', pause=1)
         for _ in range(4):
             if 'Trier' in ou(): break
@@ -507,17 +512,10 @@ def e_v2():
                 if ou().startswith(cible): break
                 touche('bas', pause=.2)
             touche('ok', pause=1); time.sleep(6); photo(f'v2_page{n}'); e = etat(); o = ou(e); verifie('menu' not in o and e['focus'] and not e['focus']['fige'], f'page {n} : sélection sur {o}'); return o
-        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); touche('ok', pause=1.5) if 'Non merci' in ou() else None; photo('v2_films_bas'); touche('gauche', pause=2); photo('v2_menu'); verifie('menu-3' in ou(), f'← ouvre le menu : {ou()}'); touche('bas', pause=1.5); touche('ok', pause=2.5); photo('v2_volet_films')
+        l = [page(1)]; touche('bas', pause=1.5); touche('bas', pause=2); touche('ok', pause=1.5) if 'Non merci' in ou() else None; photo('v2_films_bas'); touche('gauche', pause=2); photo('v2_menu'); verifie('menu-3' in ou(), f'← ouvre le menu : {ou()}'); touche('droite', pause=1.5); touche('haut', 'haut', 'haut', pause=1.2); photo('v2_bulles'); bulle('Tous les rayons'); photo('v2_volet_films')
         for _ in range(8): touche('bas', pause=.3)
         touche('ok', pause=4); photo('v2_rayon'); verifie('Trier' in textes(), 'pas dans un rayon'); touche('retour', pause=2.5); photo('v2_retour')
-        l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('retour', pause=2); touche('bas', pause=1.5)
-        touche('ok', pause=2.5); photo('v2_volet_direct'); verifie('volet' in ou(), f'volet du Direct : {ou()}')
-        for _ in range(12): touche('haut', pause=.3)
-        for _ in range(16):
-            time.sleep(1.5)
-            if 'ralistes' in ou(): break
-            touche('bas', pause=.4)
-        verifie('ralistes' in ou(), f'Généralistes introuvable : {ou()}'); touche('ok', pause=4); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
+        l.append(page(2)); l.append(page(3)); photo('v2_direct'); touche('haut', 'haut', pause=1.2); bulle('ralistes'); time.sleep(1.5); photo('v2_direct_2'); touche('bas', pause=2.2); photo('v2_qualites'); q = ou(); verifie('qualite-' in q, f'boutons de qualité : {q}'); touche('ok', pause=8); photo('v2_qualite_lue'); fermer(); time.sleep(2)
         touche('menu', pause=2); photo('v2_chaine_menu'); touche('retour', pause=1.5)
         l.append(page(4)); l.append(page(5)); l.append(page(6)); touche('droite', 'ok', pause=2); photo('v2_reglage'); touche('retour', pause=1.5); verifie('reglage-' in ou() or 'Mes appareils' in ou(), f'Retour du réglage : {ou()}'); return ' ; '.join(l)
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')

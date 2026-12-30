@@ -134,7 +134,6 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _select(String id) async {
-    if (id == 'volet') return Shell.openVolet();
     final Widget? page = switch (id) {
       'guide' => GuideScreen(category: selected),
       'matchs' => const MatchesScreen(),
@@ -183,13 +182,7 @@ class _LiveScreenState extends State<LiveScreen> {
                 selected: selected,
                 onTap: _select,
                 autofocus: wide && list.isEmpty,
-                items: wide ? [
-                  const ChipItem('volet', 'Chaînes', Icons.menu_rounded),
-                  if (selected != 'mine') ChipItem(selected, selected == 't:sport' ? (pack.isEmpty ? 'Sport' : pack) : shelves.where((x) => x.id == selected).firstOrNull?.title ?? ''),
-                  if (mine) const ChipItem('mine', 'Mes chaînes'),
-                  const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
-                  if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
-                ] : [
+                items: [
                   if (mine) const ChipItem('mine', 'Mes chaînes') else if (shelves.isNotEmpty) ChipItem(shelves.first.id, shelves.first.title),
                   const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
                   if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
@@ -204,7 +197,7 @@ class _LiveScreenState extends State<LiveScreen> {
                     if (x.id == 't:autres' && shelves.length > 1) ChipItem(x.id, x.title),
                 ],
               ),
-              if (packs.length > 1 && !wide)
+              if (packs.length > 1)
                 ChipRow(
                   selected: pack,
                   onTap: (p) {

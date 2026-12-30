@@ -110,7 +110,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
           : const EmptyState(Icons.history_toggle_off_rounded, "Ton abonnement ne propose pas de replay (aucune chaîne n'a d'archive).");
     }
     final cur = l.where((e) => e.$2.id == selected).firstOrNull ?? l.first;
-    final near = l.take(wide ? 5 : 14).toList();
+    final near = l.take(14).toList();
     if (!near.contains(cur)) near.insert(0, cur);
     final maxDays = cur.$2.archiveDays > 0 ? cur.$2.archiveDays.clamp(1, 14) : 7, now = DateTime.now();
     return Zones(
@@ -122,9 +122,8 @@ class _ReplayScreenState extends State<ReplayScreen> {
           autofocus: wide,
           onTap: (id) => id.isNotEmpty ? _open(int.parse(id)) : wide ? Shell.openVolet() : _all(l, cur.$2.id),
           items: [
-            if (wide) const ChipItem('', 'Chaînes', Icons.menu_rounded),
             for (final (n, c) in near) ChipItem('${c.id}', n),
-            if (!wide && l.length > near.length) const ChipItem('', 'Toutes les chaînes', Icons.menu_rounded),
+            if (l.length > near.length) const ChipItem('', 'Toutes les chaînes', Icons.menu_rounded),
           ],
         ),
         ChipRow(

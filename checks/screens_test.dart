@@ -904,9 +904,8 @@ void main() {
           expect(label(), isNot(startsWith('menu')));
           await key(LogicalKeyboardKey.arrowLeft);
           expect(label(), 'menu-3');
-          await key(LogicalKeyboardKey.arrowDown);
-          expect(label(), 'menu-rayons');
-          await key(LogicalKeyboardKey.select);
+          await key(LogicalKeyboardKey.arrowRight);
+          Shell.openVolet(); // la bulle « Tous les rayons »
           await settle(tester, 4);
           expect(label(), 'volet-0');
           await key(LogicalKeyboardKey.arrowDown);
@@ -1028,11 +1027,11 @@ void main() {
           await tester.binding.handlePopRoute();
           await settle(tester, 2);
           expect(label(), 'menu-3');
-          for (final want in ['menu-rayons', 'menu-4', 'menu-1', 'menu-2', 'menu-6', 'menu-6']) {
+          for (final want in ['menu-4', 'menu-1', 'menu-2', 'menu-6', 'menu-6']) {
             await key(LogicalKeyboardKey.arrowDown);
             expect(label(), want);
           }
-          for (final want in ['menu-2', 'menu-1', 'menu-4', 'menu-rayons', 'menu-3', 'menu-0', 'menu-5', 'menu-profil', 'menu-profil']) {
+          for (final want in ['menu-2', 'menu-1', 'menu-4', 'menu-3', 'menu-0', 'menu-5', 'menu-profil', 'menu-profil']) {
             await key(LogicalKeyboardKey.arrowUp);
             expect(label(), want);
           }

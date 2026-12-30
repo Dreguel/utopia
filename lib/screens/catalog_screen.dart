@@ -361,7 +361,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   /// Les rayons, une ligne chacun.
   Widget _lines() {
-    final wide = isWide(context), pw = posterWidth(context) * (wide ? .8 : 1);
+    final wide = isWide(context), pw = posterWidth(context);
     final shown = _shown;
     return RailList(
       key: _rows,
@@ -403,12 +403,10 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 
   void _chip(String id) {
-    if (id == '__volet') {
-      Shell.openVolet();
-    } else if (id == '__surprise') {
+    if (id == '__surprise') {
       _surprise();
     } else if (id == '__tous') {
-      _pickShelf();
+      isWide(context) ? Shell.openVolet() : _pickShelf();
     } else if (id.startsWith('__')) {
       _open(id);
     } else {
@@ -437,13 +435,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ChipRow(
                 selected: group,
                 onTap: _chip,
-                items: wide ? [
-                  const ChipItem('__volet', 'Rayons', Icons.menu_rounded),
-                  const ChipItem('', 'Tout'),
-                  const ChipItem('__fav', 'Ma liste'),
-                  if (_hasSagas) const ChipItem('__sagas', 'Sagas'),
-                  const ChipItem('__surprise', 'Surprends-moi', Icons.casino_outlined),
-                ] : [
+                items: [
                   const ChipItem('', 'Tout'),
                   if (have.contains('genres')) const ChipItem('genres', 'Genres'),
                   if (_hasSagas) const ChipItem('__sagas', 'Sagas'),
@@ -461,7 +453,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           );
         }
 
-        final items = _items(), pw = posterWidth(context) * (wide ? .83 : 1), side = pageSide(context);
+        final items = _items(), pw = posterWidth(context), side = pageSide(context);
         final grid = _sorting && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty
