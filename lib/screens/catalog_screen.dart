@@ -8,7 +8,6 @@ import '../core/genre_tags.dart';
 import '../core/badges.dart';
 import '../core/errors.dart';
 import '../core/models.dart';
-import '../core/native.dart';
 import '../core/sagas.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart' show Tmdb;
@@ -16,7 +15,6 @@ import '../widgets/common.dart';
 import '../core/launcher.dart';
 import '../widgets/chips.dart';
 import '../widgets/panels.dart';
-import '../widgets/rail_list.dart';
 import '../widgets/volet.dart';
 import '../widgets/zones.dart';
 import 'discover_screens.dart';
@@ -34,15 +32,10 @@ class CatalogScreen extends StatefulWidget {
 }
 
 class _CatalogScreenState extends State<CatalogScreen> {
-  /// Rayon ouvert (grille) ; vide = les lignes.
-  String selected = '';
-
-  /// Lignes affichées : toutes, ou une famille de rayons (genres, plateformes…).
-  String group = '';
-  String _from = ''; // rayon d'où l'on revient
+  /// Rayon affiché : les nouveautés d'abord.
+  String selected = '__recent';
   final _scroll = ScrollController();
   final _zones = GlobalKey<ZonesState>();
-  final _rows = GlobalKey<RailListState>();
 
   bool get isMovies => widget.kind == CatalogKind.movies;
 
@@ -53,21 +46,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
     Shell.volet = _volet;
   }
 
-  /// Retour dans un rayon : on revient aux lignes.
+  /// Retour dans un rayon : on revient aux nouveautés.
   bool _onBack() {
-    if (!mounted || selected.isEmpty && group.isEmpty) return false;
-    if (selected.isNotEmpty) {
-      _open('');
-    } else {
-      _family('');
-    }
+    if (!mounted || selected == '__recent') return false;
+    _open('__recent');
     return true;
   }
 
   /// Volet de gauche : tous les rayons, rangés par famille.
   VoletSource _volet() {
     final out = <VoletItem>[
-      const VoletItem('', 'Tout en lignes', icon: Icons.view_stream_rounded),
       const VoletItem('__recent', 'Nouveautés', icon: Icons.fiber_new_rounded),
       const VoletItem('__fav', 'Ma liste', icon: Icons.favorite_rounded),
       for (final l in _lists) VoletItem('__${l.id}', l.name, icon: Icons.playlist_play_rounded),
@@ -79,53 +67,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
       if (x.group != g) out.add(VoletItem.title(Shelves.groups[g = x.group] ?? ''));
       out.add(VoletItem(x.id, x.title, count: ShelfContent.of(isMovies, x.id).length));
     }
-    return VoletSource(title: isMovies ? 'Films' : 'Séries', selected: selected, items: out, onPick: (id) => id == '__surprise' ? _surprise() : id.isEmpty ? _family('') : _open(id));
+    return VoletSource(title: isMovies ? 'Films' : 'Séries', selected: selected, items: out, onPick: (id) => id == '__surprise' ? _surprise() : _open(id));
   }
 
-  // Place dans les lignes, retrouvée en revenant d'un rayon
-  ScrollController _lines_ = ScrollController();
-
-  /// Ouvre un rayon en grille (vide = retour aux lignes).
+  /// Affiche un rayon.
   void _open(String id) {
-    if (selected.isEmpty && id.isNotEmpty && _lines_.hasClients) {
-      final old = _lines_;
-      _lines_ = ScrollController(initialScrollOffset: old.offset);
-      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-    }
     setState(() {
-      _from = selected;
       selected = id;
       _sift = const Sift();
       _sortRun++;
       _sorting = false;
       _memoKey = '';
     });
-    _settle();
-  }
-
-  void _family(String g) {
-    final old = _lines_;
-    _lines_ = ScrollController();
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
-    setState(() {
-      group = g;
-      selected = '';
-      _from = '';
-    });
-    _settle();
-  }
-
-  /// Une fois la page reconstruite, la télécommande arrive dedans.
-  void _settle() {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     _zones.currentState?.forget();
+    // Une fois la page reconstruite, la télécommande arrive sur la première affiche
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !isWide(context)) return;
-      if (selected.isEmpty) {
-        final x = _shown.where((x) => x.id == _from).firstOrNull;
-        if (x != null && (_rows.currentState?.goTo(x.title) ?? false)) return;
-      }
-      if (!(_zones.currentState?.go(1) ?? false)) _zones.currentState?.go(0);
+      if (!(_zones.currentState?.enterBody() ?? false)) _zones.currentState?.go(1);
     });
   }
 
@@ -140,12 +99,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
         _ => _listOf(id)?.name ?? _shelf(id)?.title ?? '',
       };
 
-  /// Rayons des lignes affichées.
-  List<Shelf> get _shown => [
-        if (group.isEmpty) const Shelf('__recent', 'Nouveautés', '', {}),
-        for (final x in Shelves.of(isMovies))
-          if (group.isEmpty || x.group == group) x,
-      ];
+  /// Bulles : ce qu'on ouvre le plus, puis les genres ; le reste est dans « Tous les rayons ».
+  List<ChipItem> _bubbles() {
+    final all = Shelves.of(isMovies);
+    final first = [for (final x in all) if (x.group == 'genres') x, for (final x in all) if (x.group != 'genres') x].take(16).toList();
+    final now = _shelf(selected);
+    return [
+      const ChipItem('__recent', 'Nouveautés'),
+      const ChipItem('__fav', 'Ma liste'),
+      for (final l in _lists) ChipItem('__${l.id}', l.name),
+      if (_hasSagas) const ChipItem('__sagas', 'Sagas'),
+      if (now != null && !first.contains(now)) ChipItem(now.id, now.title),
+      for (final x in first) ChipItem(x.id, x.title),
+      if (all.length > first.length || all.length > 6) const ChipItem('__tous', 'Tous les rayons', Icons.expand_more_rounded),
+    ];
+  }
 
   String _memoKey = '';
   List<_Entry> _memo = [];
@@ -287,18 +255,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   void _surprise() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SurpriseScreen(movies: isMovies)));
 
-  Widget _tool(IconData icon, String label, VoidCallback onTap, {bool on = false}) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: PillChip(item: ChipItem(label, label, icon), on: on, onTap: onTap),
-      );
-
+  /// Boutons ronds à droite du titre : ils se déploient à la télécommande.
   List<Widget> _tools() => [
-        if (isWide(context)) _tool(Icons.menu_rounded, 'Rayons', Shell.openVolet),
         if (selected != '__sagas') ...[
-          _tool(Icons.swap_vert_rounded, 'Trier', _pickSort, on: _sift.sort.isNotEmpty),
-          _tool(Icons.filter_list_rounded, _sift.filters == 0 ? 'Filtrer' : 'Filtrer (${_sift.filters})', _pickFilters, on: _sift.filters > 0),
+          FoldButton(icon: Icons.swap_vert_rounded, label: 'Trier', onTap: _pickSort, on: isWide(context) && _sift.sort.isNotEmpty),
+          FoldButton(icon: Icons.tune_rounded, label: _sift.filters == 0 ? 'Filtrer' : 'Filtrer (${_sift.filters})', onTap: _pickFilters, on: _sift.filters > 0),
         ],
-        if (!isWide(context)) _tool(Icons.menu_rounded, 'Rayons', _pickShelf),
+        FoldButton(icon: Icons.casino_outlined, label: 'Surprends-moi', onTap: _surprise),
       ];
 
   /// Tous les rayons d'un coup, avec leur nombre de titres.
@@ -339,120 +302,32 @@ class _CatalogScreenState extends State<CatalogScreen> {
   void dispose() {
     if (Shell.backHandler == _onBack) Shell.backHandler = null;
     if (Shell.volet == _volet) Shell.volet = null;
-    _lines_.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Widget _card(_Entry e, double pw, {bool autofocus = false, bool bare = false}) => PosterCard(
+  Widget _card(_Entry e, double pw, {bool autofocus = false}) => PosterCard(
         width: pw,
         autofocus: autofocus,
         title: e.title,
         image: e.image,
         sub: posterNote(e.sub, e.rating),
-        bare: bare,
         badge: e.badge,
         watched: e.watchedOf?.call() ?? false,
-        // Les nouveautés le sont toutes, et les lignes restent sobres
-        tag: bare || selected == '__recent' ? null : e.tagOf?.call(),
+        // (les nouveautés le sont toutes)
+        tag: selected == '__recent' ? null : e.tagOf?.call(),
         onTap: e.onTap,
         onLongPress: e.onMenu,
       );
-
-  /// Les rayons, une ligne chacun.
-  Widget _lines() {
-    final wide = isWide(context), pw = posterWidth(context);
-    final shown = _shown;
-    return RailList(
-      key: _rows,
-      controller: _lines_,
-      onTop: () => _zones.currentState?.go(0) ?? false,
-      rails: [
-        for (final (k, x) in shown.indexed)
-          Rail(
-            title: x.title,
-            more: true,
-            group: 'rayon',
-            // À la télécommande : le volet (←) ou la dernière vignette ; le bouton est pour le doigt
-            actionLabel: Native.isTv ? null : 'Tout voir',
-            onAction: () => _open(x.id),
-            // Une ligne vide n'est pas affichée : le vrai contenu n'est trié que quand elle arrive à l'écran
-            count: _countOf(x) == 0 ? 0 : (_countOf(x) > 18 ? 19 : _countOf(x)),
-            itemWidth: pw,
-            height: pw * 1.5 + 18,
-            builder: (_, i) {
-              final l = x.id == '__recent' ? _recent() : ShelfContent.top(isMovies, x.id);
-              if (i >= l.length) return _AllCard(width: pw, count: _countOf(x), onTap: () => _open(x.id));
-              final o = l[i];
-              return _card(o is Movie ? _movieEntry(o) : _seriesEntry(o as Series), pw, bare: true, autofocus: wide && k == 0 && i == 0);
-            },
-          ),
-      ],
-    );
-  }
-
-  int _countOf(Shelf x) => x.id == '__recent' ? (isMovies ? AppState.I.movies.length : AppState.I.series.length) : ShelfContent.of(isMovies, x.id).length;
-
-  int _recentFor = -1;
-  List<Object> _recentTop = const [];
-  List<Object> _recent() {
-    final s = AppState.I;
-    if (_recentFor == s.catalogVersion) return _recentTop;
-    _recentFor = s.catalogVersion;
-    return _recentTop = isMovies ? topBy<Movie>(s.movies, 18, (m) => m.added) : topBy<Series>(s.series, 18, (x) => x.lastModified);
-  }
-
-  void _chip(String id) {
-    if (id == '__surprise') {
-      _surprise();
-    } else if (id == '__tous') {
-      isWide(context) ? Shell.openVolet() : _pickShelf();
-    } else if (id.startsWith('__')) {
-      _open(id);
-    } else {
-      final only = [for (final x in Shelves.of(isMovies)) if (x.group == id) x];
-      // Une famille d'un seul rayon : directement ses titres
-      id.isNotEmpty && only.length == 1 ? _open(only.first.id) : _family(id);
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: AppState.I,
       builder: (context, _) {
-        // Rayon masqué ou disparu du serveur : retour aux lignes
-        if (selected.isNotEmpty && _titleOf(selected).isEmpty) selected = '';
-        final shelves = Shelves.of(isMovies), have = {for (final x in shelves) x.group};
-        if (group.isNotEmpty && !have.contains(group)) group = '';
+        // Rayon masqué ou disparu du serveur : retour aux nouveautés
+        if (_titleOf(selected).isEmpty) selected = '__recent';
         final wide = isWide(context);
-        if (selected.isEmpty) {
-          return Zones(
-            key: _zones,
-            onTop: wide ? Shell.toMenu : null,
-            enter: () => _rows.currentState?.enter() ?? false,
-            bars: [
-              ChipRow(
-                selected: group,
-                onTap: _chip,
-                items: [
-                  const ChipItem('', 'Tout'),
-                  if (have.contains('genres')) const ChipItem('genres', 'Genres'),
-                  if (_hasSagas) const ChipItem('__sagas', 'Sagas'),
-                  if (have.contains('plateformes')) const ChipItem('plateformes', 'Plateformes'),
-                  if (have.contains('qualite')) const ChipItem('qualite', '4K et HDR'),
-                  if (have.contains('pays')) const ChipItem('pays', 'Langues'),
-                  const ChipItem('__fav', 'Ma liste'),
-                  for (final l in _lists) ChipItem('__${l.id}', l.name),
-                  const ChipItem('__surprise', 'Surprends-moi', Icons.casino_outlined),
-                  const ChipItem('__tous', 'Tous les rayons', Icons.menu_rounded),
-                ],
-              ),
-            ],
-            body: KeyedSubtree(key: ValueKey('lignes-$group'), child: _lines()),
-          );
-        }
-
         final items = _items(), pw = posterWidth(context), side = pageSide(context);
         final grid = _sorting && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
@@ -483,21 +358,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 ),
               );
         final n = items.length;
-        final title = PageTitle(
-          _titleOf(selected),
-          note: _sorting ? 'Je trie…' : '${_thousands(n)} ${selected == '__sagas' ? 'saga' : isMovies ? 'film' : 'série'}${n > 1 ? 's' : ''}',
-          tools: _tools(),
-        );
         return Zones(
           key: _zones,
           onTop: wide ? Shell.toMenu : null,
           bars: [
-            wide
-                ? title
-                : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    IconButton(tooltip: 'Retour aux rayons', onPressed: _onBack, icon: const Icon(Icons.arrow_back_rounded)),
-                    Expanded(child: title),
-                  ]),
+            PageTitle(
+              _titleOf(selected),
+              note: _sorting ? 'Je trie…' : '${_thousands(n)} ${selected == '__sagas' ? 'saga' : isMovies ? 'film' : 'série'}${n > 1 ? 's' : ''}',
+              tools: _tools(),
+            ),
+            ChipRow(selected: selected, items: _bubbles(), onTap: (id) => id == '__tous' ? (wide ? Shell.openVolet() : _pickShelf()) : _open(id)),
           ],
           body: grid,
         );
@@ -508,39 +378,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
 /// « 1 240 »
 String _thousands(int n) => '$n'.replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]}\u202f');
-
-/// Dernière vignette d'une ligne : ouvre le rayon entier.
-class _AllCard extends StatelessWidget {
-  final double width;
-  final int count;
-  final VoidCallback onTap;
-  const _AllCard({required this.width, required this.count, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: width,
-        child: Column(children: [
-          Focusable(
-            card: true,
-            radius: 12,
-            onTap: onTap,
-            child: AspectRatio(
-              aspectRatio: 2 / 3,
-              child: ColoredBox(
-                color: C.surface2,
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const Icon(Icons.arrow_forward_rounded, size: 26),
-                  const SizedBox(height: 10),
-                  const Text('Tout voir', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                  const SizedBox(height: 2),
-                  Text('${_thousands(count)} titres', style: const TextStyle(fontSize: 12, color: Color(0xFFA7AEBB))),
-                ]),
-              ),
-            ),
-          ),
-        ]),
-      );
-}
 
 class _Entry {
   final String title;

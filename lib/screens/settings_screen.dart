@@ -30,7 +30,6 @@ import '../widgets/panels.dart';
 import '../widgets/pin_pad.dart';
 import '../widgets/screensaver.dart';
 import '../widgets/tv_text_field.dart';
-import '../widgets/zones.dart';
 import 'profiles_screen.dart';
 import 'remote_screen.dart';
 import 'shell.dart';
@@ -74,9 +73,7 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  _Sec? open; // case ouverte (TV, tablette)
-  _Sec? last;
-  final _zones = GlobalKey<ZonesState>();
+  _Sec sel = _allSections.first; // rubrique affichée à droite (TV, tablette)
   final Map<String, FocusNode> _nodes = {};
 
   @override
@@ -88,30 +85,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void dispose() {
     if (Shell.backHandler == _onBack) Shell.backHandler = null;
+    _body.dispose();
     for (final n in _nodes.values) {
       n.dispose();
     }
     super.dispose();
   }
 
+  FocusNode _node(_Sec x) => _nodes.putIfAbsent(x.id, () => FocusNode(debugLabel: 'reglage-${x.id}'));
+
+  /// Retour depuis le contenu : la rubrique, à gauche.
   bool _onBack() {
-    if (!mounted || open == null) return false;
-    _show(null);
+    final n = _nodes[sel.id];
+    if (!mounted || n?.context == null || !_body.hasFocus) return false;
+    n!.requestFocus();
     return true;
   }
 
-  void _show(_Sec? x) {
-    setState(() {
-      last = open;
-      open = x;
-    });
-    _zones.currentState?.forget();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final n = x == null ? _nodes[last?.id] : null;
-      n?.context != null ? n!.requestFocus() : _zones.currentState?.go(1);
-    });
-  }
+  final _body = FocusNode(debugLabel: 'reglages', canRequestFocus: false, skipTraversal: true);
 
   @override
   Widget build(BuildContext context) {
@@ -141,67 +132,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       );
     }
-    // TV, tablette : huit grandes cases, chacune s'ouvre à la place
-    final x = open, side = pageSide(context);
-    return Zones(
-      key: _zones,
-      onTop: Shell.toMenu,
-      bars: [PageTitle(x?.title ?? 'Réglages', note: x == null ? '' : 'Retour : tous les réglages')],
-      body: x != null
-          ? _SectionBody(key: ValueKey(x.id), sec: x, wide: true)
-          : LayoutBuilder(builder: (context, box) {
-              final n = box.maxWidth >= 820 ? 4 : 3, lines = (_allSections.length / n).ceil();
-              final h = ((box.maxHeight - 40 - 16 * (lines - 1)) / lines).clamp(142 * MediaQuery.textScalerOf(context).scale(1), 210.0);
-              return GridView.builder(
-                padding: EdgeInsets.fromLTRB(side, 16, side, 24),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: n, crossAxisSpacing: 16, mainAxisSpacing: 16, mainAxisExtent: h),
-                itemCount: _allSections.length,
-                itemBuilder: (_, i) {
-                  final e = _allSections[i];
-                  return _Box(key: ValueKey('reglage-${e.id}'), sec: e, node: _nodes.putIfAbsent(e.id, () => FocusNode(debugLabel: 'reglage-${e.id}')), autofocus: i == 0, onTap: () => _show(e));
-                },
-              );
-            }),
-    );
-  }
-}
-
-/// Une grande case : blanche quand elle est choisie.
-class _Box extends StatefulWidget {
-  final _Sec sec;
-  final FocusNode node;
-  final bool autofocus;
-  final VoidCallback onTap;
-  const _Box({super.key, required this.sec, required this.node, required this.autofocus, required this.onTap});
-
-  @override
-  State<_Box> createState() => _BoxState();
-}
-
-class _BoxState extends State<_Box> {
-  bool on = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final f = on && FocusManager.instance.highlightMode == FocusHighlightMode.traditional, fg = f ? C.buttonText : C.text;
-    return Focusable(
-      focusNode: widget.node,
-      autofocus: widget.autofocus,
-      radius: 20,
-      focusScale: 1.03,
-      onFocus: (v) => setState(() => on = v),
-      onTap: widget.onTap,
-      child: Container(
-        color: f ? C.button : C.surface,
-        padding: const EdgeInsets.all(20),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(widget.sec.icon, size: 26, color: f ? C.buttonText : C.accent),
-          const Spacer(),
-          Text(widget.sec.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: fg, shadows: f ? const [] : null)),
-          const SizedBox(height: 4),
-          Text(widget.sec.hint, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.3, color: f ? C.buttonText.withValues(alpha: .65) : const Color(0xFFA7AEBB), shadows: f ? const [] : null)),
-        ]),
-      ),
+    // TV, tablette : rubriques à gauche, contenu à droite
+    return SafeArea(
+      left: false,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          width: 290,
+          child: FocusTraversalGroup(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(pageSide(context) - 14, 16, 8, 24),
+              children: [
+                const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 14), child: Text('Réglages', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -.6))),
+                for (final (i, x) in _allSections.indexed)
+                  _SecTile(
+                    key: ValueKey('reglage-${x.id}'),
+                    sec: x,
+                    node: _node(x),
+                    selected: x.id == sel.id,
+                    autofocus: i == 0,
+                    onFocus: () {
+                      if (sel.id != x.id) setState(() => sel = x);
+                    },
+                    onTap: () {
+                      setState(() => sel = x);
+                      if (Native.isTv) _node(x).focusInDirection(TraversalDirection.right);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: Focus(
+            focusNode: _body,
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(4, 16, 24, 16),
+              decoration: BoxDecoration(color: C.surface.withValues(alpha: .55), borderRadius: BorderRadius.circular(20)),
+              clipBehavior: Clip.antiAlias,
+              child: FocusTraversalGroup(child: _SectionBody(key: ValueKey(sel.id), sec: sel, wide: true)),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 }
@@ -209,13 +181,20 @@ class _BoxState extends State<_Box> {
 class _SecTile extends StatelessWidget {
   final _Sec sec;
   final VoidCallback onTap;
-  const _SecTile({required this.sec, required this.onTap});
+  final FocusNode? node;
+  final bool selected, autofocus;
+  final VoidCallback? onFocus;
+  const _SecTile({super.key, required this.sec, required this.onTap, this.node, this.selected = false, this.autofocus = false, this.onFocus});
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: _RowShell(
+        node: node,
+        autofocus: autofocus,
+        onFocus: onFocus,
+        highlight: selected,
         onTap: onTap,
         builder: (focused) {
           final fg = focused ? Colors.black : Colors.white;
@@ -259,8 +238,10 @@ class _SecTile extends StatelessWidget {
 class _RowShell extends StatefulWidget {
   final Widget Function(bool focused) builder;
   final VoidCallback? onTap;
-  final bool autofocus;
-  const _RowShell({required this.builder, this.onTap, this.autofocus = false});
+  final bool autofocus, highlight;
+  final FocusNode? node;
+  final VoidCallback? onFocus;
+  const _RowShell({required this.builder, this.onTap, this.autofocus = false, this.highlight = false, this.node, this.onFocus});
 
   @override
   State<_RowShell> createState() => _RowShellState();
@@ -273,11 +254,13 @@ class _RowShellState extends State<_RowShell> {
   Widget build(BuildContext context) {
     final visible = focused && FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
     return FocusableActionDetector(
+      focusNode: widget.node,
       autofocus: widget.autofocus,
       enabled: widget.onTap != null,
       onFocusChange: (f) {
         setState(() => focused = f);
         if (f) {
+          widget.onFocus?.call();
           Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 160));
         }
       },
@@ -294,7 +277,7 @@ class _RowShellState extends State<_RowShell> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: visible ? Colors.white : Colors.transparent,
+            color: visible ? Colors.white : widget.highlight ? Colors.white.withValues(alpha: .1) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           child: widget.builder(visible),
@@ -454,7 +437,7 @@ class _SectionBody extends StatelessWidget {
             if (id != 'telecommande' || !Native.isTv) ...[if (title.isNotEmpty) _Group(title), ..._rows(context, AppState.I, id)],
         ];
         return Appear(dy: 10, durationMs: 240, child: ListView(
-          padding: EdgeInsets.fromLTRB(wide ? pageSide(context) - 14 : 8, 8, wide ? 40 : 8, 40),
+          padding: EdgeInsets.fromLTRB(wide ? 10 : 8, wide ? 12 : 8, wide ? 10 : 8, 40),
           children: [
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 820),

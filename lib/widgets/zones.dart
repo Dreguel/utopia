@@ -63,6 +63,9 @@ class ZonesState extends State<Zones> {
     return true;
   }
 
+  /// Sélectionne le corps de la page.
+  bool enterBody() => go(widget.bars.length);
+
   /// La page change de contenu : on repart du début de la grille.
   void forget() => _last.remove(widget.bars.length);
 
@@ -108,17 +111,15 @@ class PageTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final side = pageSide(context), wide = isWide(context);
     final head = Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-      Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: wide ? 28 : 24, fontWeight: FontWeight.w900, letterSpacing: -.6))),
-      if (note.isNotEmpty) ...[const SizedBox(width: 12), Text(note, maxLines: 1, style: const TextStyle(fontSize: 13.5, color: Color(0xFFA7AEBB), fontWeight: FontWeight.w500))],
+      Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: wide ? 30 : 25, fontWeight: FontWeight.w900, letterSpacing: -.6))),
+      if (note.isNotEmpty) ...[const SizedBox(width: 12), Flexible(child: Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: Color(0xFFA7AEBB), fontWeight: FontWeight.w500)))],
     ]);
     return Padding(
-      padding: EdgeInsets.fromLTRB(side, wide ? 10 : 4, side, 4 * Look.cur.density),
-      child: wide
-          ? Row(children: [Expanded(child: head), ...tools])
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              head,
-              if (tools.isNotEmpty) SizedBox(height: 48, child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: const EdgeInsets.symmetric(vertical: 5), children: tools)),
-            ]),
+      padding: EdgeInsets.fromLTRB(side, wide ? 14 : 4, side, 4 * Look.cur.density),
+      child: Row(children: [
+        Expanded(child: head),
+        for (final t in tools) Padding(padding: const EdgeInsets.only(left: 8), child: t),
+      ]),
     );
   }
 }
