@@ -68,7 +68,7 @@ class _ChannelLineState extends State<ChannelLine> {
     return KeyEventResult.handled;
   }
 
-  Widget _pill(String t, bool strong, {FocusNode? node, VoidCallback? onTap, IconData? icon}) => Pressable(
+  Widget _pill(String t, bool strong, {FocusNode? node, required VoidCallback onTap, IconData? icon}) => Pressable(
         focusNode: node,
         onTap: onTap,
         builder: (f) => Container(

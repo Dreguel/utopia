@@ -521,7 +521,7 @@ def e_v2():
     lancer(); attendre("l'accueil", lambda e: len(e['textes']) > 8, 90); time.sleep(8); photo('v2_tel_accueil')
     for n in ('Films', 'Séries', 'Direct', 'Recherche'):
         t = [x for x in etat()['textes'] if x['t'] == n][-1]; sh(f"input tap {t['x']} {t['y']}"); time.sleep(6); photo(f'v2_tel_{fold(n)}')
-        if n == 'Films': t = [x for x in etat()['textes'] if x['t'] == 'Tout voir'][0]; sh(f"input tap {t['x']} {t['y']}"); time.sleep(4); photo('v2_tel_rayon'); touche('retour', pause=2); photo('v2_tel_retour')
+        if n == 'Films': b = [x for x in etat()['textes'] if x['t'] == 'Ma liste'][0]; sh(f"input swipe 900 {b['y']} 150 {b['y']} 400"); time.sleep(2); photo('v2_tel_rayon')
 def fold(s): return s.lower().replace('é', 'e')
 def e_singe():
     """Touches au hasard dans toute l'appli"""
