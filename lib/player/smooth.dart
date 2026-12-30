@@ -45,6 +45,10 @@ int? bestScreen(double fps, int now, Map<int, double> modes) {
 
   const fine = .0015; // 23,976 sur 24 Hz : une image répétée toutes les 40 s, invisible
   if (off(modes[now] ?? 0) <= fine) return null;
-  final good = [for (final e in modes.entries) if (off(e.value) <= fine) e]..sort((a, b) => b.value.compareTo(a.value));
-  return good.firstOrNull?.key; // la plus rapide : les menus du lecteur restent fluides
+  final good = [for (final e in modes.entries) if (off(e.value) <= fine) e]
+    ..sort((a, b) {
+      final ta = (a.value / fps).round(), tb = (b.value / fps).round();
+      return ta != tb ? tb - ta : off(a.value).compareTo(off(b.value)); // la plus rapide (menus fluides), puis la plus juste
+    });
+  return good.firstOrNull?.key;
 }

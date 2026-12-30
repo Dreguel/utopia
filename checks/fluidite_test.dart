@@ -40,7 +40,7 @@ void main() {
   test('fréquence de la TV calée sur la vidéo', () {
     const tv = {1: 60.0, 2: 59.94, 3: 50.0, 4: 24.0, 5: 23.976};
     expect(bestScreen(24, 1, tv), 4);
-    expect(tv[bestScreen(23.976, 1, tv)], closeTo(24, .1));
+    expect(bestScreen(23.976, 1, tv), 5);
     expect(bestScreen(25, 1, tv), 3);
     expect(bestScreen(50, 1, tv), 3);
     expect(bestScreen(30, 1, tv), isNull, reason: 'déjà bon');
