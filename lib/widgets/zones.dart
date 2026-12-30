@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/look.dart';
 import '../core/theme.dart';
+import 'chips.dart';
 import 'common.dart';
 
 /// Une page en étages (pastilles, jours, grille…) à la télécommande : ↑/↓ passent d'un étage à l'autre
@@ -111,14 +112,14 @@ class PageTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final side = pageSide(context), wide = isWide(context);
     final head = Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-      Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: wide ? 30 : 25, fontWeight: FontWeight.w900, letterSpacing: -.6))),
-      if (note.isNotEmpty) ...[const SizedBox(width: 12), Flexible(child: Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: Color(0xFFA7AEBB), fontWeight: FontWeight.w500)))],
+      if (title.isNotEmpty) Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: wide ? 30 : 25, fontWeight: FontWeight.w900, letterSpacing: -.6))),
+      if (note.isNotEmpty) ...[if (title.isNotEmpty) const SizedBox(width: 12), Flexible(child: Text(note, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: Color(0xFFA7AEBB), fontWeight: FontWeight.w500)))],
     ]);
     return Padding(
       padding: EdgeInsets.fromLTRB(side, wide ? 14 : 4, side, 4 * Look.cur.density),
       child: Row(children: [
         Expanded(child: head),
-        for (final t in tools) Padding(padding: const EdgeInsets.only(left: 8), child: t),
+        if (tools.isNotEmpty) FoldRow(tools),
       ]),
     );
   }

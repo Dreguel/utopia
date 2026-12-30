@@ -181,7 +181,7 @@ class _LiveScreenState extends State<LiveScreen> {
             key: _zones,
             onTop: wide ? Shell.toMenu : null,
             bars: [
-              PageTitle('Direct', note: '${list.length} chaîne${list.length > 1 ? 's' : ''}', tools: [
+              PageTitle(wide ? 'Direct' : '', note: '${list.length} chaîne${list.length > 1 ? 's' : ''}', tools: [
                 FoldButton(icon: Icons.calendar_view_day_rounded, label: 'Guide TV', onTap: () => _select('guide')),
                 if (sport) FoldButton(icon: Icons.sports_soccer_rounded, label: 'Matchs', onTap: () => _select('matchs')),
                 if (!wide) FoldButton(icon: Icons.history_rounded, label: 'Replay', onTap: () => _select('replay')),
@@ -222,7 +222,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           key: ValueKey('chaines-$selected-$pack'),
                           addAutomaticKeepAlives: false,
                           controller: _scroll,
-                          itemExtent: wide ? channelLine(context) + 10 : null,
+                          itemExtent: wide ? channelLine(context) + 14 : null,
                           padding: EdgeInsets.fromLTRB(side, 6, panel ? 18 : side, 32),
                           itemCount: list.length,
                           itemBuilder: (_, i) => ChannelLine(

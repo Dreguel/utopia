@@ -363,7 +363,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
           onTop: wide ? Shell.toMenu : null,
           bars: [
             PageTitle(
-              _titleOf(selected),
+              wide || _sift.active ? _titleOf(selected) : '',
               note: _sorting ? 'Je trie…' : '${_thousands(n)} ${selected == '__sagas' ? 'saga' : isMovies ? 'film' : 'série'}${n > 1 ? 's' : ''}',
               tools: _tools(),
             ),

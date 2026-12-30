@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/look.dart';
 import '../core/native.dart';
@@ -100,6 +101,30 @@ class PillChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Groupe de boutons ronds : ← et → vont toujours au bouton voisin, même pendant qu'ils se déploient.
+class FoldRow extends StatelessWidget {
+  final List<Widget> children;
+  const FoldRow(this.children, {super.key});
+
+  KeyEventResult _key(FocusNode n, KeyEvent e) {
+    final k = e.logicalKey, right = k == LogicalKeyboardKey.arrowRight;
+    if (e is KeyUpEvent || !right && k != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
+    final l = n.traversalDescendants.toList()..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+    final i = l.indexWhere((x) => x.hasPrimaryFocus), j = i + (right ? 1 : -1);
+    if (i < 0 || j < 0) return KeyEventResult.ignored;
+    if (j < l.length) l[j].requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _key,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [for (final c in children) Padding(padding: const EdgeInsets.only(left: 8), child: c)]),
+      );
 }
 
 /// Bouton rond qui se déploie : l'icône seule, puis son nom quand la télécommande arrive dessus.
