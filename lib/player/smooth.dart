@@ -32,3 +32,19 @@ class Smooth {
     lost = worst = 0;
   }
 }
+
+/// Fréquence d'écran où chaque image de la vidéo reste affichée aussi longtemps que les autres
+/// (24 images/s sur 60 Hz : une sur deux reste plus longtemps, et les mouvements lents tremblent).
+/// Null : rien à changer, celle en cours convient déjà ou aucune ne convient.
+int? bestScreen(double fps, int now, Map<int, double> modes) {
+  if (fps < 10 || fps > 121) return null;
+  double off(double hz) {
+    final times = (hz / fps).round();
+    return times < 1 ? 1 : (hz / times - fps).abs() / fps;
+  }
+
+  const fine = .0015; // 23,976 sur 24 Hz : une image répétée toutes les 40 s, invisible
+  if (off(modes[now] ?? 0) <= fine) return null;
+  final good = [for (final e in modes.entries) if (off(e.value) <= fine) e]..sort((a, b) => b.value.compareTo(a.value));
+  return good.firstOrNull?.key; // la plus rapide : les menus du lecteur restent fluides
+}

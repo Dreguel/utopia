@@ -898,6 +898,21 @@ class MainActivity : FlutterActivity() {
                     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
                     result.success(!cm.isActiveNetworkMetered)
                 }
+                // Fréquences possibles de l'écran, à la même résolution (TV)
+                "ecranModes" -> result.success(try {
+                    @Suppress("DEPRECATION")
+                    val d = windowManager.defaultDisplay
+                    val cur = d.mode
+                    mapOf("id" to cur.modeId, "modes" to d.supportedModes
+                        .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                        .map { mapOf("id" to it.modeId, "hz" to it.refreshRate.toDouble()) })
+                } catch (e: Exception) { null })
+                "ecran" -> result.success(try {
+                    val p = window.attributes
+                    p.preferredDisplayModeId = call.argument<Int>("id") ?: 0 // 0 : le réglage de la TV
+                    window.attributes = p
+                    true
+                } catch (e: Exception) { false })
                 "place" -> result.success(try { android.os.StatFs(filesDir.absolutePath).availableBytes } catch (e: Exception) { null })
                 "notifyCancel" -> {
                     (getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).cancel(RappelReceiver.intent(this, call.argument<Int>("id") ?: 0, null, null))
