@@ -79,6 +79,9 @@ Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
   await settle(tester);
 }
 
+/// Bouton rond qui se déploie (son nom n'est écrit que quand il est choisi).
+Finder rond(String nom) => find.byWidgetPredicate((w) => w is FoldButton && w.label.startsWith(nom));
+
 void main() {
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -298,7 +301,7 @@ void main() {
       testWidgets('films + choix de catégorie', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
-        expect(find.text('Nouveautés'), findsOneWidget);
+        expect(find.text('Nouveautés'), findsWidgets);
         if (!d.tv) {
         await tester.scrollUntilVisible(find.text('Tous les rayons'), 200, scrollable: find.descendant(of: find.byType(ChipRow), matching: find.byType(Scrollable)).first);
         await tester.ensureVisible(find.text('Tous les rayons'));
@@ -310,10 +313,10 @@ void main() {
           await settle(tester, 2);
           await tester.tap(find.text('Catégorie 5').last);
           await settle(tester);
-          expect(find.text('Catégorie 5'), findsOneWidget);
+          expect(find.text('Catégorie 5'), findsWidgets);
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
-          expect(find.text('Nouveautés'), findsOneWidget);
+          expect(find.text('Nouveautés'), findsWidgets);
           expect(Shell.backHandler!(), isFalse);
         }
       });
@@ -629,14 +632,12 @@ void main() {
       testWidgets('trier et filtrer', (tester) async {
         await setDevice(tester, d);
         await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
-        await tester.tap(find.text('Tout voir').first);
-        await settle(tester);
-        await tester.tap(find.text('Trier'));
+        await tester.tap(rond('Trier'));
         await settle(tester);
         await tester.tap(find.text('De A à Z'));
         await settle(tester);
         expect(find.text('Tous les films'), findsOneWidget);
-        await tester.tap(find.text('Filtrer'));
+        await tester.tap(rond('Filtrer'));
         await settle(tester);
         await tester.tap(find.text('Note'));
         await settle(tester);
@@ -657,7 +658,7 @@ void main() {
           await settle(tester);
           if (dedans != null) expect(find.text(dedans, skipOffstage: false), findsOneWidget, reason: titre);
           if (d.tv) {
-            expect(Shell.backHandler!(), isTrue);
+            // (le contenu s'affiche à droite de la liste)
           } else {
             await tester.binding.handlePopRoute();
           }
@@ -833,7 +834,7 @@ void main() {
           expect(find.text('Infos', skipOffstage: false), findsOneWidget);
         });
 
-        testWidgets('télécommande : pastilles → lignes → Tout voir → Trier → affiches → Retour', (tester) async {
+        testWidgets('télécommande : bulles → affiches → boutons du titre → autre rayon → Retour', (tester) async {
           await setDevice(tester, d);
           await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.movies));
           Future<void> key(LogicalKeyboardKey k) async {
@@ -850,20 +851,25 @@ void main() {
           await key(LogicalKeyboardKey.arrowRight);
           await key(LogicalKeyboardKey.arrowDown);
           expect(at().height, greaterThan(100), reason: 'ligne suivante');
-          expect(find.text('Tout voir'), findsWidgets);
           final v = Shell.volet!()!;
           v.onPick(v.items.lastWhere((e) => e.id != null).id!);
           await settle(tester);
-          expect(find.text('Trier'), findsOneWidget);
           expect(at().height, greaterThan(100), reason: 'dans la grille');
           await key(LogicalKeyboardKey.arrowUp);
-          expect(at().height, lessThan(70), reason: 'Trier, Filtrer…');
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(find.text('Tous les rayons'), findsOneWidget, reason: 'le bouton se déploie');
+          await key(LogicalKeyboardKey.arrowRight);
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.text('Trier'), findsOneWidget, reason: '→ : le bouton voisin');
+          expect(find.text('Tous les rayons'), findsNothing, reason: 'l’autre se replie');
+          await key(LogicalKeyboardKey.arrowDown);
           await key(LogicalKeyboardKey.arrowDown);
           expect(at().height, greaterThan(100));
           expect(Shell.backHandler!(), isTrue);
           await settle(tester);
-          expect(find.text('Trier'), findsNothing);
-          expect(at().height, greaterThan(100), reason: 'Retour : dans les lignes');
+          expect(find.text('Nouveautés'), findsWidgets);
+          expect(at().height, greaterThan(100), reason: 'Retour : les nouveautés');
+          expect(Shell.backHandler!(), isFalse);
         });
       }
 
@@ -900,19 +906,17 @@ void main() {
           expect(label(), 'menu-3');
           await key(LogicalKeyboardKey.select);
           await settle(tester);
-          expect(find.text('Surprends-moi'), findsOneWidget); // Films
+          expect(rond('Surprends-moi'), findsOneWidget); // Films
           expect(label(), isNot(startsWith('menu')));
           await key(LogicalKeyboardKey.arrowLeft);
           expect(label(), 'menu-3');
-          await key(LogicalKeyboardKey.arrowDown);
-          expect(label(), 'menu-rayons');
-          await key(LogicalKeyboardKey.select);
+          await key(LogicalKeyboardKey.arrowRight);
+          Shell.openVolet(); // la bulle « Tous les rayons »
           await settle(tester, 4);
           expect(label(), 'volet-0');
           await key(LogicalKeyboardKey.arrowDown);
           await key(LogicalKeyboardKey.select);
           await settle(tester);
-          expect(find.text('Trier'), findsOneWidget);
           expect(label(), isNot(startsWith('volet')));
           Shell.openVolet();
           await settle(tester, 4);
@@ -1028,11 +1032,11 @@ void main() {
           await tester.binding.handlePopRoute();
           await settle(tester, 2);
           expect(label(), 'menu-3');
-          for (final want in ['menu-rayons', 'menu-4', 'menu-1', 'menu-2', 'menu-6', 'menu-6']) {
+          for (final want in ['menu-4', 'menu-1', 'menu-2', 'menu-6', 'menu-6']) {
             await key(LogicalKeyboardKey.arrowDown);
             expect(label(), want);
           }
-          for (final want in ['menu-2', 'menu-1', 'menu-4', 'menu-rayons', 'menu-3', 'menu-0', 'menu-5', 'menu-profil', 'menu-profil']) {
+          for (final want in ['menu-2', 'menu-1', 'menu-4', 'menu-3', 'menu-0', 'menu-5', 'menu-profil', 'menu-profil']) {
             await key(LogicalKeyboardKey.arrowUp);
             expect(label(), want);
           }

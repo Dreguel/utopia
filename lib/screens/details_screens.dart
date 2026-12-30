@@ -9,10 +9,12 @@ import '../core/app_state.dart';
 import '../core/downloads.dart';
 import '../core/launcher.dart';
 import '../core/look.dart';
+import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/segments.dart';
 import '../core/tmdb.dart';
+import '../widgets/chips.dart';
 import '../widgets/common.dart';
 import '../widgets/list_menu.dart';
 import '../widgets/trailer.dart';
@@ -278,28 +280,38 @@ Widget _mainButton(BuildContext context, String label, VoidCallback onTap, {Focu
 }
 
 /// Rangée de petits boutons : alignés à gauche sur TV, répartis sur toute la largeur au téléphone.
-class _Actions extends StatelessWidget {
+class _Actions extends StatefulWidget {
   final Widget? main; // « Lecture », sur la même ligne si l'écran est large
   final List<Widget> children;
   const _Actions({required this.children, this.main});
 
   @override
-  Widget build(BuildContext context) {
-    if (isWide(context)) return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [if (main != null) main!, ...children]);
-    // Beaucoup de boutons : deux rangées lisibles plutôt qu'une rangée écrasée
-    if (children.length > 4) {
-      final per = (children.length / 2).ceil();
-      return Column(children: [
-        for (var i = 0; i < children.length; i += per)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (var k = i; k < i + per; k++) Expanded(child: k < children.length ? Center(child: children[k]) : const SizedBox()),
-          ]),
+  State<_Actions> createState() => _ActionsState();
+}
+
+class _ActionsState extends State<_Actions> {
+  bool _more = false;
+
+  Widget _row(List<Widget> l) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (var k = 0; k < 4; k++) Expanded(child: k < l.length ? Center(child: l[k]) : const SizedBox()),
       ]);
-    }
-    return Row(
-      mainAxisAlignment: children.length > 2 ? MainAxisAlignment.spaceEvenly : MainAxisAlignment.start,
-      children: [for (final c in children) Flexible(child: c)],
-    );
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.children;
+    if (isWide(context)) return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [if (widget.main != null) widget.main!, ...l]);
+    if (l.length <= 4) return _row(l);
+    // Les trois plus utiles, et « Plus » qui déplie les autres
+    final rest = l.sublist(3);
+    return Column(children: [
+      _row([...l.take(3), _ActionIcon(icon: _more ? Icons.expand_less_rounded : Icons.more_horiz_rounded, label: _more ? 'Moins' : 'Plus', onTap: () => setState(() => _more = !_more))]),
+      AnimatedSize(
+        duration: Look.cur.dur(220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _more ? Column(children: [for (var i = 0; i < rest.length; i += 4) _row(rest.sublist(i, math.min(i + 4, rest.length)))]) : const SizedBox(width: double.infinity),
+      ),
+    ]);
   }
 }
 
@@ -317,6 +329,27 @@ class _ActionIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wide = isWide(context);
+    if (wide) {
+      return FoldButton(
+        icon: icon,
+        label: label,
+        size: 46,
+        focusNode: focusNode,
+        open: !Native.isTv,
+        onTap: onTap,
+        onFocus: onFocus == null
+            ? null
+            : (f) {
+                if (f) onFocus!();
+              },
+        iconChild: AnimatedSwitcher(
+          duration: Duration(milliseconds: Look.cur.animations ? 320 : 0),
+          switchInCurve: Curves.easeOutBack,
+          transitionBuilder: iconMorph,
+          child: Icon(icon, key: ValueKey(icon), color: active == true ? C.accent2 : null),
+        ),
+      );
+    }
     return Focusable(
       focusNode: focusNode,
       onTap: onTap,
@@ -325,25 +358,9 @@ class _ActionIcon extends StatelessWidget {
           : (f) {
               if (f) onFocus!();
             },
-      radius: wide ? 22 : 10,
+      radius: 10,
       focusScale: 1.05,
-      child: wide
-          ? Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              color: const Color(0x2EFFFFFF),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                AnimatedSwitcher(
-                  duration: Duration(milliseconds: Look.cur.animations ? 320 : 0),
-                  switchInCurve: Curves.easeOutBack,
-                  transitionBuilder: iconMorph,
-                  child: Icon(icon, key: ValueKey(icon), size: 19, color: active == true ? C.accent2 : Colors.white),
-                ),
-                const SizedBox(width: 8),
-                Text(label, maxLines: 1, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              ]),
-            )
-          : SizedBox(
+      child: SizedBox(
         width: 96,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),

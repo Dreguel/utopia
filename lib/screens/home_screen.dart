@@ -202,7 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final s = AppState.I;
     final wide = isWide(context);
-    final pw = wide ? 122.0 * Look.cur.posterScale : posterWidth(context);
+    final pw = posterWidth(context);
     final posterH = pw * 1.5 + (Look.cur.showTitles ? 64 : 30);
     final wideW = wide ? 268.0 : 236.0;
     final wideH = wideW * 9 / 16 + 22;

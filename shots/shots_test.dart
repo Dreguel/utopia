@@ -172,6 +172,8 @@ void main() {
       before: () => keys(t, [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct', (t) => _shot(t, tv, '3_direct', const LiveScreen()));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV films', (t) => _shot(t, tv, '4_films', const CatalogScreen(kind: CatalogKind.movies)));
+  testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV films, bouton déployé', (t) => _shot(t, tv, '4b_films_bouton', const CatalogScreen(kind: CatalogKind.movies),
+      before: () => keys(t, [LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowRight])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV série', (t) => _shot(t, tv, '5_serie',
       SeriesDetailScreen(series: AppState.I.series.firstWhere((x) => x.id == 5002)),
       before: () => keys(t, [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowRight])));
@@ -282,8 +284,6 @@ void main() {
       }));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'Téléphone sport', (t) => _shot(t, phone, '13_sport', const LiveScreen(),
       before: () async {
-        await t.tap(find.byType(CategoryButton).first);
-        await t.pump(const Duration(milliseconds: 500));
         await t.tap(find.text('Sport').last);
         await t.pump(const Duration(milliseconds: 500));
       }));

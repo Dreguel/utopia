@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../core/look.dart';
+import '../core/native.dart';
 import '../core/theme.dart';
 import 'common.dart';
 
@@ -94,6 +97,96 @@ class PillChip extends StatelessWidget {
             if (item.icon != null && item.label.isNotEmpty) const SizedBox(width: 7),
             if (item.label.isNotEmpty) Text(item.label, maxLines: 1, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg, shadows: on ? const [] : null)),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Groupe de boutons ronds : ← et → vont toujours au bouton voisin, même pendant qu'ils se déploient.
+class FoldRow extends StatelessWidget {
+  final List<Widget> children;
+  const FoldRow(this.children, {super.key});
+
+  KeyEventResult _key(FocusNode n, KeyEvent e) {
+    final k = e.logicalKey, right = k == LogicalKeyboardKey.arrowRight;
+    if (e is KeyUpEvent || !right && k != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
+    final l = n.traversalDescendants.toList()..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+    final i = l.indexWhere((x) => x.hasPrimaryFocus), j = i + (right ? 1 : -1);
+    if (i < 0 || j < 0) return KeyEventResult.ignored;
+    if (j < l.length) l[j].requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _key,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [for (final c in children) Padding(padding: const EdgeInsets.only(left: 8), child: c)]),
+      );
+}
+
+/// Bouton rond qui se déploie : l'icône seule, puis son nom quand la télécommande arrive dessus.
+/// Actif (tri ou filtre en cours), son nom reste affiché.
+class FoldButton extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool on;
+  final double size;
+  final FocusNode? focusNode;
+  final ValueChanged<bool>? onFocus;
+  final Widget? iconChild;
+
+  /// Nom toujours visible (tablette au doigt : il n'y a pas de survol).
+  final bool open;
+  const FoldButton({super.key, required this.icon, required this.label, required this.onTap, this.on = false, this.size = 42, this.focusNode, this.onFocus, this.iconChild, this.open = false});
+
+  @override
+  State<FoldButton> createState() => _FoldButtonState();
+}
+
+class _FoldButtonState extends State<FoldButton> {
+  bool _f = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget, lit = _f && (Native.isTv || FocusManager.instance.highlightMode == FocusHighlightMode.traditional), named = lit || w.on || w.open;
+    final fg = lit || w.on ? C.buttonText : Colors.white;
+    return Semantics(
+      label: w.label,
+      button: true,
+      child: Tooltip(
+        message: w.label, // (toujours le même : vide, tout le bouton serait recréé et perdrait la sélection)
+        excludeFromSemantics: true,
+        child: Focusable(
+          focusNode: w.focusNode,
+          radius: w.size / 2,
+          focusScale: 1.04,
+          onTap: w.onTap,
+          onFocus: (f) {
+            setState(() => _f = f);
+            w.onFocus?.call(f);
+          },
+          child: AnimatedContainer(
+            duration: Look.cur.dur(160),
+            height: w.size,
+            color: lit || w.on ? C.button : Colors.white.withValues(alpha: .13),
+            child: AnimatedSize(
+              duration: Look.cur.dur(180),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.centerLeft,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                SizedBox(width: w.size, child: Center(child: IconTheme.merge(data: IconThemeData(color: fg, size: 20), child: w.iconChild ?? Icon(w.icon)))),
+                if (named)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 16),
+                    child: Text(w.label, maxLines: 1, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: fg, shadows: lit || w.on ? const [] : null)),
+                  ),
+              ]),
+            ),
+          ),
         ),
       ),
     );

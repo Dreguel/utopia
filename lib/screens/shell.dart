@@ -310,7 +310,6 @@ class _ShellState extends State<Shell> {
                     child: _SideNav(
                       selected: tab,
                       content: _content,
-                      onList: _volet,
                       onSelect: (i) => setState(() {
                         tab = i;
                         _exitArmed = null;
@@ -434,8 +433,7 @@ class _SideNav extends StatefulWidget {
   final int selected;
   final ValueChanged<int> onSelect;
   final FocusNode content;
-  final VoidCallback onList;
-  const _SideNav({required this.selected, required this.onSelect, required this.content, required this.onList});
+  const _SideNav({required this.selected, required this.onSelect, required this.content});
 
   static VoidCallback? _focusMenu;
 
@@ -462,8 +460,6 @@ class _SideNavState extends State<_SideNav> {
   final _itemNodes = List.generate(_items.length, (i) => FocusNode(debugLabel: 'menu-$i', skipTraversal: true));
   FocusNode? _lastOutside; // dernier élément du contenu qui avait le focus
   final _profileNode = FocusNode(debugLabel: 'menu-profil', skipTraversal: true);
-  final _listNode = FocusNode(debugLabel: 'menu-rayons', skipTraversal: true);
-  VoletSource? _list; // la liste complète de la page affichée
   bool _in = false;
 
   @override
@@ -504,7 +500,6 @@ class _SideNavState extends State<_SideNav> {
     FocusManager.instance.removeListener(_track);
     _navNode.dispose();
     _profileNode.dispose();
-    _listNode.dispose();
     for (final n in _itemNodes) {
       n.dispose();
     }
@@ -538,7 +533,6 @@ class _SideNavState extends State<_SideNav> {
     }
     setState(() {
       _in = f;
-      _list = f ? Shell.volet?.call() : null;
     });
     _SideNav.isOpen.value = f;
   }
@@ -555,7 +549,7 @@ class _SideNavState extends State<_SideNav> {
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) {
       final order = [
         _profileNode,
-        for (final i in _SideNav.tabs) ...[_itemNodes[i], if (_showList(i)) _listNode],
+        for (final i in _SideNav.tabs) _itemNodes[i],
         _itemNodes[6],
       ];
       final cur = order.indexWhere((n) => n.hasPrimaryFocus);
@@ -567,7 +561,6 @@ class _SideNavState extends State<_SideNav> {
     return KeyEventResult.ignored;
   }
 
-  bool _showList(int i) => _in && i == widget.selected && _list != null;
 
   bool _inContent(FocusNode? n) => n != null && n.context != null && n.canRequestFocus && widget.content.descendants.contains(n);
 
@@ -623,7 +616,7 @@ class _SideNavState extends State<_SideNav> {
   }
 
   /// Une ligne du menu : l'icône, et le nom quand le menu est ouvert.
-  Widget _line({Key? key, required FocusNode node, required VoidCallback onTap, required String label, required Widget Function(Color) icon, required double h, bool on = false, bool sub = false}) => Pressable(
+  Widget _line({Key? key, required FocusNode node, required VoidCallback onTap, required String label, required Widget Function(Color) icon, required double h, bool on = false}) => Pressable(
         key: key,
         focusNode: node,
         onTap: onTap,
@@ -651,7 +644,7 @@ class _SideNavState extends State<_SideNav> {
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.fade,
-                      style: TextStyle(fontSize: sub ? 14 : 15.5, fontWeight: on || f ? FontWeight.w800 : FontWeight.w600, color: color, shadows: f ? const [] : null),
+                      style: TextStyle(fontSize: 15.5, fontWeight: on || f ? FontWeight.w800 : FontWeight.w600, color: color, shadows: f ? const [] : null),
                     ),
                   ),
               ]),
@@ -685,7 +678,7 @@ class _SideNavState extends State<_SideNav> {
           right: false,
           child: LayoutBuilder(builder: (context, box) {
             // Téléphone couché : les lignes se resserrent pour que tout tienne
-            final lines = _SideNav.tabs.length + 3, h = ((box.maxHeight - 20) / lines).clamp(24.0, 46.0);
+            final lines = _SideNav.tabs.length + 2, h = ((box.maxHeight - 20) / lines).clamp(24.0, 46.0);
             Widget item(int i) => _line(
                   key: ValueKey('nav-$i'),
                   node: _itemNodes[i],
@@ -714,21 +707,7 @@ class _SideNavState extends State<_SideNav> {
                     ]),
                   ),
                   const Spacer(),
-                  for (final i in _SideNav.tabs) ...[
-                    item(i),
-                    if (_showList(i))
-                      _line(
-                        node: _listNode,
-                        onTap: () {
-                          _leave();
-                          widget.onList();
-                        },
-                        label: i == 3 || i == 4 ? 'Tous les rayons' : _list!.title,
-                        sub: true,
-                        h: h,
-                        icon: (c) => Icon(Icons.subdirectory_arrow_right_rounded, size: 18, color: c),
-                      ),
-                  ],
+                  for (final i in _SideNav.tabs) item(i),
                   const Spacer(),
                   item(6),
                 ]),

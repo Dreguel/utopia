@@ -16,23 +16,26 @@ String fold(String s) {
 
 /// Les [n] plus grands d'une liste, sans trier les dizaines de milliers d'autres.
 List<T> topBy<T>(Iterable<T> items, int n, num Function(T) key) {
-  final out = <T>[], keys = <num>[];
+  // On garde une petite réserve, triée et raccourcie quand elle déborde : rapide même si la liste
+  // arrive dans le pire ordre (du plus ancien au plus récent)
+  final keep = <(num, int, T)>[], most = n * 3 + 64;
+  num least = double.negativeInfinity;
+  var i = 0;
+  void trim() {
+    keep.sort((a, b) => a.$1 == b.$1 ? a.$2 - b.$2 : b.$1.compareTo(a.$1));
+    if (keep.length <= n) return;
+    keep.length = n;
+    if (n > 0) least = keep.last.$1;
+  }
+
   for (final x in items) {
     final k = key(x);
-    if (out.length == n && k <= keys.last) continue;
-    var lo = 0, hi = keys.length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      keys[mid] >= k ? lo = mid + 1 : hi = mid;
-    }
-    out.insert(lo, x);
-    keys.insert(lo, k);
-    if (out.length > n) {
-      out.removeLast();
-      keys.removeLast();
-    }
+    if (k <= least) continue;
+    keep.add((k, i++, x));
+    if (keep.length >= most) trim();
   }
-  return out;
+  trim();
+  return [for (final e in keep) e.$3];
 }
 
 String asStr(dynamic v) {

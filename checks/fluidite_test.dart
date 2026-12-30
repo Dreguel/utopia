@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onde/core/models.dart';
 import 'package:onde/player/smooth.dart';
 
 void main() {
@@ -24,5 +25,16 @@ void main() {
     expect(x.add(140, s(604), 24), isFalse);
     expect(x.add(2, s(608), 24), isFalse);
     expect(x.add(50, s(612), 24), isFalse);
+  });
+  test('les plus récents : même résultat qu’un tri complet, dans tous les ordres', () {
+    for (final l in [
+      [for (var i = 0; i < 5000; i++) i],
+      [for (var i = 0; i < 5000; i++) 5000 - i],
+      [for (var i = 0; i < 5000; i++) i * 7919 % 97],
+      <int>[3, 1, 2],
+    ]) {
+      final want = l.indexed.toList()..sort((a, b) => a.$2 == b.$2 ? a.$1 - b.$1 : b.$2 - a.$2);
+      expect(topBy(l.indexed, 300, (e) => e.$2), want.take(300));
+    }
   });
 }

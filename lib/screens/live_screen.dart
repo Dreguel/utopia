@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -10,7 +11,7 @@ import '../core/sports.dart';
 import '../core/theme.dart';
 import '../widgets/chips.dart';
 import '../widgets/common.dart';
-import '../widgets/tv_tile.dart';
+import '../widgets/channel_line.dart';
 import '../widgets/volet.dart';
 import '../widgets/zones.dart';
 import 'guide_screen.dart';
@@ -33,6 +34,7 @@ class _LiveScreenState extends State<LiveScreen> {
   final _scroll = ScrollController();
   final _zones = GlobalKey<ZonesState>();
   Timer? _minute;
+  final _seen = ValueNotifier<LiveChannel?>(null); // chaîne sous la télécommande, détaillée à droite
 
   @override
   void initState() {
@@ -51,6 +53,7 @@ class _LiveScreenState extends State<LiveScreen> {
     if (Shell.backHandler == _onBack) Shell.backHandler = null;
     if (Shell.volet == _volet) Shell.volet = null;
     _scroll.dispose();
+    _seen.dispose();
     super.dispose();
   }
 
@@ -103,7 +106,7 @@ class _LiveScreenState extends State<LiveScreen> {
     // La télécommande arrive sur la première chaîne, pas sur une pastille disparue
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !isWide(context) || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
-      if (!(_zones.currentState?.go(1) ?? false)) _zones.currentState?.go(0);
+      if (!(_zones.currentState?.enterBody() ?? false)) _zones.currentState?.go(1);
     });
   }
 
@@ -134,7 +137,6 @@ class _LiveScreenState extends State<LiveScreen> {
   }
 
   Future<void> _select(String id) async {
-    if (id == 'volet') return Shell.openVolet();
     final Widget? page = switch (id) {
       'guide' => GuideScreen(category: selected),
       'matchs' => const MatchesScreen(),
@@ -179,21 +181,17 @@ class _LiveScreenState extends State<LiveScreen> {
             key: _zones,
             onTop: wide ? Shell.toMenu : null,
             bars: [
+              PageTitle(wide ? 'Direct' : '', note: '${list.length} chaîne${list.length > 1 ? 's' : ''}', tools: [
+                FoldButton(icon: Icons.calendar_view_day_rounded, label: 'Guide TV', onTap: () => _select('guide')),
+                if (sport) FoldButton(icon: Icons.sports_soccer_rounded, label: 'Matchs', onTap: () => _select('matchs')),
+                if (!wide) FoldButton(icon: Icons.history_rounded, label: 'Replay', onTap: () => _select('replay')),
+              ]),
               ChipRow(
                 selected: selected,
                 onTap: _select,
                 autofocus: wide && list.isEmpty,
-                items: wide ? [
-                  const ChipItem('volet', 'Chaînes', Icons.menu_rounded),
-                  if (selected != 'mine') ChipItem(selected, selected == 't:sport' ? (pack.isEmpty ? 'Sport' : pack) : shelves.where((x) => x.id == selected).firstOrNull?.title ?? ''),
-                  if (mine) const ChipItem('mine', 'Mes chaînes'),
-                  const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
-                  if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
-                ] : [
+                items: [
                   if (mine) const ChipItem('mine', 'Mes chaînes') else if (shelves.isNotEmpty) ChipItem(shelves.first.id, shelves.first.title),
-                  const ChipItem('guide', 'Guide TV', Icons.calendar_view_day_rounded),
-                  if (sport) const ChipItem('matchs', 'Matchs', Icons.sports_soccer_rounded),
-                  if (!wide) const ChipItem('replay', 'Replay', Icons.history_rounded),
                   for (final x in shelves)
                     if ((mine || x != shelves.first) && !x.id.startsWith('l:') && !(x.id == 't:autres' && shelves.length > 1)) ChipItem(x.id, x.title),
                   if (sport && !shelves.any((x) => x.id == 't:sport')) const ChipItem('t:sport', 'Sport'),
@@ -204,7 +202,7 @@ class _LiveScreenState extends State<LiveScreen> {
                     if (x.id == 't:autres' && shelves.length > 1) ChipItem(x.id, x.title),
                 ],
               ),
-              if (packs.length > 1 && !wide)
+              if (packs.length > 1)
                 ChipRow(
                   selected: pack,
                   onTap: (p) {
@@ -216,30 +214,138 @@ class _LiveScreenState extends State<LiveScreen> {
             ],
             body: list.isEmpty
                 ? const EmptyState(Icons.live_tv_outlined, 'Aucune chaîne ici.')
-                : LayoutBuilder(
-                    builder: (context, box) => GridView.builder(
-                      key: ValueKey('chaines-$selected-$pack'),
-                      addAutomaticKeepAlives: false,
-                      controller: _scroll,
-                      cacheExtent: 260,
-                      padding: EdgeInsets.fromLTRB(pageSide(context), 10, pageSide(context), 32),
-                      gridDelegate: tileGrid(context, box),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) => ChannelTile(
-                        key: ValueKey('chaine-${list[i].main.id}'),
-                        channel: list[i].main,
-                        name: list[i].name,
-                        variants: list[i].all,
-                        // Une autre qualité, pour cette fois ; OK sur la chaîne lance toujours la Full HD
-                        onVariant: (c) => Launcher.playChannels(context, [...mains]..[i] = c, i),
-                        fav: list[i].all.any((c) => s.isFav('live:${c.id}')),
-                        autofocus: wide && i == 0,
-                        onTap: () => Launcher.playChannels(context, mains, i),
-                        onLongPress: () => Menus.channel(context, mains, i),
+                : LayoutBuilder(builder: (context, box) {
+                    final side = pageSide(context), panel = wide && box.maxWidth >= 800;
+                    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(
+                        child: ListView.builder(
+                          key: ValueKey('chaines-$selected-$pack'),
+                          addAutomaticKeepAlives: false,
+                          controller: _scroll,
+                          itemExtent: wide ? channelLine(context) + 14 : null,
+                          padding: EdgeInsets.fromLTRB(side, 6, panel ? 18 : side, 32),
+                          itemCount: list.length,
+                          itemBuilder: (_, i) => ChannelLine(
+                            key: ValueKey('chaine-${list[i].main.id}'),
+                            channel: list[i].main,
+                            name: list[i].name,
+                            variants: list[i].all,
+                            // Une autre qualité, pour cette fois ; OK sur la chaîne lance toujours la Full HD
+                            onVariant: (c) => Launcher.playChannels(context, [...mains]..[i] = c, i),
+                            fav: list[i].all.any((c) => s.isFav('live:${c.id}')),
+                            autofocus: wide && i == 0,
+                            onFocus: () => _seen.value = list[i].main,
+                            onTap: () => Launcher.playChannels(context, mains, i),
+                            onLongPress: () => Menus.channel(context, mains, i),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                      if (panel) SizedBox(width: 270, child: _InfoPanel(channel: _seen, first: list.first.main)),
+                    ]);
+                  }),
           );
         },
       );
+}
+
+/// Ce qui passe sur la chaîne choisie, et la suite.
+class _InfoPanel extends StatefulWidget {
+  final ValueListenable<LiveChannel?> channel;
+  final LiveChannel first;
+  const _InfoPanel({required this.channel, required this.first});
+
+  @override
+  State<_InfoPanel> createState() => _InfoPanelState();
+}
+
+class _InfoPanelState extends State<_InfoPanel> {
+  List<EpgEntry> epg = [];
+  bool loading = false;
+  Timer? _debounce;
+  LiveChannel get _c => widget.channel.value ?? widget.first;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.channel.addListener(_changed);
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_InfoPanel old) {
+    super.didUpdateWidget(old);
+    if (widget.channel.value == null && old.first.id != widget.first.id) _load();
+  }
+
+  @override
+  void dispose() {
+    widget.channel.removeListener(_changed);
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  // (la sélection peut arriver pendant que la page se construit)
+  void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(_load);
+      });
+
+  void _load() {
+    epg = [];
+    loading = true;
+    final c = _c;
+    _debounce?.cancel();
+    // On attend que la télécommande s'arrête sur une chaîne avant de demander le programme
+    _debounce = Timer(const Duration(milliseconds: 450), () async {
+      final list = await AppState.I.api?.shortEpg(c.id, limit: 6).catchError((_) => <EpgEntry>[]) ?? <EpgEntry>[];
+      if (mounted && _c.id == c.id) {
+        setState(() {
+          epg = list;
+          loading = false;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _c, now = epg.where((e) => e.isNow).firstOrNull, next = [for (final e in epg) if (e.start.isAfter(DateTime.now())) e].take(4);
+    const note = Color(0xFFA7AEBB);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(0, 11, 24, 24),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(18)),
+      child: ListView(padding: EdgeInsets.zero, children: [
+        Container(
+          height: 92,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(gradient: LinearGradient(colors: [C.tileA, C.tileB], begin: Alignment.topLeft, end: Alignment.bottomRight), borderRadius: BorderRadius.circular(12)),
+          child: NetImage(c.logo, fit: BoxFit.contain, label: LiveShelves.cleanName(c.name), cacheWidth: 300),
+        ),
+        const SizedBox(height: 14),
+        Text(LiveShelves.cleanName(c.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: -.3)),
+        const SizedBox(height: 8),
+        if (loading) const LinearProgressIndicator(minHeight: 2) else if (now == null && next.isEmpty) const Text('Pas de programme pour cette chaîne.', style: TextStyle(color: note, fontSize: 13)),
+        if (now != null) ...[
+          Text(now.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.25)),
+          const SizedBox(height: 6),
+          Text('${fmtHour(now.start)} – ${fmtHour(now.end)}', style: const TextStyle(color: note, fontSize: 12.5)),
+          const SizedBox(height: 7),
+          ClipRRect(borderRadius: BorderRadius.circular(2), child: LinearProgressIndicator(value: now.progress, minHeight: 3, color: C.accent2, backgroundColor: Colors.white12)),
+          if (now.description.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 9), child: Text(now.description, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(color: note, fontSize: 13, height: 1.35))),
+        ],
+        if (next.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          const Text('Ensuite', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+          for (final e in next)
+            Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 48, child: Text(fmtHour(e.start), style: const TextStyle(color: note, fontSize: 12.5))),
+                Expanded(child: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+              ]),
+            ),
+        ],
+      ]),
+    );
+  }
 }
