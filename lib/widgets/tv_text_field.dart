@@ -25,8 +25,8 @@ class TvTextField extends StatelessWidget {
   final Widget child;
   const TvTextField({super.key, required this.child});
 
-  /// ← depuis un champ tout à gauche de la page (TV) : le menu de l'appli.
-  static VoidCallback? onLeftEdge;
+  /// ← depuis un champ tout à gauche de la page (TV) : le menu de l'appli. Faux : il reste quelque chose à gauche.
+  static bool Function()? onLeftEdge;
 
   static void showKeyboard() {
     final ctx = FocusManager.instance.primaryFocus?.context;
@@ -60,7 +60,7 @@ class TvTextField extends StatelessWidget {
       child: Actions(
         actions: <Type, Action<Intent>>{
           _LeaveLeftIntent: CallbackAction<_LeaveLeftIntent>(onInvoke: (_) {
-            if (!(FocusManager.instance.primaryFocus?.focusInDirection(TraversalDirection.left) ?? false)) onLeftEdge?.call();
+            if (!(onLeftEdge?.call() ?? false)) FocusManager.instance.primaryFocus?.focusInDirection(TraversalDirection.left);
             return null;
           }),
           _ShowKeyboardIntent: CallbackAction<_ShowKeyboardIntent>(onInvoke: (_) {

@@ -99,17 +99,23 @@ class _ShellState extends State<Shell> {
   /// ← depuis le bord gauche d'une page : le menu.
   KeyEventResult _onLeft(FocusNode _, KeyEvent e) {
     if (e is KeyUpEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft || !isWide(context)) return KeyEventResult.ignored;
-    final pf = FocusManager.instance.primaryFocus;
-    if (pf?.context == null) return KeyEventResult.ignored;
-    final now = pf!.rect;
-    final more = _content.traversalDescendants.any((n) => n != pf && n.canRequestFocus && n.context != null && n.rect.center.dx < now.left + 2 && n.rect.bottom > now.top + 6 && n.rect.top < now.bottom - 6);
-    if (more) return KeyEventResult.ignored;
+    if (!_atLeft()) return KeyEventResult.ignored;
     if (e is KeyDownEvent) _SideNav.focusMenu(); // touche maintenue : on s'arrête au bord
     return KeyEventResult.handled;
   }
 
-  void _fieldLeft() {
-    if (mounted && _content.descendants.contains(FocusManager.instance.primaryFocus)) _SideNav.focusMenu();
+  /// Rien à gauche de la sélection, sur sa ligne.
+  bool _atLeft() {
+    final pf = FocusManager.instance.primaryFocus;
+    if (pf?.context == null) return false;
+    final now = pf!.rect;
+    return !_content.traversalDescendants.any((n) => n != pf && n.canRequestFocus && n.context != null && n.rect.center.dx < now.left + 2 && n.rect.bottom > now.top + 6 && n.rect.top < now.bottom - 6);
+  }
+
+  bool _fieldLeft() {
+    if (!mounted || !isWide(context) || !_content.descendants.contains(FocusManager.instance.primaryFocus) || !_atLeft()) return false;
+    _SideNav.focusMenu();
+    return true;
   }
 
   Timer? _daily;

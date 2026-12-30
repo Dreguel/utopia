@@ -951,6 +951,7 @@ void main() {
           });
           addTearDown(() async {
             s.offline = false;
+            s.accounts = [];
             await Downloads.I.debugReset();
             Downloads.debugOn = Downloads.debugDir = null;
           });
@@ -959,6 +960,8 @@ void main() {
           expect(find.text('Plus assez de place sur le téléphone'), findsOneWidget);
           await tester.scrollUntilVisible(find.text('2 épisodes'), 200, scrollable: find.byType(Scrollable).first);
           await tester.scrollUntilVisible(find.text('S1 · É1  Pilote'), 200, scrollable: find.byType(Scrollable).first);
+          await tester.ensureVisible(find.text('S1 · É1  Pilote'));
+          await settle(tester, 2);
           await tester.longPress(find.text('S1 · É1  Pilote'));
           await settle(tester);
           expect(find.text('Reprendre'), findsWidgets);
