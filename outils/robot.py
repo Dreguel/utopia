@@ -281,6 +281,7 @@ def e_telechargement():
     sh('input keyevent 3'); time.sleep(3); a = dl()['recu']; n = sh(f'dumpsys notification --noredact | grep -A25 "pkg={P}" | grep -m2 -E "android.t(itle|ext)="'); sh('cmd statusbar expand-notifications'); time.sleep(2); photo('dl_notif'); sh('cmd statusbar collapse'); time.sleep(12); b = dl()['recu']
     verifie(b > a + 2_000_000, f"arrêté en arrière-plan : {a} puis {b}"); verifie('Essai film normal' in n, f'pas de notification : {n}')
     lancer(); e = attendre('la reprise après fermeture forcée', lambda e: e['age'] < 4 and dl(e)['etat'] == 'run', 90); c = dl(e)['recu']; verifie(c > 1_000_000, f'reparti de zéro : {c}')
+    attendre("l'accueil", lambda e: len(e['textes']) > 8, 60); time.sleep(6)
     ordre('film:6'); attendre('un autre film en ligne', lambda e: joue(e, 2), 90); time.sleep(3); x = dl(); time.sleep(5); y = dl(); verifie(x['recu'] == y['recu'], f'télécharge pendant un film en ligne : {x} {y}'); fermer(); mode('normal')
     attendre('la fin du téléchargement', lambda e: dl(e)['etat'] == 'done', 200); f = dl(); verifie(f['recu'] == f['total'], str(f))
     mode('panne'); lancer(); attendre('le mode sans internet', lambda e: e['age'] < 4 and e['hors_ligne'], 120); time.sleep(3); photo('dl_sans_internet'); ordre('telechargements'); time.sleep(3); photo('dl_page_fini')
