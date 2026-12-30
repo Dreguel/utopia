@@ -723,7 +723,7 @@ class _SideNavState extends State<_SideNav> {
                           _leave();
                           widget.onList();
                         },
-                        label: _list!.title,
+                        label: i == 3 || i == 4 ? 'Tous les rayons' : _list!.title,
                         sub: true,
                         h: h,
                         icon: (c) => Icon(Icons.subdirectory_arrow_right_rounded, size: 18, color: c),
