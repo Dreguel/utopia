@@ -222,7 +222,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           key: ValueKey('chaines-$selected-$pack'),
                           addAutomaticKeepAlives: false,
                           controller: _scroll,
-                          itemExtent: wide ? 86 : null,
+                          itemExtent: wide ? channelLine(context) + 10 : null,
                           padding: EdgeInsets.fromLTRB(side, 6, panel ? 18 : side, 32),
                           itemCount: list.length,
                           itemBuilder: (_, i) => ChannelLine(

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +10,9 @@ import '../core/native.dart';
 import '../core/shelves.dart';
 import '../core/theme.dart';
 import 'common.dart';
+
+/// Hauteur d'une ligne (texte agrandi compris).
+double channelLine(BuildContext context) => math.max(76, 34 + MediaQuery.textScalerOf(context).scale(37));
 
 /// Une chaîne sur une ligne : logo, nom, programme en cours. Les autres qualités se déplient à droite
 /// quand la télécommande est dessus (→ pour y aller), ou en touchant « FHD ▾ » au doigt.
@@ -97,7 +102,7 @@ class _ChannelLineState extends State<ChannelLine> {
       onTap: w.onTap,
       onLongPress: w.onLongPress,
       child: Container(
-        height: 76,
+        height: channelLine(context),
         decoration: BoxDecoration(gradient: LinearGradient(colors: [C.rowA, C.rowB])),
         padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
         child: Row(children: [
