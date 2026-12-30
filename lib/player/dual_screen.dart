@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../core/app_state.dart';
+import '../core/downloads.dart';
 import '../core/fluidity.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
@@ -69,6 +70,7 @@ class _DualScreenState extends State<DualScreen> {
   @override
   void initState() {
     super.initState();
+    Downloads.I.hold();
     Fluidity.busy++;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
@@ -83,6 +85,7 @@ class _DualScreenState extends State<DualScreen> {
 
   @override
   void dispose() {
+    Downloads.I.release();
     Fluidity.busy--;
     _hide?.cancel();
     _watch?.cancel();

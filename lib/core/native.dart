@@ -51,6 +51,54 @@ class Native {
     }
   }
 
+  /// Autorisation d'afficher des notifications (progression d'un téléchargement).
+  static Future<void> askNotify() async {
+    if (!_isAndroid || isTv) return;
+    try {
+      await _android.invokeMethod('demandeNotif');
+    } catch (_) {}
+  }
+
+  /// Un téléchargement tourne : Android laisse l'appli travailler en arrière-plan ([title] null : c'est fini).
+  static Future<void> downloading(String? title, {int percent = -1}) async {
+    if (!_isAndroid || isTv) return;
+    if (title == null && !_downloading) return;
+    _downloading = title != null;
+    try {
+      await _android.invokeMethod('telecharge', {'title': title, 'percent': percent});
+    } catch (_) {}
+  }
+
+  static bool _downloading = false;
+
+  /// Connexion sans compteur (Wi-Fi, câble). Inconnu : on dit oui.
+  static Future<bool> onWifi() async {
+    if (!_isAndroid) return true;
+    try {
+      return await _android.invokeMethod<bool>('wifi') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Place libre en octets, si on peut la connaître.
+  static Future<int?> freeSpace() async {
+    if (!canSwitchIcon) return null;
+    try {
+      return (await _ch.invokeMethod<num>('place'))?.toInt();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// iPhone : ce dossier n'entre pas dans la sauvegarde iCloud.
+  static Future<void> noBackup(String path) async {
+    if (!_isIOS) return;
+    try {
+      await _ios.invokeMethod('sansSauvegarde', {'path': path});
+    } catch (_) {}
+  }
+
   static Future<void> cancelNotify(int id) async {
     if (!canNotify) return;
     try {
@@ -67,6 +115,16 @@ class Native {
       } catch (_) {}
     }
     await SystemNavigator.pop();
+  }
+
+  /// Quitter pendant un téléchargement : l'appli passe en arrière-plan au lieu de se fermer.
+  static Future<bool> toBack() async {
+    if (!_isAndroid || isTv) return false;
+    try {
+      return await _android.invokeMethod<bool>('arriere') ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Lecteur natif d'Android (tool/LecteurActivity.kt). Répond à sa fermeture ; null s'il n'existe pas ici.

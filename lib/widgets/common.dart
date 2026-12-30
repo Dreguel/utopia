@@ -501,7 +501,7 @@ TextStyle get sectionStyle => TextStyle(
 String sectionText(String t) => Look.cur.titleCaps ? t.toUpperCase() : t;
 
 /// Marge gauche des lignes d'affiches.
-double railSide(BuildContext context) => isWide(context) ? 42 : 16;
+double railSide(BuildContext context) => isWide(context) ? 32 : 16;
 
 class SectionTitle extends StatelessWidget {
   final String text;
@@ -517,7 +517,7 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// Marge des pages : large sur TV et tablette.
-double pageSide(BuildContext context) => isWide(context) ? 42 : 16;
+double pageSide(BuildContext context) => isWide(context) ? 32 : 16;
 
 double posterWidth(BuildContext context) => (isWide(context) ? 136 : 112) * Look.cur.posterScale;
 

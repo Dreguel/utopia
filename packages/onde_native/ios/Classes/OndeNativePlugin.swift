@@ -115,6 +115,17 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       } else {
         result(nil)
       }
+    case "place":
+      let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+      result(v?.volumeAvailableCapacityForImportantUsage)
+    case "sansSauvegarde":
+      if let path = (call.arguments as? [String: Any])?["path"] as? String {
+        var url = URL(fileURLWithPath: path)
+        var v = URLResourceValues()
+        v.isExcludedFromBackup = true
+        try? url.setResourceValues(v)
+      }
+      result(true)
     case "backupPick":
       DispatchQueue.main.async { self.pick(result: result) }
     default:

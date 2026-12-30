@@ -5,6 +5,8 @@
 // Lancer : flutter test checks/
 // ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
 
+import 'dart:io';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +29,9 @@ import 'package:onde/screens/guide_screen.dart';
 import 'package:onde/core/teams.dart';
 import 'package:onde/screens/matches_screen.dart';
 import 'package:onde/screens/teams_screen.dart';
+import 'package:onde/core/downloads.dart';
 import 'package:onde/screens/details_screens.dart';
+import 'package:onde/screens/downloads_screen.dart';
 import 'package:onde/screens/home_screen.dart';
 import 'package:onde/screens/live_screen.dart';
 import 'package:onde/screens/login_screen.dart';
@@ -518,7 +522,7 @@ void main() {
       });
 
       if (d.tv) {
-        testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient, ↑ ouvre le menu', (tester) async {
+        testWidgets('recherche TV : la sélection arrive sur le champ, → va au micro, ← revient, encore ← ouvre le menu', (tester) async {
           await setDevice(tester, d);
           Native.isTv = Native.canListen = true;
           addTearDown(() => Native.isTv = Native.canListen = false);
@@ -545,7 +549,7 @@ void main() {
           expect(champ(), isFalse, reason: 'le micro');
           await touche(LogicalKeyboardKey.arrowLeft);
           expect(champ(), isTrue, reason: 'retour au champ');
-          await touche(LogicalKeyboardKey.arrowUp);
+          await touche(LogicalKeyboardKey.arrowLeft);
           expect('${f().debugLabel}', startsWith('menu-'));
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 2));
@@ -864,7 +868,7 @@ void main() {
       }
 
       if (d.tv) {
-        testWidgets('volet de gauche : ← l’ouvre partout, pages et rayons', (tester) async {
+        testWidgets('menu de gauche : ← l’ouvre partout, → revient, la liste complète dessous', (tester) async {
           await setDevice(tester, d);
           await tester.pumpWidget(const UtopiaApp());
           await settle(tester);
@@ -877,37 +881,107 @@ void main() {
 
           await key(LogicalKeyboardKey.arrowDown);
           await key(LogicalKeyboardKey.arrowDown);
+          final here = FocusManager.instance.primaryFocus;
+          await key(LogicalKeyboardKey.arrowUp);
+          await key(LogicalKeyboardKey.arrowUp);
+          await key(LogicalKeyboardKey.arrowUp);
+          await key(LogicalKeyboardKey.arrowUp);
+          expect(label(), isNot(startsWith('menu')), reason: '↑ ne mène plus au menu');
+          await key(LogicalKeyboardKey.arrowDown);
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(here, isNotNull);
           await key(LogicalKeyboardKey.arrowLeft);
-          expect(label(), 'volet-page-0');
+          expect(label(), 'menu-0');
+          expect(find.text('Films'), findsWidgets, reason: 'les noms s’affichent');
           await key(LogicalKeyboardKey.arrowRight); // → referme, on retrouve sa place
-          expect(label(), isNot(startsWith('volet')));
+          expect(label(), isNot(startsWith('menu')));
           await key(LogicalKeyboardKey.arrowLeft);
           await key(LogicalKeyboardKey.arrowDown);
-          expect(label(), 'volet-page-3');
+          expect(label(), 'menu-3');
           await key(LogicalKeyboardKey.select);
           await settle(tester);
           expect(find.text('Surprends-moi'), findsOneWidget); // Films
           expect(label(), isNot(startsWith('menu')));
           await key(LogicalKeyboardKey.arrowLeft);
+          expect(label(), 'menu-3');
+          await key(LogicalKeyboardKey.arrowDown);
+          expect(label(), 'menu-rayons');
+          await key(LogicalKeyboardKey.select);
+          await settle(tester, 4);
           expect(label(), 'volet-0');
           await key(LogicalKeyboardKey.arrowDown);
           await key(LogicalKeyboardKey.select);
           await settle(tester);
           expect(find.text('Trier'), findsOneWidget);
           expect(label(), isNot(startsWith('volet')));
-          await key(LogicalKeyboardKey.arrowLeft);
+          Shell.openVolet();
+          await settle(tester, 4);
           expect(label(), 'volet-1', reason: 'le rayon ouvert');
           await key(LogicalKeyboardKey.arrowLeft);
-          expect(label(), 'volet-page-3');
-          for (var i = 0; i < 2; i++) {
-            await key(LogicalKeyboardKey.arrowDown);
-          }
-          await key(LogicalKeyboardKey.select); // Direct
+          expect(label(), isNot(startsWith('volet')), reason: '← referme');
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 2));
+        });
+      }
+
+      if (!d.tv) {
+        testWidgets('téléchargements : la page, la fiche, l’icône et le mode sans internet', (tester) async {
+          await setDevice(tester, d);
+          final s = AppState.I, a = s.current!.id;
+          late Directory dir;
+          s.accounts = [s.current!];
+          await tester.runAsync(() async {
+            dir = await Directory.systemTemp.createTemp('utopia_dl');
+            await File('${dir.path}/ok.mkv').writeAsBytes(List.filled(4096, 7));
+            await File('${dir.path}/ep.mkv').writeAsBytes(List.filled(4096, 7));
+            Map<String, Object> x(String key, String etat, Map<String, Object> meta, {String f = 'rien.mkv', int total = 0, String err = '', String titre = 'Film', String sub = ''}) =>
+                {'key': key, 'account': a, 'title': titre, 'sub': sub, 'image': 'test://poster/1', 'ext': 'mkv', 'file': f, 'meta': meta, 'state': etat, 'total': total, 'error': err};
+            await File('${dir.path}/liste.json').writeAsString(jsonEncode({
+              'items': [
+                x('movie:1001', 'done', {'type': 'movie', 'id': 1001}, f: 'ok.mkv', total: 4096, titre: longTitle),
+                x('movie:1002', 'pause', {'type': 'movie', 'id': 1002}, total: 5 << 30),
+                x('movie:1003', 'error', {'type': 'movie', 'id': 1003}, err: 'Plus assez de place sur le téléphone'),
+                x('ep:e2', 'done', {'type': 'episode', 'seriesId': 5001, 'epId': 'e2', 'season': 1, 'ep': 2}, f: 'ep.mkv', total: 4096, titre: 'Série', sub: longTitle),
+                x('ep:e1', 'pause', {'type': 'episode', 'seriesId': 5001, 'epId': 'e1', 'season': 1, 'ep': 1}, titre: 'Série', sub: 'S1 · É1  Pilote'),
+              ]
+            }));
+            Downloads.debugOn = true;
+            Downloads.debugDir = dir;
+            await Downloads.I.init();
+          });
+          addTearDown(() async {
+            s.offline = false;
+            s.accounts = [];
+            await Downloads.I.debugReset();
+            Downloads.debugOn = Downloads.debugDir = null;
+          });
+          await pumpScreen(tester, const DownloadsScreen());
+          expect(find.text('Seulement en Wi-Fi'), findsOneWidget);
+          expect(find.text('Plus assez de place sur le téléphone'), findsOneWidget);
+          await tester.scrollUntilVisible(find.text('2 épisodes'), 200, scrollable: find.byType(Scrollable).first);
+          await tester.scrollUntilVisible(find.text('S1 · É1  Pilote'), 200, scrollable: find.byType(Scrollable).first);
+          await tester.ensureVisible(find.text('S1 · É1  Pilote'));
+          await settle(tester, 2);
+          await tester.longPress(find.text('S1 · É1  Pilote'));
           await settle(tester);
-          expect(find.text('Guide TV'), findsOneWidget);
-          await key(LogicalKeyboardKey.arrowLeft);
-          expect(label(), startsWith('volet-'));
-          expect(find.text('Par thème'), findsOneWidget);
+          expect(find.text('Reprendre'), findsWidgets);
+          expect(find.text('Annuler'), findsOneWidget);
+          for (final (id, etat) in [(1001, 'Téléchargé'), (1002, 'En pause'), (1003, 'Échec'), (1004, 'Télécharger')]) {
+            await pumpScreen(tester, MovieDetailScreen(movie: s.movieById[id]!));
+            expect(find.text(etat), findsOneWidget, reason: '$id');
+          }
+          await pumpScreen(tester, SeriesDetailScreen(series: s.series.firstWhere((x) => x.id == 5001)));
+          expect(find.text('Télécharger la saison'), findsOneWidget);
+          s.offline = true;
+          await tester.pumpWidget(MaterialApp(key: UniqueKey(), theme: buildTheme(), home: const Shell()));
+          await settle(tester);
+          if (!isWide(tester.element(find.byType(Shell)))) {
+            await tester.tap(find.text('Pas de connexion. Regarde tes téléchargements.'));
+          } else {
+            await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('nav-7'))));
+          }
+          await settle(tester);
+          expect(find.byType(DownloadsScreen), findsOneWidget);
           await tester.pumpWidget(const SizedBox());
           await tester.pump(const Duration(seconds: 2));
         });
@@ -930,13 +1004,13 @@ void main() {
             await tester.sendKeyEvent(k);
             await tester.pump(const Duration(milliseconds: 250));
           }
-          // Menu du haut : on touche chaque entrée
+          // Menu : on touche chaque entrée
           for (final i in [1, 2, 3, 4, 5, 6, 0]) {
             final item = find.byKey(ValueKey('nav-$i'));
             await tester.tapAt(tester.getCenter(item));
             await settle(tester, 4);
           }
-          // Retour = menu, puis gauche/droite dans le menu sans « sauter » dans le contenu
+          // Retour = menu, puis haut/bas dans le menu sans « sauter » dans le contenu
           String? label() => FocusManager.instance.primaryFocus?.debugLabel;
           Future<void> key(LogicalKeyboardKey k) async {
             await tester.sendKeyEvent(k);
@@ -946,7 +1020,7 @@ void main() {
           await tester.binding.handlePopRoute();
           await settle(tester, 2);
           expect(label(), 'menu-0');
-          await key(LogicalKeyboardKey.arrowRight);
+          await key(LogicalKeyboardKey.arrowDown);
           expect(label(), 'menu-3');
           await key(LogicalKeyboardKey.select);
           await settle(tester, 4);
@@ -954,11 +1028,15 @@ void main() {
           await tester.binding.handlePopRoute();
           await settle(tester, 2);
           expect(label(), 'menu-3');
-          for (final want in ['menu-4', 'menu-1', 'menu-2', 'menu-5', 'menu-6', 'menu-profil', 'menu-profil']) {
-            await key(LogicalKeyboardKey.arrowRight);
+          for (final want in ['menu-rayons', 'menu-4', 'menu-1', 'menu-2', 'menu-6', 'menu-6']) {
+            await key(LogicalKeyboardKey.arrowDown);
             expect(label(), want);
           }
-          await key(LogicalKeyboardKey.arrowDown);
+          for (final want in ['menu-2', 'menu-1', 'menu-4', 'menu-rayons', 'menu-3', 'menu-0', 'menu-5', 'menu-profil', 'menu-profil']) {
+            await key(LogicalKeyboardKey.arrowUp);
+            expect(label(), want);
+          }
+          await key(LogicalKeyboardKey.arrowRight);
           expect(label(), isNot(startsWith('menu')));
           await settle(tester, 10);
         } else {

@@ -46,6 +46,8 @@ def patch_android():
         '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n'
         '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>\n'
         '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n'
+        '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>\n'
+        '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>\n'
         '    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>\n'
         '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
         '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>\n'
@@ -136,6 +138,8 @@ def patch_android():
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"/>
     </application>''', 1)
+    if ".TelechargeService" not in m:
+        m = m.replace("</application>", '        <service android:name=".TelechargeService" android:exported="false" android:foregroundServiceType="dataSync"/>\n    </application>', 1)
     if ".RappelReceiver" not in m:
         m = m.replace("</application>", '        <receiver android:name=".RappelReceiver" android:exported="false"/>\n    </application>', 1)
     if "android.speech.action.RECOGNIZE_SPEECH" not in m:
@@ -320,6 +324,80 @@ class RappelReceiver : android.content.BroadcastReceiver() {
         fun intent(c: Context, id: Int, title: String?, body: String?): PendingIntent = PendingIntent.getBroadcast(c, id,
             Intent(c, RappelReceiver::class.java).putExtra("id", id).putExtra("title", title).putExtra("body", body),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+}
+
+/** Téléchargement en cours : garde l'appli éveillée en arrière-plan, avec sa progression en notification. */
+class TelechargeService : android.app.Service() {
+    private var veille: android.os.PowerManager.WakeLock? = null
+    private var ondes: WifiManager.WifiLock? = null
+
+    override fun onBind(i: Intent?): android.os.IBinder? = null
+
+    override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
+        val n = notif(this, i?.getStringExtra("title") ?: "UTOPIA", i?.getIntExtra("percent", -1) ?: -1)
+        try {
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NUM, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            else startForeground(NUM, n)
+        } catch (e: Exception) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        actif = true
+        try {
+            if (veille == null) veille = (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "utopia:telechargement").apply { setReferenceCounted(false); acquire(6 * 3600_000L) }
+            @Suppress("DEPRECATION")
+            if (ondes == null) ondes = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "utopia:telechargement").apply { setReferenceCounted(false); acquire() }
+        } catch (e: Exception) {
+        }
+        return START_NOT_STICKY
+    }
+
+    // Android 15 : durée limitée. On s'arrête proprement, le fichier reprendra à la prochaine ouverture.
+    override fun onTimeout(startId: Int, type: Int) = stopSelf()
+    override fun onTaskRemoved(i: Intent?) = stopSelf()
+
+    override fun onDestroy() {
+        actif = false
+        try { veille?.release(); ondes?.release() } catch (e: Exception) {}
+        super.onDestroy()
+    }
+
+    companion object {
+        const val NUM = 7301
+        var actif = false
+
+        fun notif(c: Context, title: String, percent: Int): android.app.Notification {
+            val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
+                android.app.NotificationChannel("telechargements", "Téléchargements", android.app.NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            @Suppress("DEPRECATION")
+            val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, "telechargements") else android.app.Notification.Builder(c)
+            return b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title)
+                .setContentText(if (percent >= 0) "Téléchargement · $percent %" else "Téléchargement en cours")
+                .setProgress(100, maxOf(percent, 0), percent < 0).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).build()
+        }
+
+        fun dis(c: Context, title: String?, percent: Int) {
+            val i = Intent(c, TelechargeService::class.java)
+            if (title == null) {
+                c.stopService(i)
+                return
+            }
+            try {
+                if (actif) (c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).notify(NUM, notif(c, title, percent))
+                else {
+                    i.putExtra("title", title).putExtra("percent", percent)
+                    if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
+                }
+            } catch (e: Exception) {
+                // appli déjà en arrière-plan : Android refuse, le téléchargement continue tant qu'il le permet
+            }
+        }
     }
 }
 
@@ -806,6 +884,21 @@ class MainActivity : FlutterActivity() {
                         RappelReceiver.intent(this, id, call.argument<String>("title"), call.argument<String>("body")))
                     result.success(true)
                 }
+                "arriere" -> result.success(moveTaskToBack(true))
+                "demandeNotif" -> {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                        requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 4344)
+                    result.success(true)
+                }
+                "telecharge" -> {
+                    TelechargeService.dis(applicationContext, call.argument<String>("title"), call.argument<Int>("percent") ?: -1)
+                    result.success(true)
+                }
+                "wifi" -> {
+                    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                    result.success(!cm.isActiveNetworkMetered)
+                }
+                "place" -> result.success(try { android.os.StatFs(filesDir.absolutePath).availableBytes } catch (e: Exception) { null })
                 "notifyCancel" -> {
                     (getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).cancel(RappelReceiver.intent(this, call.argument<Int>("id") ?: 0, null, null))
                     result.success(true)

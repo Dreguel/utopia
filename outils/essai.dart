@@ -12,6 +12,7 @@ import 'package:onde/widgets/intro.dart';
 import 'package:onde/widgets/snow.dart';
 import 'package:onde/widgets/intro_films.dart';
 import 'package:onde/core/app_state.dart';
+import 'package:onde/core/downloads.dart';
 import 'package:onde/core/errors.dart';
 import 'package:onde/core/launcher.dart';
 import 'package:onde/core/look.dart';
@@ -28,6 +29,7 @@ import 'package:onde/widgets/sync_offer.dart';
 import 'package:onde/screens/sync_screen.dart';
 import 'package:onde/player/bedtime.dart';
 import 'package:onde/player/dual_screen.dart';
+import 'package:onde/screens/downloads_screen.dart';
 import 'package:onde/screens/guide_screen.dart';
 import 'package:onde/screens/matches_screen.dart';
 import 'package:onde/screens/teams_screen.dart';
@@ -120,6 +122,8 @@ Map<String, dynamic> _etat() {
     'passe': AppState.I.current?.password ?? '',
     'catalogue': {'films': AppState.I.movieById.length, 'series': AppState.I.seriesById.length, 'chaines': AppState.I.channelById.length},
     'progression': AppState.I.progress,
+    'telecharges': [for (final x in Downloads.I.items) {'cle': x.key, 'etat': x.state.name, 'recu': x.got, 'total': x.total, 'erreur': x.error}],
+    'hors_ligne': AppState.I.offline,
     if (_lecteur != null) 'lecteur': _lecture(_lecteur),
   };
 }
@@ -158,6 +162,8 @@ Future<void> _obeit(String ordre) async {
       Launcher.playEpisode(ctx, serie, infos, infos.seasons[n(2)]!.firstWhere((e) => e.number == n(3)));
     case 'chaine':
       Launcher.playChannels(ctx, s.channelById.values.take(30).toList(), n(1));
+    case 'decodeur':
+      await _lecteur?.chooseDecoder(n(1));
     case 'pause':
       _lecteur?.player.pause();
     case 'aller':
@@ -187,6 +193,8 @@ Future<void> _obeit(String ordre) async {
       for (final m in s.movies.skip(50).take(6)) {
         await s.toggleInList(l, 'movie:${m.id}');
       }
+    case 'telechargements':
+      if (ctx.mounted) openDownloads(ctx);
     case 'fiche':
       if (ctx.mounted) Menus.openMovie(ctx, s.movieById[n(1)]!);
     case 'serie':

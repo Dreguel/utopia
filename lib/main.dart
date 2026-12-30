@@ -10,6 +10,7 @@ import 'widgets/intro.dart';
 import 'widgets/screensaver.dart';
 import 'core/my_videos.dart';
 import 'core/app_state.dart';
+import 'core/downloads.dart';
 import 'core/look.dart';
 import 'core/errors.dart';
 import 'core/fluidity.dart';
@@ -55,6 +56,7 @@ Future<void> main() async {
       ..maximumSize = 1000
       ..maximumSizeBytes = (Native.lowEnd ? 90 : 160) << 20;
     await AppState.I.init();
+    Downloads.I.init();
     MyVideos.I.init(); // en fond : la liste en cache s'affiche tout de suite
     FastPageTransitions.fades = () => AppState.I.fades;
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(

@@ -21,6 +21,7 @@ import '../core/spare.dart';
 import '../core/subs_online.dart';
 import '../core/tmdb.dart' show Tmdb, cleanTitle;
 import '../core/cast.dart';
+import '../core/downloads.dart';
 import '../core/native.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
@@ -34,6 +35,7 @@ import 'audio_out.dart';
 import 'bedtime.dart';
 import 'dual_screen.dart';
 import 'relay.dart';
+import 'smooth.dart';
 import 'thumbs.dart';
 import 'voice.dart';
 import 'tracks.dart';
@@ -279,7 +281,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!PlayerScreen.headless) {
       controller = VideoController(
         player,
-        configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode),
+        configuration: VideoControllerConfiguration(enableHardwareAcceleration: AppState.I.hwDecode, hwdec: _decoder == 1 ? _decoders[1].key : null),
       );
     }
     _configured = _configureNative();
@@ -367,7 +369,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _checkBedtime();
       _checkStall();
     });
-    _thumbTimer = Timer.periodic(const Duration(seconds: 4), (_) => _fillThumbs());
+    _thumbTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      _fillThumbs();
+      _checkSmooth();
+    });
     _saveTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       casting ? _saveCast() : _saveProgress();
       if (casting ? CastController.I.isPlaying : player.state.playing && _loadedOrLive && !player.state.buffering) {
@@ -474,6 +479,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
       'cache-pause-wait': '1.5',
       'demuxer-max-back-bytes': '${32 * 1024 * 1024}',
       ..._subProps(),
+      // Image dessinée au plus simple pour les puces graphiques des TV, et rien d'écrit sur leur mémoire (lente)
+      if (Platform.isAndroid) ...{
+        'cscale': 'bilinear', 'dither-depth': 'no', 'deband': 'no', 'cache-on-disk': 'no', //
+      },
       if (PlayerScreen.headless) ...{'vid': 'auto', 'ao': 'null'},
     };
     for (final e in props.entries) {
@@ -512,7 +521,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       }
       if (st.buffering || !st.playing || st.position <= Duration.zero) continue;
       if (tries++ >= 2) {
-        if (!_useRelay) {
+        if (_local == null && !_useRelay) {
           _recover('Reprise impossible');
           return;
         }
@@ -534,8 +543,22 @@ class _PlayerScreenState extends State<PlayerScreen> {
   static const _near = Duration(seconds: 15);
   static final _refused = RegExp(r'http error [45]\d\d|seek failed|failed to seek', caseSensitive: false);
 
-  String get _url => item.urls[urlIndex % item.urls.length];
-  bool get _useRelay => !isLive && Relay.hosts.contains(Uri.tryParse(_url)?.host);
+  String? _local; // le film est sur le téléphone : pas besoin du serveur
+  bool _held = false;
+
+  /// Lecture en ligne : les téléchargements laissent la connexion. Depuis le téléphone : ils continuent.
+  Future<void> _takeLine() async {
+    if (_local != null) {
+      if (_held) Downloads.I.release();
+      _held = false;
+    } else if (!_held) {
+      _held = true;
+      if (Downloads.I.hold()) await Future<void>.delayed(const Duration(milliseconds: 1200));
+    }
+  }
+
+  String get _url => _local ?? item.urls[urlIndex % item.urls.length];
+  bool get _useRelay => !isLive && _local == null && Relay.hosts.contains(Uri.tryParse(_url)?.host);
 
   void _want(Duration? target) {
     _wanted = target;
@@ -558,11 +581,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
   /// Ouvre le flux, en démarrant directement à la position voulue si besoin.
   Future<void> _openMedia() async {
     final gen = _gen;
+    await _takeLine();
+    if (!mounted || gen != _gen) return;
     var url = _url;
     _dropThumbs();
+    _smooth.reset();
     _relay?.close();
     _relay = null;
-    if (!isLive && Thumbs.single) Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
+    if (!isLive && _local == null && Thumbs.single) Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
     if (_useRelay) {
       try {
         final r = await Relay.start(url, AppState.I.userAgent);
@@ -601,10 +627,70 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   /// Film bien lancé, avec de l'avance : on prépare les aperçus sans que ça se sente.
   void _fillThumbs() {
-    if (casting || _inNative || !_loaded || seekPreview.value != null || !player.state.playing || player.state.buffering) return;
+    if (casting || _inNative || !_loaded || seekPreview.value != null || player.state.buffering) return;
+    // Chaque aperçu fait décoder des images par le processeur : sur une TV, ou si le film perd déjà des
+    // images, on ne les prépare qu'en pause (en avançant, ils arrivent toujours à la demande)
+    if (player.state.playing ? Native.isTv || AppState.I.lite || AppState.I.opt('thumbsHeavy', false) : !Native.isTv) return;
     if (player.state.position < const Duration(seconds: 5) || DateTime.now().difference(_openedAt) < const Duration(seconds: 10)) return;
     if (player.state.buffer - player.state.position < const Duration(seconds: 12)) return;
     _seekThumbs?.fill(player.state.position, player.state.duration);
+  }
+
+  // ---------- Fluidité de l'image
+  final _smooth = Smooth();
+  bool _smoothing = false;
+  double? _lostBefore; // avant d'avoir changé de décodage
+
+  Future<double> _fps() async {
+    for (final k in const ['container-fps', 'estimated-vf-fps']) {
+      final v = double.tryParse(await _prop(k)) ?? 0;
+      if (v > 1 && v < 130) return v;
+    }
+    return 0;
+  }
+
+  /// Compte les images perdues ; si ça saccade, on allège d'abord ce qui tourne à côté, puis on essaie
+  /// l'autre façon de décoder et on garde la meilleure.
+  Future<void> _checkSmooth() async {
+    if (_smoothing || casting || _inNative || !player.state.playing || player.state.buffering || _seekTarget != null) return;
+    _smoothing = true;
+    try {
+      final gen = _gen, vo = int.tryParse(await _prop('frame-drop-count')) ?? 0, dec = int.tryParse(await _prop('decoder-frame-drop-count')) ?? 0;
+      final fps = await _fps();
+      if (!mounted || gen != _gen) return;
+      final before = _lostBefore, bad = _smooth.add(vo + dec, player.state.position, fps);
+      if (!bad) return;
+      final lost = _smooth.lost, how = await _smoothInfo();
+      if (!mounted || gen != _gen) return;
+      _logPicture('saccades : $how (${await _videoInfo()})');
+      if (!Native.isTv && !AppState.I.opt('thumbsHeavy', false)) {
+        unawaited(AppState.I.setOpt('thumbsHeavy', true));
+        return _dropThumbs();
+      }
+      if (!Platform.isAndroid || !AppState.I.hwDecode || _decoder > 1) return;
+      if (before == null && lost > .2) {
+        _lostBefore = lost;
+        _smooth.reset();
+        await _setDecoder(1 - _decoder);
+        unawaited(AppState.I.setOpt('smoothDecoder', _decoder == 1));
+      } else if (before != null && before > 0 && lost > before * .8) {
+        _lostBefore = 0; // pas mieux : on revient, et on n'y touche plus
+        _smooth.reset();
+        await _setDecoder(1 - _decoder);
+        unawaited(AppState.I.setOpt('smoothDecoder', _decoder == 1));
+      }
+    } finally {
+      _smoothing = false;
+    }
+  }
+
+  Future<String> _smoothInfo() async {
+    final fps = await _fps(), hw = await _prop('hwdec-current');
+    return [
+      if (fps > 0) '${fps.toStringAsFixed(fps == fps.roundToDouble() ? 0 : 2).replaceAll('.', ',')} images/s',
+      '${(_smooth.lost * 100).round()} % perdues (pire ${(_smooth.worst * 100).round()} %)',
+      hw.isEmpty || hw == 'no' ? 'sans la puce vidéo' : hw == 'mediacodec-copy' ? 'puce vidéo, compatible' : 'puce vidéo',
+    ].join(' · ');
   }
 
   /// [force] : lecteur UTOPIA, sans rien proposer.
@@ -615,6 +701,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _onlineSub = '';
     if (instead == null) _spareTried.clear();
     _gen++;
+    _local = isLive ? null : Downloads.I.local(item.key);
     _retrying = false;
     urlIndex = 0;
     retries = 0;
@@ -841,7 +928,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
     MapEntry('mediacodec-copy', 'Compatible'),
     MapEntry('no', 'Sans la puce vidéo'),
   ];
-  int _decoder = 0;
+  /// « Compatible » d'office si c'est ce qui a rendu les films fluides sur cet appareil.
+  int _decoder = !Platform.isAndroid || !AppState.I.hwDecode ? 0 : AppState.I.opt('smoothDecoder', false) ? 1 : 0;
   int _blind = 0; // contrôles de suite où le son avance sans aucune image
   Duration _blindPos = Duration.zero;
   bool _pictureChecked = false;
@@ -891,7 +979,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _relay?.close();
     _relay = null;
     var url = _url;
-    if (Thumbs.single || _useRelay) {
+    await _takeLine();
+    if (!mounted) return;
+    if (_local == null && (Thumbs.single || _useRelay)) {
       Relay.hosts.add(Uri.tryParse(url)?.host ?? '');
       try {
         url = (_relay = await Relay.start(url, AppState.I.userAgent)).url;
@@ -943,6 +1033,14 @@ class _PlayerScreenState extends State<PlayerScreen> {
     Navigator.of(context).maybePop();
   }
 
+  /// Choix fait à la main : gardé pour les prochaines vidéos de cet appareil.
+  Future<void> chooseDecoder(int i) async {
+    await AppState.I.setOpt('smoothDecoder', i == 1);
+    _lostBefore = 0; // on ne change plus rien dans son dos
+    _smooth.reset();
+    await _setDecoder(i);
+  }
+
   Future<void> _setDecoder(int i) async {
     _decoder = i;
     _blind = 0;
@@ -970,7 +1068,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     if (!mounted || gen != _gen) return;
     if (seen) {
       _pictureChecked = true;
-      if (_decoder > 0) _logPicture('image retrouvée, décodage « ${_decoders[_decoder].value} » (${await _videoInfo()})');
+      if (_decoder > 0 && _blind > 0) _logPicture('image retrouvée, décodage « ${_decoders[_decoder].value} » (${await _videoInfo()})');
       return;
     }
     if (++_blind < 4) return;
@@ -982,7 +1080,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final info = await _videoInfo();
     if (!mounted || gen != _gen) return;
     // Plus grand que la Full HD : décoder sans la puce figerait l'appareil
-    final last = (int.tryParse(await _prop('track-list/0/demux-w')) ?? 0) > 1920 ? 1 : _decoders.length - 1;
+    final last = (int.tryParse(await _prop('track-list/0/demux-w')) ?? 0) > 1920 ? 1 : 2;
     if (!mounted || gen != _gen) return;
     if (!none && AppState.I.hwDecode && _decoder < last) {
       _logPicture('aucune image ($info), on essaie « ${_decoders[_decoder + 1].value} »');
@@ -1050,11 +1148,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
       _retrying = false;
       return;
     }
+    if (_local != null && retries > 2) _local = null; // fichier abîmé : on repasse par le serveur
     if (item.urls.length > 1 && retries.isEven) urlIndex++;
     var resumeAt = isLive ? null : (player.state.position > Duration.zero ? player.state.position : _lastPos);
     final w = _wanted;
     if (w != null) resumeAt = w;
-    if (!isLive && !_useRelay && (w != null || retries > 1)) {
+    if (!isLive && _local == null && !_useRelay && (w != null || retries > 1)) {
       Relay.hosts.add(Uri.tryParse(_url)?.host ?? '');
       _logResume('$reason, on passe par le relais');
     } else if (w != null && ++_wantedFails >= (_relay?.refused ?? false ? 3 : 6)) {
@@ -1646,7 +1745,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _openFit() async {
     _hideTimer?.cancel();
-    final info = await _videoInfo();
+    final info = '${await _videoInfo()}\n${await _smoothInfo()}';
     if (!mounted) return;
     await showPanel(context, title: "Format de l'image", subtitle: info, sections: [
       PanelSection('', [
@@ -1667,7 +1766,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
               sublabel: const ['La puce vidéo fait tout', 'La puce vidéo, autrement', 'Lit presque tout, mais saccade en 4K'][i],
               icon: Icons.developer_board_rounded,
               selected: i == _decoder,
-              onTap: () => _setDecoder(i),
+              onTap: () => chooseDecoder(i),
             ),
         ]),
     ]);
@@ -2041,6 +2140,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _thumbTimer?.cancel();
     _thumbs?.dispose();
     unawaited(AudioOut.close(player));
+    if (_held) Downloads.I.release();
     _relay?.close();
     rootFocus.dispose();
     playFocus.dispose();

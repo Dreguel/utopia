@@ -218,14 +218,15 @@ class Thumbs {
   Future<Shot?> _grab(Duration at) async {
     var p = _p;
     if (p == null) {
-      if (!solo && !await _room()) {
+      final file = _url.startsWith('file:');
+      if (!file && !solo && !await _room()) {
         // Au prochain film, il passera par le relais et prêtera sa connexion
         _die('connexions déjà toutes utilisées');
         return null;
       }
-      final relay = _shared ?? (_own = await Relay.start(_url, AppState.I.userAgent));
+      final relay = file ? null : _shared ?? (_own = await Relay.start(_url, AppState.I.userAgent));
       if (_disposed) return null;
-      relay.thumbs = true;
+      relay?.thumbs = true;
       p = _p = Player(configuration: const PlayerConfiguration(vo: 'null', bufferSize: 2 * 1024 * 1024));
       // (pas de filtre pour réduire l'image : absent du décodeur Android, la vidéo se fermait aussitôt)
       // Surtout pas « images clés seulement » : le décodeur garde quelques images d'avance avant d'en rendre une,
@@ -242,7 +243,7 @@ class Thumbs {
         } catch (_) {}
       }
       if (!_told) p.stream.error.listen((e) => ErrorLog.add('Aperçu : $e', null, where: 'info'));
-      await p.open(Media(relay.thumbUrl, start: at), play: false);
+      await p.open(Media(relay?.thumbUrl ?? _url, start: at), play: false);
     } else {
       (_shared ?? _own)?.thumbs = true;
       await p.seek(at);
