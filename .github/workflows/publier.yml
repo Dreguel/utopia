@@ -6,6 +6,7 @@ on:
       passage: {description: 'Numéro du passage de dev', required: true}
       notes: {description: 'Nouveautés', required: true}
       cible: {description: 'latest, ou essai pour vérifier ce circuit sans toucher aux appareils', default: latest}
+      iphone_seul: {description: 'Mettre en ligne seulement la version iPhone', type: boolean, default: false}
 permissions:
   contents: write
   actions: read
@@ -18,6 +19,7 @@ env:
 jobs:
   android:
     name: Mise en ligne
+    if: ${{ !inputs.iphone_seul }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -45,6 +47,7 @@ jobs:
   iphone:
     name: IPA iPhone
     needs: android
+    if: ${{ !cancelled() && (needs.android.result == 'success' || inputs.iphone_seul) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
