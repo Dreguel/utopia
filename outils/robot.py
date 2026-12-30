@@ -144,7 +144,7 @@ def e_tri():
     """Films : trier de A à Z et filtrer par note, à la télécommande"""
     ordre('catalogue'); time.sleep(5); photo('tri_0'); verifie('Nouveautés' in textes(), 'lignes absentes')
     if TV:
-        touche('haut', 'haut', pause=1.5); bulle('Tous les rayons'); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('bas', pause=1.5); touche('ok', pause=3); photo('rayon')
+        touche('haut', 'haut', pause=1.5); bulle('Tous les rayons'); verifie('volet' in ou(), f'volet de gauche : {ou()}'); photo('volet'); touche('ok', pause=3); photo('rayon')
         touche('haut', 'haut', pause=1)
         for _ in range(4):
             if 'Trier' in ou(): break

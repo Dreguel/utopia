@@ -857,11 +857,11 @@ void main() {
           expect(at().height, greaterThan(100), reason: 'dans la grille');
           await key(LogicalKeyboardKey.arrowUp);
           await key(LogicalKeyboardKey.arrowUp);
-          expect(find.text('Trier'), findsOneWidget, reason: 'le bouton se déploie');
+          expect(find.text('Tous les rayons'), findsOneWidget, reason: 'le bouton se déploie');
           await key(LogicalKeyboardKey.arrowRight);
           await tester.pump(const Duration(milliseconds: 300));
-          expect(find.text('Filtrer'), findsOneWidget, reason: '→ : le bouton voisin');
-          expect(find.text('Trier'), findsNothing, reason: 'l’autre se replie');
+          expect(find.text('Trier'), findsOneWidget, reason: '→ : le bouton voisin');
+          expect(find.text('Tous les rayons'), findsNothing, reason: 'l’autre se replie');
           await key(LogicalKeyboardKey.arrowDown);
           await key(LogicalKeyboardKey.arrowDown);
           expect(at().height, greaterThan(100));
