@@ -190,7 +190,7 @@ class _ShellState extends State<Shell> {
     if (Shell.backHandler?.call() == true) return;
     final now = DateTime.now();
     if (now.difference(TvLink.phoneBack) < const Duration(seconds: 1)) {
-      if (isWide(context) && !_SideNav.isOpen.value) _TopNav.focusMenu();
+      if (isWide(context) && !_SideNav.isOpen.value) _SideNav.focusMenu();
       return;
     }
     final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
@@ -203,7 +203,7 @@ class _ShellState extends State<Shell> {
       return;
     }
     if (isWide(context)) {
-      if (!_SideNav.isOpen.value) _TopNav.focusMenu();
+      if (!_SideNav.isOpen.value) _SideNav.focusMenu();
     } else if (tab != 0) {
       setState(() {
         tab = 0;

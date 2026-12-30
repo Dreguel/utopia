@@ -5,6 +5,7 @@ import '../core/downloads.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/native.dart';
+import '../core/tmdb.dart';
 import '../core/theme.dart';
 import '../player/player_screen.dart';
 import '../widgets/common.dart';
