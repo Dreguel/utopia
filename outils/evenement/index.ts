@@ -52,7 +52,8 @@ const simple = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
 /** La vidéo de chaque épisode : d'abord un mot du nom (« mot »), sinon le numéro, sinon l'ordre alphabétique. La plus récente gagne. */
 function range(l: Fichier[], eps: { mot?: string }[]): (Fichier | undefined)[] {
   const recents = [...l].sort((a, b) => age(b.quand) - age(a.quand));
-  const duMot = (x: Fichier) => eps.findIndex((e) => e.mot && simple(x.nom).includes(e.mot));
+  // Deux mots possibles (« mae » et « dessinee ») : le plus long, donc le plus précis
+  const duMot = (x: Fichier) => eps.reduce((m, e, i) => e.mot && simple(x.nom).includes(e.mot) && e.mot.length > (eps[m]?.mot?.length ?? 0) ? i : m, -1);
   const out = eps.map((_, i) => recents.find((x) => duMot(x) === i));
   const libres = recents.filter((x) => duMot(x) < 0);
   eps.forEach((_, i) => out[i] ??= libres.find((x) => numero(x.nom) === i + 1));
