@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/event_show.dart';
 import '../core/look.dart';
 import '../core/shelf.dart';
 import '../core/shelves.dart';
@@ -11,6 +12,7 @@ import '../core/models.dart';
 import '../core/sagas.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart' show Tmdb;
+import 'event_screen.dart';
 import '../widgets/common.dart';
 import '../core/launcher.dart';
 import '../widgets/chips.dart';
@@ -325,12 +327,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: AppState.I,
+      listenable: Listenable.merge([AppState.I, EventShow.I]),
       builder: (context, _) {
         // Rayon masqué ou disparu du serveur : retour aux nouveautés
         if (_titleOf(selected).isEmpty) selected = '__recent';
         final wide = isWide(context);
-        final items = _items(), pw = posterWidth(context), side = pageSide(context);
+        final x = EventShow.I;
+        final items = [
+          // La série maison, en tête des nouveautés le temps de sa mise en avant
+          if (x.featured && selected == '__recent' && !_sift.active) _Entry(x.title, x.poster, 0, () => EventScreen.open(context), () => playEvent(context), badge: 'À LA UNE', sub: '${x.episodes.length} épisodes'),
+          ..._items(),
+        ];
+        final pw = posterWidth(context), side = pageSide(context);
         final grid = _sorting && items.isEmpty
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty

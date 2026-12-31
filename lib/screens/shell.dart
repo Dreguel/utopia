@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import '../core/app_state.dart';
+import '../core/event_show.dart';
 import '../core/tv_link.dart';
 import '../core/look.dart';
 import '../core/backup.dart';
@@ -18,6 +19,7 @@ import '../core/native.dart';
 import '../core/theme.dart';
 import '../core/tmdb.dart';
 import '../core/updater.dart';
+import 'event_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/sync_offer.dart';
 import '../widgets/tv_text_field.dart';
@@ -118,6 +120,9 @@ class _ShellState extends State<Shell> {
     return true;
   }
 
+  Timer? _event;
+  bool _telling = false;
+
   Timer? _daily;
   bool _scrolled = false; // la barre du haut devient opaque quand on fait défiler l'accueil
   final _content = FocusNode(debugLabel: 'contenu', canRequestFocus: false, skipTraversal: true);
@@ -154,6 +159,13 @@ class _ShellState extends State<Shell> {
         await Future.delayed(const Duration(seconds: 20));
       }
     });
+    // Série maison qui vient de sortir : annoncée une fois, dès qu'on est sur une page de l'appli
+    _event = Timer.periodic(const Duration(seconds: 5), (t) async {
+      if (_telling || !EventShow.I.featured || !AppState.I.hasCatalog || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      _telling = true;
+      if (await announceEvent(context)) t.cancel();
+      _telling = false;
+    });
     _net = Timer.periodic(const Duration(seconds: 20), (_) => AppState.I.checkOnline());
     // Vérifie s'il existe une nouvelle version (Android uniquement)
     if (Updater.supported && AppState.I.autoUpdate) {
@@ -184,6 +196,7 @@ class _ShellState extends State<Shell> {
 
   @override
   void dispose() {
+    _event?.cancel();
     if (_open == _volet) _open = null;
     if (TvTextField.onLeftEdge == _fieldLeft) TvTextField.onLeftEdge = null;
     _alerts?.cancel();

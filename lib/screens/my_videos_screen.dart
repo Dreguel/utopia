@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
+import '../core/event_show.dart';
 import '../core/launcher.dart';
 import '../core/models.dart';
 import '../core/my_videos.dart';
@@ -9,6 +10,7 @@ import '../player/player_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/item_menu.dart';
 import '../widgets/tv_text_field.dart';
+import 'event_screen.dart';
 
 /// Lance une vidéo perso (reprise automatique comme pour les films du serveur).
 Future<void> playMyVideo(BuildContext context, MyVideo v, {bool fromStart = false}) async {
@@ -107,7 +109,7 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
         ],
       ),
       body: ListenableBuilder(
-        listenable: Listenable.merge([MyVideos.I, AppState.I]),
+        listenable: Listenable.merge([MyVideos.I, AppState.I, EventShow.I]),
         builder: (context, _) {
           final mv = MyVideos.I;
           final list = mv.list;
@@ -164,6 +166,7 @@ class _MyVideosScreenState extends State<MyVideosScreen> {
                 spacing: 14,
                 runSpacing: 18,
                 children: [
+                  if (EventShow.I.out) PosterCard(width: pw, title: EventShow.I.title, image: EventShow.I.poster, onTap: () => EventScreen.open(context)),
                   for (final (i, v) in list.indexed)
                     PosterCard(
                       width: pw,
@@ -194,6 +197,7 @@ double? myVideoProgress(MyVideo v) {
 
 /// Pour « Continuer à regarder » : relance une vidéo perso.
 Future<void> resumeMyVideo(BuildContext context, Map<String, dynamic> meta) async {
+  if (asStr(meta['special']).isNotEmpty) return playEvent(context, asInt(meta['ep']) - 1);
   await MyVideos.I.init();
   final id = asStr(meta['fileId']);
   final v = MyVideos.I.byId(id) ?? MyVideo(id, asStr(meta['title']), title: asStr(meta['title']), poster: asStr(meta['poster']));
