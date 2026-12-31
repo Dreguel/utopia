@@ -97,7 +97,7 @@ void main() {
   });
 
   // (seulement les secondes passées, pas la position exacte : elle avance pendant le test)
-  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0, File? file, Map<int, List<LogicalKeyboardKey>> keys = const {}}) async {
+  Future<int> watch(WidgetTester tester, Mode mode, {int from = 900, int secs = 26, int parasites = 0, int tard = 6, File? file, Map<int, List<LogicalKeyboardKey>> keys = const {}}) async {
     ErrorLog.entries.clear();
     Relay.hosts.clear();
     final server = await serve(file ?? film, mode);
@@ -134,7 +134,7 @@ void main() {
       final player = (tester.state(find.byType(PlayerScreen)) as dynamic).player as Player;
       // (vu sur une TV : environ 3 s après être arrivé au bon endroit)
       if (parasites > 0 && player.state.position.inSeconds >= from - 5) near++;
-      if (near == 6) {
+      if (near == tard) {
         near = 0;
         parasites--;
         await player.seek(Duration.zero);
@@ -176,6 +176,10 @@ void main() {
 
   testWidgets('le moteur vidéo revient à 0 tout seul : on retourne à 15:00', (tester) async {
     expect(await watch(tester, Mode.normal, parasites: 2), inInclusiveRange(903, 960));
+  }, skip: !tools, timeout: limit);
+
+  testWidgets('retour à 0 juste après être arrivé : on retourne à 15:00', (tester) async {
+    expect(await watch(tester, Mode.normal, parasites: 1, tard: 14), inInclusiveRange(903, 960));
   }, skip: !tools, timeout: limit);
 
   testWidgets('serveur à une seule connexion : reprend aussi à 15:00', (tester) async {
