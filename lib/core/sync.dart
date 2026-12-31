@@ -373,7 +373,19 @@ class SyncMerge {
     ];
   }
 
-  static Map<String, dynamic> all(Map? base, Map mine, Map theirs) {
+  /// Tout disparu d'un coup d'un côté (mise à jour ratée, stockage abîmé) : ce n'est pas quelqu'un qui a tout
+  /// retiré, il n'existe aucun bouton pour ça. On oublie la version commune, donc rien n'est effacé.
+  static Map _safe(Map base, Map mine, Map theirs) {
+    bool lost(dynamic had, dynamic a, dynamic b) => (had as dynamic).length >= 8 && ((a as dynamic).isEmpty as bool || (b as dynamic).isEmpty as bool);
+    return {
+      ...base,
+      if (lost(_m(base['p']), _m(mine['p']), _m(theirs['p']))) 'p': const {},
+      if (lost(_l(base['f']), _l(mine['f']), _l(theirs['f']))) 'f': const [],
+    };
+  }
+
+  static Map<String, dynamic> all(Map? common, Map mine, Map theirs) {
+    final base = common == null ? null : _safe(common, mine, theirs);
     // Où en est chaque titre : le plus récent gagne ; retiré d'un côté = retiré, sauf s'il a été relancé depuis
     final bp = _m(base?['p']), mp = _m(mine['p']), tp = _m(theirs['p']), p = <String, dynamic>{};
     for (final k in {...mp.keys, ...tp.keys}) {

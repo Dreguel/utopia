@@ -347,6 +347,15 @@ void main() {
       // Dans l'autre sens, même résultat ; et refaire la fusion ne change plus rien
       expect(SyncMerge.same(SyncMerge.all(SyncMerge.base(m), m, m), m), isTrue);
     });
+    test('un appareil qui a tout perdu ne vide pas les autres', () {
+      final plein = v(p: {for (var i = 0; i < 12; i++) 'm$i': e(5)}, f: [for (var i = 0; i < 9; i++) 'f$i']), base = SyncMerge.base(plein);
+      for (final m in [SyncMerge.all(base, v(), plein), SyncMerge.all(base, plein, v())]) {
+        expect((m['p'] as Map).length, 12);
+        expect((m['f'] as List).length, 9);
+      }
+      // Un seul retrait compte toujours
+      expect((SyncMerge.all(base, v(p: {...plein['p'] as Map}..remove('m3'), f: plein['f'] as List), plein)['p'] as Map).length, 11);
+    });
     test('chiffrement : illisible sans le code, codes propres', () async {
       final r = await Room.open('7KQ2M-X9FTP', 'compte'), autre = await Room.open('7KQ2MX9FTQ', 'compte'), ailleurs = await Room.open('7KQ2MX9FTP', 'autre compte');
       expect(r.id.length, 64);
