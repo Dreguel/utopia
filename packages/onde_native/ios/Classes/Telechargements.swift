@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Network
 import UIKit
@@ -177,7 +178,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         }
         r[k] = ["nom": e["nom"] ?? "wait", "recu": recu, "total": e["total"] ?? 0, "vitesse": vitesse, "pourquoi": e["pourquoi"] ?? ""]
       }
-      f(["etats": r, "sansWifi": self.m.bool(forKey: "dl.wifi") && !self.wifiLa])
+      f(["etats": r, "wifi": self.wifiLa, "sansWifi": self.m.bool(forKey: "dl.wifi") && !self.wifiLa])
     }
   }
 
@@ -216,9 +217,10 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
   }
 
-  private func echec(_ k: String, _ pourquoi: String) {
+  private func echec(_ k: String, _ pourquoi: String, vide: Bool = false) {
     let n = (etats[k]?["rates"] as? Int ?? 0) + 1
-    note(k, n > 7 ? ["nom": "error", "pourquoi": pourquoi, "rates": 0] : ["rates": n])
+    // Rien reçu du tout, deux fois de suite : inutile d'insister, l'appli prend le relais avec son propre moteur
+    note(k, n > (vide ? 1 : 7) ? ["nom": "error", "pourquoi": pourquoi, "rates": 0] : ["rates": n])
   }
 
   func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError error: Error?) {
@@ -231,7 +233,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
       // Appli balayée par l'utilisateur, ou coupure : iOS rend de quoi reprendre là où ça en était
       if let d = e.userInfo[NSURLSessionDownloadTaskResumeData] as? Data { try? d.write(to: reprise(x)) }
       if e.code == NSURLErrorCancelled { if !connu && !pret { return } }
-      else { echec(k, e.code == NSURLErrorTimedOut ? "Le serveur ne répond plus" : "Pas de connexion au serveur") }
+      else { echec(k, (e.code == NSURLErrorTimedOut ? "Le serveur ne répond plus" : "Pas de connexion au serveur") + " (\(e.code))", vide: t.countOfBytesReceived == 0) }
     }
     remplit()
   }
@@ -240,5 +242,56 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     let f = fini
     fini = nil
     DispatchQueue.main.async { f?() }
+  }
+}
+
+/// Le moteur de l'appli télécharge : un son muet la garde éveillée, écran éteint ou autre appli devant.
+final class Eveil: NSObject {
+  static let I = Eveil()
+  private var muet: AVAudioPlayer?
+  private var actif = false
+
+  override init() {
+    super.init()
+    let n = NotificationCenter.default
+    n.addObserver(self, selector: #selector(part), name: UIApplication.willResignActiveNotification, object: nil)
+    n.addObserver(self, selector: #selector(revient), name: UIApplication.didBecomeActiveNotification, object: nil)
+    n.addObserver(self, selector: #selector(coupure(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+  }
+
+  func regle(_ v: Bool) {
+    actif = v
+    if !v { muet?.stop() } else if UIApplication.shared.applicationState != .active { part() }
+  }
+
+  @objc private func part() {
+    guard actif else { return }
+    let s = AVAudioSession.sharedInstance()
+    // (un film regardé en ce moment garde ses propres réglages de son)
+    if s.category != .playback { try? s.setCategory(.playback, options: [.mixWithOthers]) }
+    try? s.setActive(true)
+    if muet == nil { muet = try? AVAudioPlayer(data: Eveil.silence()) }
+    muet?.numberOfLoops = -1
+    muet?.play()
+  }
+
+  @objc private func revient() { muet?.stop() }
+
+  @objc private func coupure(_ n: Notification) {
+    guard let v = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, v == AVAudioSession.InterruptionType.ended.rawValue,
+          UIApplication.shared.applicationState != .active else { return }
+    part()
+  }
+
+  /// Dix secondes de silence (WAV, 8 kHz, 16 bits).
+  private static func silence() -> Data {
+    let n: UInt32 = 160_000
+    var d = Data()
+    func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+    func u16(_ v: UInt16) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+    d.append(contentsOf: Array("RIFF".utf8)); u32(36 + n); d.append(contentsOf: Array("WAVEfmt ".utf8))
+    u32(16); u16(1); u16(1); u32(8000); u32(16000); u16(2); u16(16)
+    d.append(contentsOf: Array("data".utf8)); u32(n); d.append(Data(count: Int(n)))
+    return d
   }
 }
