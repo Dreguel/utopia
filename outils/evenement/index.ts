@@ -11,6 +11,8 @@ const VIDEO = /\.(mkv|mp4|m4v|mov|avi|webm|ts|m2ts|wmv|mpe?g)$/i;
 const texte = (s: string) => s.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
 
 const IMAGE = /\.(jpe?g|png|webp)$/i;
+// (une vidéo envoyée depuis un iPhone peut arriver sans extension : « Maman »)
+const video = (n: string) => VIDEO.test(n) || !/\.[a-z0-9]{2,5}$/i.test(n);
 const vus = new Map<string, { t: number; l: Fichier[] }>();
 async function dossier(id: string): Promise<Fichier[]> {
   const c = vus.get(id);
@@ -23,7 +25,7 @@ async function dossier(id: string): Promise<Fichier[]> {
     const h = await r.text(), l: Fichier[] = [];
     for (const bloc of h.split('id="entry-').slice(1)) {
       const i = bloc.match(/^([\w-]+)"/)?.[1], n = bloc.match(/flip-entry-title">([^<]*)</)?.[1];
-      if (i && n && (VIDEO.test(texte(n)) || IMAGE.test(texte(n)))) l.push({ id: i, nom: texte(n), quand: bloc.match(/flip-entry-last-modified"><div>([^<]*)</)?.[1] ?? "" });
+      if (i && n && !/\/folders\//.test(bloc) && (video(texte(n)) || IMAGE.test(texte(n)))) l.push({ id: i, nom: texte(n), quand: bloc.match(/flip-entry-last-modified"><div>([^<]*)</)?.[1] ?? "" });
     }
     vus.set(id, { t: Date.now(), l });
     return l;
@@ -70,11 +72,14 @@ Deno.serve(async (req) => {
     const essai = u.searchParams.get("essai") === e.essai, debut = +new Date(e.debut), fin = +new Date(e.fin);
     if (Date.now() < debut && !essai) return json({ debut, maintenant: Date.now() });
 
-    const eps = e.episodes as { titre: string; resume?: string; mot?: string }[];
-    const tout = await dossier(e.dossier), fichiers = range(tout.filter((x) => VIDEO.test(x.nom)), eps);
+    const eps = e.episodes as { titre: string; resume?: string; mot?: string; id?: string }[];
+    // Dossier illisible : les fichiers connus (« id » de chaque épisode)
+    const tout = await dossier(e.dossier).catch(() => [] as Fichier[]), videos = tout.filter((x) => video(x.nom));
+    if (!videos.length) console.error("dossier vide ou illisible");
+    const fichiers = videos.length ? range(videos, eps) : eps.map((x) => x.id ? { id: x.id, nom: "", quand: "" } : undefined);
     // Les images sont dans le même dossier : « affiche », « fond », « image 1 », « image 2 ». Le téléphone les a renommées ? `images` donne { "affiche": "id du fichier" }. Sinon, l'aperçu que Drive fait de la vidéo.
     const images = tout.filter((x) => IMAGE.test(x.nom)).sort((a, b) => age(b.quand) - age(a.quand));
-    const choisie = (mot: string) => images.find((x) => ` ${simple(x.nom)} `.includes(` ${mot} `)) ?? images.find((x) => x.id === e.images?.[mot]);
+    const choisie = (mot: string) => images.find((x) => ` ${simple(x.nom)} `.includes(` ${mot} `)) ?? (e.images?.[mot] && (!tout.length || images.some((x) => x.id === e.images[mot])) ? { id: e.images[mot] as string } : undefined);
     const image = (mot: string, secours = 0) => {
       const id = (choisie(mot) ?? fichiers[secours] ?? fichiers.find((x) => x))?.id;
       return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w${mot === "affiche" ? 1000 : 1600}` : "";
