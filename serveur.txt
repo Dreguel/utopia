@@ -1,0 +1,8 @@
+Faux serveur IPTV : http://127.0.0.1:8099  (essai / essai)
+vidéo prête : film
+vidéo prête : episode
+vidéo prête : langues
+vidéo prête : sansimage
+vidéo prête : abime
+vidéo prête : chaine
+vidéo prête : hevc4k
