@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
     };
     return json({
       slug: e.slug, titre: e.titre, resume: e.resume, debut, fin, maintenant: Date.now(),
-      affiche: image("affiche"), fond: image("fond"),
+      affiche: image("affiche"), titree: images.some((x) => ` ${simple(x.nom)} `.includes(" affiche ")), fond: image("fond"),
       episodes: eps.map((x, i) => ({ n: i + 1, titre: x.titre, resume: x.resume ?? "", image: image(`image ${i + 1}`, i), id: fichiers[i]?.id ?? "" })).filter((x) => x.id),
       ...(essai ? { fichiers: tout } : {}),
     });

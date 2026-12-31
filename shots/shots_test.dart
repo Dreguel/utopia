@@ -177,7 +177,7 @@ void main() {
   Future<void> serie() async {
     EventShow.debugFetch = () async => {
           'slug': 't', 'titre': 'Titre de la série', 'resume': 'Le résumé de la série, sur une ou deux lignes, pour voir ce que ça donne à l’écran.', 'fin': DateTime(2100).millisecondsSinceEpoch, //
-          'affiche': AppState.I.movies[3].poster, 'fond': AppState.I.series[1].backdrop,
+          'titree': true, 'affiche': AppState.I.movies[3].poster, 'fond': AppState.I.series[1].backdrop,
           'episodes': [for (var i = 1; i < 3; i++) {'n': i, 'titre': 'Épisode $i', 'image': AppState.I.series[i].backdrop, 'id': 'x$i'}],
         };
     await EventShow.I.load();
@@ -202,6 +202,7 @@ void main() {
       await serie();
       await _shot(t, d, '22_serie_annonce', Builder(builder: (c) => GestureDetector(onTap: () => announceEvent(c), child: const ColoredBox(color: Color(0xFF101014), child: SizedBox.expand()))),
           before: () async {
+        await (await SharedPreferences.getInstance()).remove('eventShow.seen|t');
         await t.tapAt(const Offset(200, 200));
         for (var i = 0; i < 6; i++) {
           await t.pump(const Duration(milliseconds: 300));

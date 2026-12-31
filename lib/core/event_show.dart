@@ -32,6 +32,7 @@ class EventShow extends ChangeNotifier {
   static DateTime Function()? debugNow;
 
   String slug = '', title = '', plot = '', poster = '', backdrop = '';
+  bool posterTitled = false; // le titre est déjà écrit sur l'affiche
   DateTime? end;
   List<EventEpisode> episodes = const [];
   Timer? _timer;
@@ -66,6 +67,7 @@ class EventShow extends ChangeNotifier {
     title = asStr(j['titre']);
     plot = asStr(j['resume']);
     poster = asStr(j['affiche']);
+    posterTitled = j['titree'] == true;
     backdrop = asStr(j['fond']);
     end = asInt(j['fin']) > 0 ? DateTime.fromMillisecondsSinceEpoch(asInt(j['fin'])) : null;
     episodes = eps;

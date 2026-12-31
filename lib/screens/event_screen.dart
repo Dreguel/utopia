@@ -104,34 +104,44 @@ class EventScreen extends StatelessWidget {
               if (x.backdrop.isNotEmpty)
                 Positioned(
                   top: 0,
-                  left: 0,
+                  left: wide ? size.width * .3 : 0, // sur TV l'image est à droite, le texte à gauche
                   right: 0,
-                  height: wide ? size.height : math.min(size.width * .72, size.height * .6),
+                  height: wide ? size.width * .7 * 9 / 16 : math.min(size.width * .72, size.height * .6),
                   child: NetImage(x.backdrop, label: '', cacheWidth: 1280, quiet: true),
                 ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: wide
-                        ? LinearGradient(colors: [C.bg.withValues(alpha: .94), C.bg.withValues(alpha: .7), C.bg.withValues(alpha: .25)], stops: const [0, .5, 1])
-                        : LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.bg.withValues(alpha: .1), C.bg], stops: [0, math.min(.8, size.width * .72 / size.height)]),
+              if (wide)
+                Positioned(
+                  top: 0,
+                  left: size.width * .3 - 1,
+                  right: 0,
+                  height: size.width * .7 * 9 / 16 + 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg.withValues(alpha: .35), C.bg.withValues(alpha: 0)], stops: const [0, .3, .6])),
+                    child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.bg.withValues(alpha: 0), C.bg], stops: const [.55, 1]))),
+                  ),
+                )
+              else
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [C.bg.withValues(alpha: .1), C.bg], stops: [0, math.min(.8, size.width * .72 / size.height)]),
+                    ),
                   ),
                 ),
-              ),
               Positioned.fill(
                 child: ListView(
-                  padding: EdgeInsets.fromLTRB(side, wide ? size.height * .16 : math.min(size.width * .56, size.height * .4), side, 40),
+                  padding: EdgeInsets.fromLTRB(side, wide ? size.height * .1 : math.min(size.width * .56, size.height * .4), side, 40),
                   children: [
                     Text(x.title, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: wide ? 44 : 30, height: 1.06, fontWeight: FontWeight.w900, letterSpacing: -1)),
                     const SizedBox(height: 8),
                     Text('Série UTOPIA · ${x.episodes.length} épisode${x.episodes.length > 1 ? 's' : ''}', style: const TextStyle(color: Color(0xFFD5DAE3), fontSize: 14, fontWeight: FontWeight.w600)),
                     if (x.plot.isNotEmpty) ...[
                       const SizedBox(height: 12),
-                      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: Text(x.plot, style: const TextStyle(color: Color(0xFFC3C9D4), fontSize: 15, height: 1.45))),
+                      ConstrainedBox(constraints: BoxConstraints(maxWidth: wide ? math.min(620, size.width * .46) : 620), child: Text(x.plot, style: const TextStyle(color: Color(0xFFC3C9D4), fontSize: 15, height: 1.45))),
                     ],
                     const SizedBox(height: 18),
                     Align(alignment: Alignment.centerLeft, child: PillButton(label: x.playLabel, icon: Icons.play_arrow_rounded, primary: true, autofocus: true, onTap: () => playEvent(context))),
-                    SizedBox(height: wide ? 30 : 24),
+                    SizedBox(height: wide ? 26 : 24),
                     const Text('Épisodes', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                     const SizedBox(height: 10),
                     Wrap(spacing: 18, runSpacing: 14, children: [
