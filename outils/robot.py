@@ -6,7 +6,7 @@
 L'APK doit être compilé avec -t outils/essai.dart et outils/serveur.py doit tourner sur la même machine.
 Rend un code d'erreur si un essai échoue ; rapport.md et captures dans le dossier de sortie.
 """
-import argparse, json, os, random, subprocess, sys, time, traceback, urllib.error, urllib.request
+import argparse, json, os, random, re, subprocess, sys, time, traceback, urllib.error, urllib.request
 A = argparse.ArgumentParser(); A.add_argument('ecran', choices=['tv', 'tel']); A.add_argument('--touches', type=int, default=250); A.add_argument('--graine', type=int, default=1); A.add_argument('--sortie', default='/tmp/essais'); A.add_argument('--seul', default=''); A.add_argument('--part', default='1/1'); A.add_argument('--port', default='8099')
 O = A.parse_args(); os.makedirs(O.sortie, exist_ok=True)
 P = 'com.dreguel.onde'; TV = O.ecran == 'tv'
@@ -283,7 +283,7 @@ def e_telechargement():
     # Balayée des applis récentes : l'appli est fermée, le service continue
     dossier = 'no_backup/telechargements'; taille = lambda: max([int(x) for x in sh(f"run-as {P} sh -c 'stat -c %s {dossier}/*.mkv {dossier}/*.mp4 2>/dev/null'").split() if x.isdigit()] or [0])
     t = (re.findall(r'Task\{[^}]*#(\d+)[^}]*' + re.escape(P), sh('dumpsys activity recents')) or re.findall(r'taskId=(\d+)[^\n]*' + re.escape(P), sh('am stack list')) or [''])[0]; sh(f'am stack remove {t}'); time.sleep(4); vit = P in sh('dumpsys activity activities | grep -E "ResumedActivity|Hist "'); a = taille(); time.sleep(8); b = taille()
-    verifie(not vit, f'appli pas fermée (tâche {t})'); verifie(a > 0 and b > a + 1_500_000, f'arrêté appli fermée : {a} puis {b}'); lancer(tue=False) if 'tue' in lancer.__code__.co_varnames else lancer()
+    verifie(not vit, f'appli pas fermée (tâche {t})'); verifie(a > 0 and b > a + 1_500_000, f'arrêté appli fermée : {a} puis {b}'); lancer(False)
     e = attendre('la reprise de l’appli', lambda e: e['age'] < 4 and dl(e)['etat'] == 'run', 90); verifie(dl(e)['recu'] >= b, f'reparti en arrière : {b} puis {dl(e)}')
     lancer(); e = attendre('la reprise après fermeture forcée', lambda e: e['age'] < 4 and dl(e)['etat'] == 'run', 90); c = dl(e)['recu']; verifie(c > 1_000_000, f'reparti de zéro : {c}')
     attendre("l'accueil", lambda e: len(e['textes']) > 8, 60); time.sleep(6)
@@ -299,6 +299,12 @@ def e_decodeurs():
         for d in (1, 0): ordre(f'decodeur:{d}'); time.sleep(3); p = etat()['lecteur']['position']; attendre(f'le film {f} avec le décodage {d}', lambda e: joue(e, p + 4), 40); photo(f'decodeur_{f}_{d}')
         fermer(); time.sleep(2)
     return ''
+def e_serie():
+    """La série maison : annoncée, en tête de l'accueil, se lit, et l'épisode 2 suit"""
+    ordre('serie'); time.sleep(9); photo('serie_annonce'); verifie(any('Plus tard' in t for t in textes()), f'pas d’annonce : {textes()[:12]}')
+    if TV: touche('ok', pause=2)
+    else: x = [x for x in etat()['textes'] if x['t'] == 'Regarder'][-1]; sh(f"input tap {x['x']} {x['y']}")
+    attendre('l’épisode 1', lambda e: joue(e, 2), 60); photo('serie_lecture'); d = etat()['lecteur']; ordre(f"aller:{int(d.get('duree', 1500)) - 4}"); time.sleep(12); attendre('l’épisode 2', lambda e: joue(e, 2) and e['lecteur']['position'] < 120, 60); fermer(); time.sleep(3); photo('serie_accueil'); verifie('Série d’essai' in textes(), f'pas sur l’accueil : {textes()[:15]}'); return ''
 def e_match():
     """On regarde quoi ? : la partie se lance (vrai serveur de synchro)"""
     ordre('match'); time.sleep(4); photo('match_0'); t = [x for x in etat()['textes'] if x['t'] == 'Lancer une partie'][0]
@@ -566,7 +572,7 @@ def e_singe():
 ESSAIS = [(n[2:], f) for n, f in list(globals().items()) if n.startswith('e_') and callable(f)]
 ESSAIS.sort(key=lambda e: e[0] in ('profils', 'intro', 'pellicule', 'nouvelan')) # le plus lourd pour le simulateur : en dernier
 # Durée habituelle en secondes (les autres : 30), pour partager le travail à égalité entre les simulateurs
-LONGS = {'endurance': 490, 'telechargement': 260, 'intro': 270, 'v2': 150, 'double_ok': 190, 'apercu': 145, 'deux_boucle': 145, 'themes': 90, 'groot': 85, 'equipes': 75, 'erreur': 60, 'guide': 60, 'accueil': 50, 'profils': 55, 'telephone': 50, 'deux': 50}
+LONGS = {'endurance': 490, 'telechargement': 300, 'intro': 270, 'v2': 150, 'double_ok': 190, 'apercu': 145, 'deux_boucle': 145, 'themes': 90, 'groot': 85, 'equipes': 75, 'erreur': 60, 'guide': 60, 'accueil': 50, 'profils': 55, 'telephone': 50, 'deux': 50}
 def ma_part(noms):
     k, n = map(int, O.part.split('/')); tas = [[0, i, []] for i in range(1, n + 1)]
     for x in sorted(noms, key=lambda x: -(LONGS.get(x, 30) if x != 'singe' else 1.6 * O.touches)):

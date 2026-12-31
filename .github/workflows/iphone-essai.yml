@@ -1,0 +1,36 @@
+# Transfert en arrière-plan sur un iPhone simulé : appli cachée, puis fermée par le système.
+name: Essai iPhone
+on:
+  push:
+    branches: [essais-iphone]
+permissions:
+  contents: read
+jobs:
+  essai:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: |
+          flutter create --platforms=ios --org com.dreguel --project-name onde .
+          python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
+          python3 tool/patch_platforms.py
+          flutter pub get
+          flutter build ios --simulator --debug -t outils/essai_ios.dart
+      - name: Essai
+        run: |
+          D=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}'); xcrun simctl boot $D; xcrun simctl bootstatus $D -b >/dev/null
+          python3 outils/serveur_ios.py > j.txt 2>&1 & sleep 1
+          APP=$(find build/ios/iphonesimulator -maxdepth 1 -name '*.app' | head -1); ID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+          xcrun simctl install $D "$APP"; xcrun simctl launch $D $ID
+          sleep 22; echo "== $(tail -1 j.txt | cut -c1-6) : appli cachée" >> j.txt; xcrun simctl launch $D com.apple.Preferences; sleep 45
+          echo '== appli rouverte' >> j.txt; xcrun simctl launch $D $ID; sleep 25
+          DATA=$(xcrun simctl get_app_container $D $ID data); cat j.txt | cut -c1-420
+          python3 - "$DATA" <<'P'
+          import glob, sys, os
+          for k, n in (('a', 24000000), ('b', 6000000), ('c', 9000000)):
+              f = glob.glob(sys.argv[1] + f'/**/{k}.mkv', recursive=True); d = open(f[0], 'rb').read() if f else b''
+              print(k, len(d), 'ENTIER' if len(d) == n and d == bytes((i * 31 + i // 7) & 255 for i in range(n)) else 'FAUX')
+          P
