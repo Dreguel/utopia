@@ -14,6 +14,7 @@ import 'package:onde/widgets/intro_films.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/downloads.dart';
 import 'package:onde/core/errors.dart';
+import 'package:onde/core/event_show.dart';
 import 'package:onde/core/launcher.dart';
 import 'package:onde/core/look.dart';
 import 'package:onde/core/models.dart';
@@ -193,6 +194,14 @@ Future<void> _obeit(String ordre) async {
       for (final m in s.movies.skip(50).take(6)) {
         await s.toggleInList(l, 'movie:${m.id}');
       }
+    case 'serie':
+      final f = s.movieById[1]!, g = s.movieById[6]!;
+      EventShow.debugFetch = () async => {
+            'slug': 'essai', 'titre': 'Série d’essai', 'resume': 'Deux vidéos pour vérifier.', 'fin': DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch, //
+            'affiche': f.poster, 'fond': f.poster,
+            'episodes': [for (final (i, m) in [f, g].indexed) {'n': i + 1, 'titre': 'Épisode ${i + 1}', 'image': m.poster, 'id': s.api!.movieUrls(m.id, m.extension).first}],
+          };
+      await EventShow.I.load();
     case 'telechargements':
       if (ctx.mounted) openDownloads(ctx);
     case 'fiche':

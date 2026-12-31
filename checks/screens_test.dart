@@ -30,6 +30,8 @@ import 'package:onde/core/teams.dart';
 import 'package:onde/screens/matches_screen.dart';
 import 'package:onde/screens/teams_screen.dart';
 import 'package:onde/core/downloads.dart';
+import 'package:onde/core/event_show.dart';
+import 'package:onde/screens/event_screen.dart';
 import 'package:onde/screens/details_screens.dart';
 import 'package:onde/screens/downloads_screen.dart';
 import 'package:onde/screens/home_screen.dart';
@@ -927,6 +929,64 @@ void main() {
           await tester.pump(const Duration(seconds: 2));
         });
       }
+
+      testWidgets('série maison : en avant partout, puis rangée une fois la date passée', (tester) async {
+        await setDevice(tester, d);
+        SharedPreferences.setMockInitialValues({});
+        final end = DateTime(2027, 1, 3, 23);
+        var now = DateTime(2026, 12, 31, 13, 59);
+        Map eps(String id) => {
+              'slug': 't', 'titre': longTitle, 'resume': longTitle, 'fin': end.millisecondsSinceEpoch, 'affiche': 'test://poster/1', 'fond': 'test://poster/2', //
+              'episodes': [for (var i = 1; i < 3; i++) {'n': i, 'titre': 'Épisode $i', 'resume': longTitle, 'image': 'test://poster/3', 'id': '$id$i'}],
+            };
+        var answer = <dynamic, dynamic>{'debut': DateTime(2026, 12, 31, 14).millisecondsSinceEpoch};
+        EventShow.debugNow = () => now;
+        EventShow.debugFetch = () async => answer;
+        addTearDown(() async {
+          answer = {};
+          await EventShow.I.load();
+          EventShow.debugFetch = null;
+          EventShow.debugNow = null;
+        });
+        await EventShow.I.start();
+        expect(EventShow.I.out, isFalse);
+        await pumpScreen(tester, const HomeScreen());
+        expect(find.text('Épisode 1'), findsNothing);
+        // 14 h : elle arrive, appli ouverte
+        now = DateTime(2026, 12, 31, 14, 0, 1);
+        answer = eps('a');
+        await EventShow.I.load();
+        await settle(tester);
+        expect(EventShow.I.featured, isTrue);
+        expect(find.text(longTitle), findsWidgets);
+        // Vidéo remplacée : la nouvelle, sans perdre l'endroit où on en était
+        final k = EventShow.I.playlist.first.key;
+        answer = eps('b');
+        await EventShow.I.load();
+        expect(EventShow.I.playlist.first.urls.first, contains('id=b1'));
+        expect(EventShow.I.playlist.first.key, k);
+        await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.series));
+        expect(find.text('À LA UNE'), findsOneWidget);
+        await pumpScreen(tester, const EventScreen());
+        expect(find.text('Série UTOPIA · 2 épisodes'), findsOneWidget);
+        // L'annonce : une seule fois
+        await pumpScreen(tester, Builder(builder: (c) => TextButton(onPressed: () => announceEvent(c), child: const Text('annonce'))));
+        await tester.tap(find.text('annonce'));
+        await settle(tester);
+        expect(find.text('Plus tard'), findsOneWidget);
+        await tester.ensureVisible(find.text('Plus tard'));
+        await tester.tap(find.text('Plus tard'));
+        await settle(tester);
+        await tester.tap(find.text('annonce'));
+        await settle(tester);
+        expect(find.text('Plus tard'), findsNothing);
+        // Après le 3 janvier à 23 h : toujours là, mais plus mise en avant
+        now = end.add(const Duration(seconds: 1));
+        expect(EventShow.I.out, isTrue);
+        expect(EventShow.I.featured, isFalse);
+        await pumpScreen(tester, const CatalogScreen(kind: CatalogKind.series));
+        expect(find.text('À LA UNE'), findsNothing);
+      });
 
       if (!d.tv) {
         testWidgets('téléchargements : la page, la fiche, l’icône et le mode sans internet', (tester) async {

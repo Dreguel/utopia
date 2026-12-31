@@ -504,12 +504,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final loop = ++_resumeLoop;
     final deadline = DateTime.now().add(const Duration(seconds: 90));
     var tries = 0, bounced = 0;
+    DateTime? arrived;
     while (DateTime.now().isBefore(deadline)) {
       _ignoreJumpUntil = DateTime.now().add(const Duration(seconds: 10));
       await Future.delayed(const Duration(milliseconds: 300));
       if (!mounted || gen != _gen || casting || loop != _resumeLoop) return;
       final st = player.state;
       if (_wanted == null) {
+        // Arrivé, mais le moteur peut encore retomber à 0 juste après : on surveille 15 s de plus
+        // (un saut demandé à la main arrête cette boucle)
+        final since = arrived ??= DateTime.now();
+        if (DateTime.now().difference(since) < const Duration(seconds: 15)) {
+          if (bounced < 5 && target > _near * 2 && st.playing && st.position < _near) {
+            bounced++;
+            arrived = null;
+            _want(target);
+            _protect = target;
+            await player.seek(target);
+            await Future.delayed(const Duration(seconds: 1));
+          }
+          continue;
+        }
         final how = [if (bounced > 0) 'retour à 0 corrigé $bounced fois', if (_useRelay) 'par le relais'].join(', ');
         return _logResume('OK à ${fmtDuration(st.position)}${how.isEmpty ? '' : ' ($how)'}');
       }

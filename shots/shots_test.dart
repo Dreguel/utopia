@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:onde/core/event_show.dart';
+import 'package:onde/screens/event_screen.dart';
 import 'package:onde/core/app_state.dart';
 import 'package:onde/core/native.dart';
 import 'package:onde/core/look.dart';
@@ -172,6 +174,42 @@ void main() {
       before: () => keys(t, [LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowLeft])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV direct', (t) => _shot(t, tv, '3_direct', const LiveScreen()));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV films', (t) => _shot(t, tv, '4_films', const CatalogScreen(kind: CatalogKind.movies)));
+  Future<void> serie() async {
+    EventShow.debugFetch = () async => {
+          'slug': 't', 'titre': 'Titre de la série', 'resume': 'Le résumé de la série, sur une ou deux lignes, pour voir ce que ça donne à l’écran.', 'fin': DateTime(2100).millisecondsSinceEpoch, //
+          'titree': true, 'affiche': AppState.I.movies[3].poster, 'fond': AppState.I.series[1].backdrop,
+          'episodes': [for (var i = 1; i < 3; i++) {'n': i, 'titre': 'Épisode $i', 'image': AppState.I.series[i].backdrop, 'id': 'x$i'}],
+        };
+    await EventShow.I.load();
+    addTearDown(() async {
+      EventShow.debugFetch = () async => {};
+      await EventShow.I.load();
+      EventShow.debugFetch = null;
+    });
+  }
+
+  for (final d in [tv, phone]) {
+    final q = d.name;
+    testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'série maison accueil $q', (t) async {
+      await serie();
+      await _shot(t, d, '20_serie_accueil', const HomeScreen());
+    });
+    testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'série maison fiche $q', (t) async {
+      await serie();
+      await _shot(t, d, '21_serie_fiche', const EventScreen());
+    });
+    testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'série maison annonce $q', (t) async {
+      await serie();
+      await _shot(t, d, '22_serie_annonce', Builder(builder: (c) => GestureDetector(onTap: () => announceEvent(c), child: const ColoredBox(color: Color(0xFF101014), child: SizedBox.expand()))),
+          before: () async {
+        await (await SharedPreferences.getInstance()).remove('eventShow.seen|t');
+        await t.tapAt(const Offset(200, 200));
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 300));
+        }
+      });
+    });
+  }
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV films, bouton déployé', (t) => _shot(t, tv, '4b_films_bouton', const CatalogScreen(kind: CatalogKind.movies),
       before: () => keys(t, [LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowRight])));
   testWidgets(timeout: const Timeout(Duration(seconds: 90)), 'TV série', (t) => _shot(t, tv, '5_serie',

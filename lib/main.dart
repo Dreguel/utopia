@@ -13,6 +13,7 @@ import 'core/app_state.dart';
 import 'core/downloads.dart';
 import 'core/look.dart';
 import 'core/errors.dart';
+import 'core/event_show.dart';
 import 'core/fluidity.dart';
 import 'core/native.dart';
 import 'core/reminders.dart';
@@ -70,6 +71,7 @@ Future<void> main() async {
       ..onDue = showDue
       ..start();
     TeamWatch.I.start();
+    EventShow.I.start(); // en fond
     if (Native.isTv) TvLink.listen(); // films envoyés depuis le téléphone
     // Thème de Noël : arrive et repart tout seul, même si l'appli reste ouverte à minuit
     Timer.periodic(const Duration(minutes: 5), (_) => AppState.I.checkSeason());

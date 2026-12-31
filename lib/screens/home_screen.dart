@@ -8,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/errors.dart';
+import '../core/event_show.dart';
 import '../core/genres.dart';
 import '../core/tmdb.dart';
 import '../core/launcher.dart';
@@ -22,6 +23,7 @@ import '../core/mcu.dart';
 import '../core/team_watch.dart';
 import '../core/theme.dart';
 import '../core/watch_log.dart';
+import 'event_screen.dart';
 import 'match_screen.dart';
 import 'matches_screen.dart';
 import 'quiz_screen.dart';
@@ -87,6 +89,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     return Shell.toMenu();
   }
+
+  String _eventShown = ''; // série maison déjà montrée en grand
 
   int _version = -1;
   Map<int, Series> _seriesById = {};
@@ -208,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final wideH = wideW * 9 / 16 + 22;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([s, Platforms.I, TeamWatch.I]),
+      listenable: Listenable.merge([s, Platforms.I, TeamWatch.I, EventShow.I]),
       builder: (context, _) {
         _compute();
         Platforms.I.ensure();
@@ -265,7 +269,9 @@ class _HomeScreenState extends State<HomeScreen> {
             if (_seriesById[id] != null && s.hasNewEpisodes(_seriesById[id]!)) _seriesById[id]!
         ];
         // Première ligne affichée = celle qui reçoit le focus au lancement (TV)
+        final event = EventShow.I;
         final order = <String, int>{
+          'special': event.featured ? event.episodes.length : 0, // toujours tout en haut
           'continue': show('continue') ? cont.length : 0,
           'teams': show('teams') ? TeamWatch.I.today.length : 0,
           'year': year == null ? 0 : 1,
@@ -356,6 +362,24 @@ class _HomeScreenState extends State<HomeScreen> {
             );
 
         final rails = <Widget>[
+            Rail(
+              title: event.title,
+              group: 'special',
+              count: event.featured ? event.episodes.length : 0,
+              itemWidth: wideW * 1.25,
+              height: wideW * 1.25 * 9 / 16 + 22,
+              builder: (_, i) => WideCard(
+                width: wideW * 1.25,
+                scrollAlignment: align,
+                autofocus: first('special', i),
+                onFocus: spotOn(_Spot.event),
+                title: event.episodes[i].title,
+                image: event.episodes[i].image.isNotEmpty ? event.episodes[i].image : event.backdrop,
+                progress: event.progress(event.episodes[i]),
+                onTap: () => playEvent(context, i),
+                onLongPress: () => EventScreen.open(context),
+              ),
+            ),
             Rail(
               title: 'Continuer à regarder',
               group: 'continue',
@@ -581,6 +605,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // Ordre des rubriques choisi dans Personnalisation > Accueil (tri stable)
         final railOrder = Look.cur.railOrder;
         int rank(Widget w) {
+          if (w is Rail && w.group == 'special') return -1;
           final r = railOrder.indexOf(w is Rail ? groupOf(w.group) : '');
           return r < 0 ? railOrder.length : r;
         }
@@ -595,7 +620,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ..addAll(indexed.map((e) => e.$2));
 
         if (wide) {
-          if (_spot.value == null && heroes.isNotEmpty) {
+          if (event.featured && _eventShown != event.slug) {
+            _eventShown = event.slug;
+            Future.microtask(() {
+              if (mounted) _showSpot(_Spot.event());
+            });
+          } else if (_spot.value == null && !event.featured && heroes.isNotEmpty) {
             final h = heroes.first;
             final sp = h is Movie ? _Spot.movie(h) : _Spot.series(h as Series);
             // (jamais pendant la construction : la bannière déjà affichée planterait)
@@ -632,8 +662,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            if (heroes.isNotEmpty) _HeroCarousel(items: heroes),
-            if (heroes.isEmpty) SizedBox(height: MediaQuery.paddingOf(context).top + 64),
+            if (heroes.isNotEmpty || event.featured) _HeroCarousel(key: ValueKey(event.featured), items: [if (event.featured) event, ...heroes]) else SizedBox(height: MediaQuery.paddingOf(context).top + 64),
             for (final (i, r) in rails.cast<Rail>().indexed) KeyedSubtree(key: ValueKey('${r.title}#${rails.take(i).cast<Rail>().where((x) => x.title == r.title).length}'), child: r),
           ],
         );
@@ -768,6 +797,21 @@ class _Spot {
       meta: [if (asStr(m['sub']).isNotEmpty) asStr(m['sub']), 'Reste ${fmtDuration(Duration(seconds: math.max(0, dur - pos)))}']
           .join('   ·   '),
       progress: pos / dur,
+    );
+  }
+
+  factory _Spot.event() {
+    final x = EventShow.I;
+    return _Spot(
+      play: playEvent,
+      info: EventScreen.open,
+      playLabel: x.playLabel,
+      kicker: 'NOUVEAU',
+      title: x.title,
+      image: x.backdrop.isNotEmpty ? x.backdrop : x.poster,
+      landscape: x.backdrop.isNotEmpty,
+      meta: 'Nouveau   ·   ${x.episodes.length} épisodes',
+      plot: x.plot,
     );
   }
 
@@ -1158,7 +1202,7 @@ Future<void> _manageSheet(
 /// Grande affiche qui change toute seule (pause dès qu'on navigue dessus).
 class _HeroCarousel extends StatefulWidget {
   final List<Object> items;
-  const _HeroCarousel({required this.items});
+  const _HeroCarousel({super.key, required this.items});
 
   @override
   State<_HeroCarousel> createState() => _HeroCarouselState();
@@ -1206,8 +1250,10 @@ class _HeroCarouselState extends State<_HeroCarousel> {
               onOpen: () {
                 if (item is Movie) Menus.openMovie(context, item);
                 if (item is Series) Menus.openSeries(context, item);
+                if (item is EventShow) EventScreen.open(context);
               },
               onPlay: () {
+                if (item is EventShow) playEvent(context);
                 if (item is Movie) Launcher.playMovie(context, item);
                 if (item is Series) Menus.openSeries(context, item);
               },
@@ -1252,7 +1298,13 @@ class _Hero extends StatelessWidget {
     final size = MediaQuery.sizeOf(context);
     String title = '', image = '', meta = '';
     var isMovie = false;
-    if (item is Movie) {
+    if (item is EventShow) {
+      final x = item as EventShow;
+      isMovie = true; // « Lecture » lance directement
+      title = x.title;
+      image = x.poster.isNotEmpty ? x.poster : x.backdrop;
+      meta = 'Nouveau  ·  ${x.episodes.length} épisodes';
+    } else if (item is Movie) {
       final m = item as Movie;
       isMovie = true;
       title = showTitle(m.name);
@@ -1321,13 +1373,14 @@ class _Hero extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -0.5),
-                            ),
+                            if (!(item is EventShow && EventShow.I.posterTitled))
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, height: 1.05, letterSpacing: -0.5),
+                              ),
                             const SizedBox(height: 6),
                             Text(meta,
                                 maxLines: 1,

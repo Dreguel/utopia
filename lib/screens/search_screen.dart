@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/my_videos.dart';
 import 'my_videos_screen.dart';
 import '../core/app_state.dart';
+import '../core/event_show.dart';
 import '../core/look.dart';
 import '../core/badges.dart';
 import '../core/launcher.dart';
@@ -13,6 +14,7 @@ import '../core/models.dart';
 import '../core/shelves.dart';
 import '../core/native.dart';
 import '../core/theme.dart';
+import 'event_screen.dart';
 import '../widgets/common.dart';
 import '../widgets/tv_tile.dart';
 import '../widgets/tv_text_field.dart';
@@ -87,6 +89,8 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  bool _event = false; // la série maison correspond
+
   void _onChanged(String v) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () => _run(v));
@@ -150,6 +154,7 @@ class _SearchScreenState extends State<SearchScreen> {
       ch = [for (final g in LiveShelves.groupsOf(find(s.channels, _SearchIndex.ch, 40))) g.main];
       mv = find(s.movies, _SearchIndex.mv, 60);
       sr = find(s.series, _SearchIndex.sr, 60);
+      _event = EventShow.I.out && words.isNotEmpty && words.every('${fold(EventShow.I.title)} utopia'.contains);
       // Tes films à toi (Google Drive) : titre trouvé et nom du fichier
       mine = [
         for (final v in MyVideos.I.list)
@@ -224,7 +229,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Expanded(
             child: query.isEmpty
                 ? _History(onPick: _useHistory)
-                : (ch.isEmpty && mv.isEmpty && sr.isEmpty && mine.isEmpty)
+                : (ch.isEmpty && mv.isEmpty && sr.isEmpty && mine.isEmpty && !_event)
                     ? const EmptyState(Icons.search_off_rounded, 'Aucun résultat.')
                     : ListView(
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -289,13 +294,19 @@ class _SearchScreenState extends State<SearchScreen> {
                             },
                           ),
                           Rail(
-                            title: 'Séries (${sr.length})',
-                            count: sr.length,
+                            title: 'Séries (${sr.length + (_event ? 1 : 0)})',
+                            count: sr.length + (_event ? 1 : 0),
                             itemWidth: pw,
                             height: posterH,
-                            builder: (_, i) => PosterCard(
+                            builder: (_, k) {
+                              if (_event && k == 0) {
+                                final x = EventShow.I;
+                                return PosterCard(width: pw, autofocus: wide && ch.isEmpty && mv.isEmpty && mine.isEmpty, title: x.title, image: x.poster, sub: '${x.episodes.length} épisodes', onTap: () => EventScreen.open(context));
+                              }
+                              final i = _event ? k - 1 : k;
+                              return PosterCard(
                               width: pw,
-                              autofocus: wide && i == 0 && ch.isEmpty && mv.isEmpty && mine.isEmpty,
+                              autofocus: wide && k == 0 && ch.isEmpty && mv.isEmpty && mine.isEmpty,
                               title: sr[i].name,
                               image: sr[i].poster,
                               sub: posterNote(sr[i].year, sr[i].rating),
@@ -305,7 +316,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                 Menus.openSeries(context, sr[i]);
                               },
                               onLongPress: () => Menus.series(context, sr[i]),
-                            ),
+                            );
+                            },
                           ),
                           const SizedBox(height: 40),
                         ],
