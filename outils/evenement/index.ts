@@ -72,9 +72,11 @@ Deno.serve(async (req) => {
     const essai = u.searchParams.get("essai") === e.essai, debut = +new Date(e.debut), fin = +new Date(e.fin);
     if (Date.now() < debut && !essai) return json({ debut, maintenant: Date.now() });
 
-    const eps = e.episodes as { titre: string; resume?: string; mot?: string; id?: string }[];
+    const eps = e.episodes as { titre: string; resume?: string; mot?: string; id?: string; sauf?: string }[];
+    // « sauf » : un fichier qui se lit mal ; l'épisode attend le prochain qui portera son nom
+    const mauvais = new Set(eps.map((x) => x.sauf).filter(Boolean));
     // Dossier illisible : les fichiers connus (« id » de chaque épisode)
-    const tout = await dossier(e.dossier).catch(() => [] as Fichier[]), videos = tout.filter((x) => video(x.nom));
+    const tout = await dossier(e.dossier).catch(() => [] as Fichier[]), videos = tout.filter((x) => video(x.nom) && !mauvais.has(x.id));
     if (!videos.length) console.error("dossier vide ou illisible");
     const fichiers = videos.length ? range(videos, eps) : eps.map((x) => x.id ? { id: x.id, nom: "", quand: "" } : undefined);
     // Les images sont dans le même dossier : « affiche », « fond », « image 1 », « image 2 ». Le téléphone les a renommées ? `images` donne { "affiche": "id du fichier" }. Sinon, l'aperçu que Drive fait de la vidéo.
