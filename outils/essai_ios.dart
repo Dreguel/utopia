@@ -29,7 +29,7 @@ Future<void> main() async {
 
   Future<bool> file(List<String> l, {bool pause = false}) => Native.dlQueue([for (final k in l) x(k)], ua: 'essai', wifi: false, pause: pause);
   await dis('ouverture $n : ${(await Native.dlState())['etats']}');
-  if (n >= 2) {
+  if (n >= 1) {
     // Un serveur que la session d'iOS n'arrive pas à joindre : le moteur de l'appli doit prendre le relais, et tenir appli cachée
     final a = Account(name: 'essai', server: base, username: 'u', password: 'p');
     AppState.I.accounts = [a];
