@@ -540,7 +540,8 @@ object Moteur {
             val long = k.getHeaderField("Content-Length")?.toLongOrNull() ?: -1
             val total = k.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()?.takeIf { suite } ?: if (long > 0) long + recu else 0
             if (total > 0) e.total = total
-            if (f.parentFile!!.usableSpace < (if (e.total > 0) e.total - recu else 0) + RESERVE) return "place"
+            val besoin = RESERVE + (if (e.total > 0) e.total - recu else 0L)
+            if (f.parentFile!!.usableSpace < besoin) return "place"
             java.io.FileOutputStream(f, suite).use { out ->
                 val b = ByteArray(128 * 1024)
                 var vu = System.currentTimeMillis()
