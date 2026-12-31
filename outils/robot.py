@@ -280,6 +280,11 @@ def e_telechargement():
     attendre('le début du téléchargement', lambda e: dl(e)['etat'] == 'run' and dl(e)['recu'] > 1_000_000, 40); photo('dl_en_cours'); ordre('telechargements'); time.sleep(4); photo('dl_page')
     sh('input keyevent 3'); time.sleep(3); a = dl()['recu']; n = sh(f'dumpsys notification --noredact | grep -A25 "pkg={P}" | grep -m2 -E "android.t(itle|ext)="'); sh('cmd statusbar expand-notifications'); time.sleep(2); photo('dl_notif'); sh('cmd statusbar collapse'); time.sleep(12); b = dl()['recu']
     verifie(b > a + 2_000_000, f"arrêté en arrière-plan : {a} puis {b}"); verifie('Essai film normal' in n, f'pas de notification : {n}')
+    # Balayée des applis récentes : l'appli est fermée, le service continue
+    dossier = 'no_backup/telechargements'; taille = lambda: max([int(x) for x in sh(f"run-as {P} sh -c 'stat -c %s {dossier}/*.mkv {dossier}/*.mp4 2>/dev/null'").split() if x.isdigit()] or [0])
+    t = (re.findall(r'Task\{[^}]*#(\d+)[^}]*' + re.escape(P), sh('dumpsys activity recents')) or re.findall(r'taskId=(\d+)[^\n]*' + re.escape(P), sh('am stack list')) or [''])[0]; sh(f'am stack remove {t}'); time.sleep(4); vit = P in sh('dumpsys activity activities | grep -E "ResumedActivity|Hist "'); a = taille(); time.sleep(8); b = taille()
+    verifie(not vit, f'appli pas fermée (tâche {t})'); verifie(a > 0 and b > a + 1_500_000, f'arrêté appli fermée : {a} puis {b}'); lancer(tue=False) if 'tue' in lancer.__code__.co_varnames else lancer()
+    e = attendre('la reprise de l’appli', lambda e: e['age'] < 4 and dl(e)['etat'] == 'run', 90); verifie(dl(e)['recu'] >= b, f'reparti en arrière : {b} puis {dl(e)}')
     lancer(); e = attendre('la reprise après fermeture forcée', lambda e: e['age'] < 4 and dl(e)['etat'] == 'run', 90); c = dl(e)['recu']; verifie(c > 1_000_000, f'reparti de zéro : {c}')
     attendre("l'accueil", lambda e: len(e['textes']) > 8, 60); time.sleep(6)
     ordre('film:6'); attendre('un autre film en ligne', lambda e: joue(e, 2), 90); time.sleep(3); x = dl(); time.sleep(5); y = dl(); verifie(x['recu'] == y['recu'], f'télécharge pendant un film en ligne : {x} {y}'); fermer(); mode('normal')

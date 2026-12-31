@@ -327,7 +327,262 @@ class RappelReceiver : android.content.BroadcastReceiver() {
     }
 }
 
-/** Téléchargement en cours : garde l'appli éveillée en arrière-plan, avec sa progression en notification. */
+/**
+ * Le transfert des téléchargements, sans l'appli : le service continue la file même une fois l'appli fermée.
+ * L'appli lui donne la file (« file ») et vient lire où il en est (« etat »). Un seul fichier à la fois.
+ */
+object Moteur {
+    class Element(val cle: String, val fichier: String, val urls: List<String>, val titre: String)
+    class Etat(var nom: String = "wait", var recu: Long = 0, var total: Long = 0, var vitesse: Double = 0.0, var pourquoi: String = "")
+
+    private const val RESERVE = 300L * 1024 * 1024
+    private var file = listOf<Element>()
+    private val etats = HashMap<String, Etat>()
+    private var ua = ""
+    private var wifi = true
+    @Volatile private var pause = false
+    @Volatile private var sansWifi = false
+    @Volatile private var conn: java.net.HttpURLConnection? = null
+    @Volatile private var enCours: String? = null
+    private var fil: Thread? = null
+    private var lu = false
+
+    fun dossier(c: Context) = File(c.noBackupFilesDir, "telechargements").apply { mkdirs() }
+    // (à l'abri dans l'appli, hors sauvegardes : les adresses contiennent le compte)
+    private fun memoire(c: Context) = File(dossier(c), "file.json")
+
+    private fun range(c: Context) {
+        try {
+            val j = org.json.JSONObject().put("ua", ua).put("wifi", wifi)
+            j.put("file", org.json.JSONArray(file.map { org.json.JSONObject().put("cle", it.cle).put("fichier", it.fichier).put("titre", it.titre).put("urls", org.json.JSONArray(it.urls)) }))
+            j.put("etats", org.json.JSONObject().apply { for ((k, e) in etats) put(k, org.json.JSONObject().put("nom", if (e.nom == "run") "wait" else e.nom).put("total", e.total).put("pourquoi", e.pourquoi)) })
+            val t = File(dossier(c), "file.tmp")
+            t.writeText(j.toString())
+            t.renameTo(memoire(c))
+        } catch (e: Exception) {
+        }
+    }
+
+    @Synchronized private fun relit(c: Context) {
+        if (lu) return
+        lu = true
+        try {
+            val f = memoire(c)
+            if (!f.exists()) return
+            val j = org.json.JSONObject(f.readText())
+            ua = j.optString("ua")
+            wifi = j.optBoolean("wifi", true)
+            val l = j.getJSONArray("file")
+            file = (0 until l.length()).map { l.getJSONObject(it) }.map { x ->
+                val u = x.getJSONArray("urls")
+                Element(x.getString("cle"), x.getString("fichier"), (0 until u.length()).map { u.getString(it) }, x.getString("titre"))
+            }
+            val s = j.getJSONObject("etats")
+            for (k in s.keys()) s.getJSONObject(k).let { etats[k] = Etat(it.getString("nom"), 0, it.optLong("total"), 0.0, it.optString("pourquoi")) }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** La file voulue par l'appli. Ce qui est déjà en cours et toujours voulu n'est pas interrompu. */
+    fun recoit(c: Context, l: List<Map<String, Any?>>, agent: String, enWifi: Boolean, enPause: Boolean): Boolean {
+        relit(c)
+        val coupe: Boolean
+        val travail: Boolean
+        synchronized(this) {
+            val avant = file.map { it.cle }.toSet()
+            ua = agent
+            wifi = enWifi
+            file = l.map { Element(it["cle"] as String, File(it["fichier"] as String).name, (it["urls"] as List<*>).map { u -> "$u" }, it["titre"] as String) }
+            val voulus = file.map { it.cle }.toSet()
+            etats.keys.retainAll(voulus)
+            for (x in file) if (x.cle !in avant || x.cle !in etats) etats[x.cle] = Etat(total = (l.first { it["cle"] == x.cle }["total"] as? Number)?.toLong() ?: 0)
+            pause = enPause
+            coupe = enCours != null && (enPause || enCours !in voulus)
+            travail = reste() != null
+            range(c)
+        }
+        if (coupe) coupe()
+        val tourne = TelechargeService.actif && synchronized(this) { fil?.isAlive == true }
+        if (travail && !tourne && !enPause) TelechargeService.ouvre(c)
+        return coupe
+    }
+
+    /** L'appli vient d'être fermée : plus aucune vidéo n'est regardée. */
+    fun appliFermee() { pause = false }
+
+    fun etat(c: Context): Map<String, Any?> {
+        relit(c)
+        val d = dossier(c)
+        return synchronized(this) {
+            mapOf("sansWifi" to sansWifi, "etats" to file.associate { x ->
+                val e = etats[x.cle] ?: Etat()
+                x.cle to mapOf("nom" to e.nom, "recu" to (if (e.nom == "run") e.recu else File(d, x.fichier).length()), "total" to e.total, "vitesse" to e.vitesse, "pourquoi" to e.pourquoi)
+            })
+        }
+    }
+
+    @Synchronized private fun reste(): Element? = file.firstOrNull { etats[it.cle]?.nom.let { n -> n == "wait" || n == "run" } }
+    private fun voulu(x: Element) = !pause && TelechargeService.actif && synchronized(this) { file.any { it.cle == x.cle } }
+    private fun coupe() { val k = conn; Thread { try { k?.disconnect() } catch (e: Exception) {} }.start() }
+
+    fun surWifi(c: Context): Boolean = !(c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).isActiveNetworkMetered
+
+    /** Tourne dans le service tant qu'il y a du travail. */
+    fun lance(s: TelechargeService) {
+        relit(s)
+        synchronized(this) {
+            if (fil?.isAlive == true) return
+            fil = Thread {
+                try { boucle(s) } catch (e: Exception) { }
+                synchronized(this) { fil = null }
+                s.fini()
+            }.apply { start() }
+        }
+    }
+
+    fun arrete() = coupe()
+
+    /** Reste-t-il du travail faisable ? Alors on repart. */
+    fun encore(s: TelechargeService): Boolean {
+        if (reste() == null || wifi && !surWifi(s)) return false
+        lance(s)
+        return true
+    }
+
+    private fun boucle(s: TelechargeService) {
+        var attente = 0L
+        while (TelechargeService.actif) {
+            val x = reste() ?: break
+            val non = wifi && !surWifi(s)
+            sansWifi = non && !pause
+            if (pause || non) {
+                if (attente == 0L) attente = System.currentTimeMillis()
+                // Une heure sans Wi-Fi : on rend la main, ça reprendra à la prochaine ouverture de l'appli
+                if (!pause && System.currentTimeMillis() - attente > 3600_000L) break
+                s.montre(x.titre, if (pause) "En pause pendant ta vidéo" else "Attend le Wi-Fi", -1)
+                Thread.sleep(1000)
+                continue
+            }
+            attente = 0
+            val e = synchronized(this) { etats[x.cle]?.also { it.nom = "run" } } ?: continue
+            enCours = x.cle
+            val pourquoi = try { telecharge(s, x, e) } catch (t: Exception) { "Une erreur est survenue" }
+            enCours = null
+            synchronized(this) {
+                e.vitesse = 0.0
+                if (pourquoi == null) e.nom = "done" else if (pourquoi.isNotEmpty()) { e.nom = "error"; e.pourquoi = pourquoi } else e.nom = "wait"
+                range(s)
+            }
+            // (le serveur met un instant à libérer la connexion)
+            Thread.sleep(1200)
+        }
+        sansWifi = false
+    }
+
+    /** Null : fichier complet. Vide : interrompu, à reprendre. Sinon la raison de l'échec. */
+    private fun telecharge(s: TelechargeService, x: Element, e: Etat): String? {
+        val f = File(dossier(s), x.fichier)
+        if (x.urls.isEmpty()) return "Pas de compte ouvert"
+        var rates = 0
+        var tour = 0
+        var dernier = ""
+        while (voulu(x)) {
+            if (rates > 0) {
+                if (rates > 7) return dernier
+                val fin = System.currentTimeMillis() + 3000L * minOf(rates, 4)
+                while (voulu(x) && System.currentTimeMillis() < fin) Thread.sleep(100)
+                if (!voulu(x) || wifi && !surWifi(s)) return ""
+            }
+            val avant = f.length()
+            val r = tire(s, x, e, x.urls[tour % x.urls.size], f)
+            if (r == null) return null
+            if (!voulu(x) || r.isEmpty()) return ""
+            if (r == "place") return "Plus assez de place sur le téléphone"
+            dernier = r
+            if (f.length() > avant + 256 * 1024) rates = 1 else { rates++; tour++ }
+        }
+        return ""
+    }
+
+    private fun ouvre(url: String, de: Long): java.net.HttpURLConnection {
+        var u = java.net.URL(url)
+        for (i in 0..6) {
+            val k = u.openConnection() as java.net.HttpURLConnection
+            conn = k
+            k.instanceFollowRedirects = false // (Java refuse de passer de http à https tout seul)
+            k.connectTimeout = 15000
+            k.readTimeout = 30000
+            if (ua.isNotEmpty()) k.setRequestProperty("User-Agent", ua)
+            k.setRequestProperty("Accept-Encoding", "identity")
+            if (de > 0) k.setRequestProperty("Range", "bytes=$de-")
+            val code = k.responseCode
+            val ou = k.getHeaderField("Location")
+            if (code !in listOf(301, 302, 303, 307, 308) || ou == null) return k
+            k.disconnect()
+            u = java.net.URL(u, ou)
+        }
+        throw java.io.IOException("trop de détours")
+    }
+
+    private fun tire(s: TelechargeService, x: Element, e: Etat, url: String, f: File): String? {
+        var k: java.net.HttpURLConnection? = null
+        try {
+            var recu = f.length()
+            e.recu = recu
+            k = ouvre(url, recu)
+            val code = k.responseCode
+            if (code == 416 && e.total > 0 && recu == e.total) return null
+            if (code != 200 && code != 206) return if (code == 404) "Cette vidéo n’est plus disponible" else "Le serveur a refusé ($code)"
+            val type = (k.contentType ?: "").lowercase()
+            if (type.startsWith("text/") || "json" in type || "mpegurl" in type) return "Le serveur n’a pas envoyé la vidéo"
+            val suite = code == 206
+            if (!suite) recu = 0 // il ne sait pas reprendre : on recommence le fichier
+            val long = k.getHeaderField("Content-Length")?.toLongOrNull() ?: -1
+            val total = k.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()?.takeIf { suite } ?: if (long > 0) long + recu else 0
+            if (total > 0) e.total = total
+            if (f.parentFile!!.usableSpace < (if (e.total > 0) e.total - recu else 0) + RESERVE) return "place"
+            java.io.FileOutputStream(f, suite).use { out ->
+                val b = ByteArray(128 * 1024)
+                var vu = System.currentTimeMillis()
+                var marque = recu
+                var pc = -2
+                var reseau = vu
+                k.inputStream.use { flux ->
+                    while (true) {
+                        val n = flux.read(b)
+                        if (n < 0) break
+                        out.write(b, 0, n)
+                        recu += n
+                        e.recu = recu
+                        val t = System.currentTimeMillis()
+                        if (t - vu >= 700) {
+                            val v = (recu - marque) * 1000.0 / (t - vu)
+                            e.vitesse = if (e.vitesse == 0.0) v else e.vitesse * .7 + v * .3
+                            marque = recu
+                            vu = t
+                            val p = if (e.total > 0) (recu * 100 / e.total).toInt() else -1
+                            if (p != pc) { pc = p; s.montre(x.titre, if (p >= 0) "Téléchargement · $p %" else "Téléchargement en cours", p) }
+                            if (t - reseau > 4000) { reseau = t; if (wifi && !surWifi(s)) return "" }
+                        }
+                        if (!voulu(x)) return ""
+                    }
+                }
+            }
+            if (e.total > 0 && recu < e.total) return "La connexion s’est coupée"
+            if (recu < 64 * 1024) return "Le serveur n’a pas envoyé la vidéo"
+            e.total = recu
+            return null
+        } catch (t: java.net.SocketTimeoutException) {
+            return "Le serveur ne répond plus"
+        } catch (t: java.io.IOException) {
+            return if ("ENOSPC" in "${t.message}") "place" else "Pas de connexion au serveur"
+        } finally {
+            conn = null
+            try { k?.disconnect() } catch (t: Exception) {}
+        }
+    }
+}
+
 class TelechargeService : android.app.Service() {
     private var veille: android.os.PowerManager.WakeLock? = null
     private var ondes: WifiManager.WifiLock? = null
@@ -335,7 +590,7 @@ class TelechargeService : android.app.Service() {
     override fun onBind(i: Intent?): android.os.IBinder? = null
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
-        val n = notif(this, i?.getStringExtra("title") ?: "UTOPIA", i?.getIntExtra("percent", -1) ?: -1)
+        val n = notif(this, "UTOPIA", "Téléchargement", -1)
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NUM, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             else startForeground(NUM, n)
@@ -352,24 +607,36 @@ class TelechargeService : android.app.Service() {
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "utopia:telechargement").apply { setReferenceCounted(false); acquire() }
         } catch (e: Exception) {
         }
-        return START_NOT_STICKY
+        Moteur.lance(this)
+        return START_STICKY // arrêté par Android faute de mémoire : relancé, il relit sa file
     }
+
+    fun montre(titre: String, texte: String, pc: Int) {
+        if (!actif) return
+        try { (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).notify(NUM, notif(this, titre, texte, pc)) } catch (e: Exception) {}
+    }
+
+    /** Plus rien à faire (ou presque : la file a pu se remplir à l'instant). */
+    fun fini() = android.os.Handler(android.os.Looper.getMainLooper()).post { if (actif && !Moteur.encore(this)) stopSelf() }
 
     // Android 15 : durée limitée. On s'arrête proprement, le fichier reprendra à la prochaine ouverture.
     override fun onTimeout(startId: Int, type: Int) = stopSelf()
-    override fun onTaskRemoved(i: Intent?) = stopSelf()
+
+    // Appli fermée depuis les applis récentes : le téléchargement, lui, continue
+    override fun onTaskRemoved(i: Intent?) = Moteur.appliFermee()
 
     override fun onDestroy() {
         actif = false
+        Moteur.arrete()
         try { veille?.release(); ondes?.release() } catch (e: Exception) {}
         super.onDestroy()
     }
 
     companion object {
         const val NUM = 7301
-        var actif = false
+        @Volatile var actif = false
 
-        fun notif(c: Context, title: String, percent: Int): android.app.Notification {
+        fun notif(c: Context, title: String, texte: String, percent: Int): android.app.Notification {
             val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(
                 android.app.NotificationChannel("telechargements", "Téléchargements", android.app.NotificationManager.IMPORTANCE_LOW))
@@ -377,25 +644,16 @@ class TelechargeService : android.app.Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             @Suppress("DEPRECATION")
             val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, "telechargements") else android.app.Notification.Builder(c)
-            return b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title)
-                .setContentText(if (percent >= 0) "Téléchargement · $percent %" else "Téléchargement en cours")
+            return b.setSmallIcon(android.R.drawable.stat_sys_download).setContentTitle(title).setContentText(texte)
                 .setProgress(100, maxOf(percent, 0), percent < 0).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(open).build()
         }
 
-        fun dis(c: Context, title: String?, percent: Int) {
+        fun ouvre(c: Context) {
             val i = Intent(c, TelechargeService::class.java)
-            if (title == null) {
-                c.stopService(i)
-                return
-            }
             try {
-                if (actif) (c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).notify(NUM, notif(c, title, percent))
-                else {
-                    i.putExtra("title", title).putExtra("percent", percent)
-                    if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
-                }
+                if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
             } catch (e: Exception) {
-                // appli déjà en arrière-plan : Android refuse, le téléchargement continue tant qu'il le permet
+                // appli déjà en arrière-plan : Android refuse, ça partira à la prochaine ouverture
             }
         }
     }
@@ -890,10 +1148,10 @@ class MainActivity : FlutterActivity() {
                         requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 4344)
                     result.success(true)
                 }
-                "telecharge" -> {
-                    TelechargeService.dis(applicationContext, call.argument<String>("title"), call.argument<Int>("percent") ?: -1)
-                    result.success(true)
-                }
+                // Téléchargements : la file voulue, et où elle en est
+                "dlFile" -> result.success(Moteur.recoit(applicationContext, call.argument<List<Map<String, Any?>>>("file") ?: emptyList(),
+                    call.argument<String>("ua") ?: "", call.argument<Boolean>("wifi") ?: true, call.argument<Boolean>("pause") ?: false))
+                "dlEtat" -> result.success(Moteur.etat(applicationContext))
                 "wifi" -> {
                     val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
                     result.success(!cm.isActiveNetworkMetered)

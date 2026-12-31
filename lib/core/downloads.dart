@@ -98,6 +98,10 @@ class Downloads extends ChangeNotifier {
 
   static bool get supported => debugOn ?? (!kIsWeb && !Native.isTv && (Platform.isAndroid || Platform.isIOS));
 
+  /// Le transfert est fait par le téléphone (service Android, session iOS) : il continue appli fermée.
+  /// Le moteur en Dart plus bas ne sert plus qu'aux essais automatiques.
+  static bool get _system => debugOn == null;
+
   Directory? _dir;
   final List<DlItem> _all = [];
   bool _ready = false, _wifiOnly = true, _noWifi = false;
@@ -165,6 +169,8 @@ class Downloads extends ChangeNotifier {
       ErrorLog.add(e, st, where: 'téléchargements');
     }
     _ready = _dir != null;
+    // Ce qui a avancé pendant que l'appli était fermée, avant de redonner la file
+    if (_system && _ready) await _read();
     notifyListeners();
     unawaited(_pump());
   }
@@ -245,6 +251,7 @@ class Downloads extends ChangeNotifier {
 
   Future<void> remove(DlItem x) async {
     _all.remove(x);
+    if (_system) await _give();
     if (identical(_now, x)) {
       _cut();
       await _running;
@@ -253,6 +260,8 @@ class Downloads extends ChangeNotifier {
     try {
       final f = File(path(x));
       if (await f.exists()) await f.delete();
+      final r = File('${path(x)}.reprise');
+      if (await r.exists()) await r.delete();
     } catch (e, st) {
       ErrorLog.add(e, st, where: 'téléchargements');
     }
@@ -262,7 +271,7 @@ class Downloads extends ChangeNotifier {
   void setWifiOnly(bool v) {
     _wifiOnly = v;
     _changed();
-    unawaited(_check());
+    unawaited(_system ? _pump() : _check());
   }
 
   // ---------- Une vidéo en ligne est regardée : on lui laisse la connexion
@@ -271,8 +280,12 @@ class Downloads extends ChangeNotifier {
   /// Vrai si un téléchargement a dû s'arrêter : le serveur met un instant à libérer la connexion.
   bool hold() {
     _holds++;
-    final cut = _now != null;
-    if (cut) _cut();
+    final cut = _system ? _all.any((x) => x.state == DlState.run) : _now != null;
+    if (_system) {
+      unawaited(_pump());
+    } else if (cut) {
+      _cut();
+    }
     _tell();
     return cut;
   }
@@ -299,7 +312,91 @@ class Downloads extends ChangeNotifier {
     _client = null;
   }
 
+  // ---- Transfert par le téléphone
+  Timer? _poll;
+  int _giving = 0;
+
+  /// Donne au téléphone la file voulue, dans l'ordre.
+  Future<void> _give() async {
+    final id = AppState.I.current?.id;
+    _giving++;
+    try {
+      await Native.dlQueue([
+        for (final x in _all)
+          if ((x.state == DlState.wait || x.state == DlState.run) && x.account == id)
+            {'cle': x.key, 'fichier': x.file, 'chemin': path(x), 'urls': _urls(x), 'total': x.total, 'titre': x.sub.isEmpty ? x.title : '${x.title} · ${x.sub}'},
+      ], ua: AppState.I.userAgent, wifi: _wifiOnly, pause: _holds > 0);
+    } catch (e, st) {
+      ErrorLog.add(sansSecrets('$e'), st, where: 'téléchargements');
+    } finally {
+      _giving--;
+    }
+  }
+
+  /// Relit où il en est.
+  Future<void> _read() async {
+    try {
+      final j = await Native.dlState();
+      if (_giving > 0) return; // la file vient de changer : cette réponse est déjà vieille
+      _noWifi = j['sansWifi'] == true && _holds == 0;
+      var over = false;
+      for (final MapEntry(:key, :value) in ((j['etats'] as Map?) ?? const {}).entries) {
+        final x = _all.where((x) => x.key == key && (x.state == DlState.wait || x.state == DlState.run)).firstOrNull;
+        if (x == null || value is! Map) continue;
+        if (asInt(value['total']) > 0) x.total = asInt(value['total']);
+        x.got = asInt(value['recu']);
+        x.speed = (value['vitesse'] as num?)?.toDouble() ?? 0;
+        switch (value['nom']) {
+          case 'done':
+            x.state = DlState.done;
+            x.total = x.got;
+            x.error = '';
+          case 'error':
+            x.state = DlState.error;
+            x.error = asStr(value['pourquoi']);
+          case 'run':
+            x.state = DlState.run;
+          default:
+            x.state = DlState.wait;
+        }
+        if (x.state == DlState.done || x.state == DlState.error) {
+          x.speed = 0;
+          over = true;
+        }
+      }
+      if (over) {
+        await _save();
+        if (_ready) await _give();
+      }
+      if (_ready) notifyListeners();
+    } catch (e, st) {
+      ErrorLog.add(sansSecrets('$e'), st, where: 'téléchargements');
+    }
+  }
+
+  Future<void> _pumpSystem() async {
+    await _give();
+    if (!busy) {
+      _poll?.cancel();
+      _poll = null;
+      return;
+    }
+    var beat = 0, reading = false;
+    _poll ??= Timer.periodic(const Duration(milliseconds: 800), (_) async {
+      if (reading) return;
+      reading = true;
+      await _read();
+      reading = false;
+      if (++beat % 15 == 0) unawaited(_save());
+      if (!busy) {
+        _poll?.cancel();
+        _poll = null;
+      }
+    });
+  }
+
   Future<void> _pump() async {
+    if (_ready && _system) return _pumpSystem();
     if (!_ready || _now != null) return;
     final wait = _all.any((x) => x.state == DlState.wait);
     if (!wait || _tick == null) {

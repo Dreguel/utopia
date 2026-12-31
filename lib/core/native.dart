@@ -71,6 +71,13 @@ class Native {
 
   static bool _downloading = false;
 
+  /// Téléchargements menés par le téléphone lui-même, même appli fermée. Donne la file voulue ;
+  /// répond vrai si un transfert a été coupé.
+  static Future<bool> dlQueue(List<Map<String, Object>> file, {required String ua, required bool wifi, required bool pause}) async =>
+      await _ch.invokeMethod<bool>('dlFile', {'file': file, 'ua': ua, 'wifi': wifi, 'pause': pause}) ?? false;
+
+  static Future<Map> dlState() async => await _ch.invokeMethod<Map>('dlEtat') ?? const {};
+
   /// Connexion sans compteur (Wi-Fi, câble). Inconnu : on dit oui.
   static Future<bool> onWifi() async {
     if (!_isAndroid) return true;

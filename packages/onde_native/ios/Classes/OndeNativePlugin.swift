@@ -10,6 +10,15 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
     let plugin = OndeNativePlugin()
     plugin.assetKey = { registrar.lookupKey(forAsset: $0) }
     registrar.addMethodCallDelegate(plugin, channel: channel)
+    registrar.addApplicationDelegate(plugin)
+    Telechargements.I.demarre()
+  }
+
+  /// iOS a fini des téléchargements pendant que l'appli dormait.
+  public func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) -> Bool {
+    guard identifier == "com.dreguel.onde.telechargements" else { return false }
+    Telechargements.I.reveille(completionHandler)
+    return true
   }
 
   private var assetKey: (String) -> String = { $0 }
@@ -115,6 +124,13 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       } else {
         result(nil)
       }
+    case "dlFile":
+      let a = call.arguments as? [String: Any] ?? [:]
+      Telechargements.I.recoit(a["file"] as? [[String: Any]] ?? [], ua: a["ua"] as? String ?? "", wifi: a["wifi"] as? Bool ?? true, pause: a["pause"] as? Bool ?? false) { c in
+        DispatchQueue.main.async { result(c) }
+      }
+    case "dlEtat":
+      Telechargements.I.etat { e in DispatchQueue.main.async { result(e) } }
     case "place":
       let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
       result(v?.volumeAvailableCapacityForImportantUsage)

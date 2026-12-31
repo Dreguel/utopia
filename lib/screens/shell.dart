@@ -221,10 +221,6 @@ class _ShellState extends State<Shell> {
     }
     final armed = _exitArmed != null && now.difference(_exitArmed!) < const Duration(milliseconds: 2500);
     if (armed) {
-      if (Downloads.supported && Downloads.I.busy) {
-        Native.toBack().then((ok) => ok ? null : Native.exitApp());
-        return;
-      }
       Native.exitApp();
       return;
     }
