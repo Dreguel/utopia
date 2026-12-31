@@ -129,6 +129,9 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       Telechargements.I.recoit(a["file"] as? [[String: Any]] ?? [], ua: a["ua"] as? String ?? "", wifi: a["wifi"] as? Bool ?? true, pause: a["pause"] as? Bool ?? false) { c in
         DispatchQueue.main.async { result(c) }
       }
+    case "eveil":
+      Eveil.I.regle((call.arguments as? [String: Any])?["on"] as? Bool ?? false)
+      result(true)
     case "dlEtat":
       Telechargements.I.etat { e in DispatchQueue.main.async { result(e) } }
     case "place":

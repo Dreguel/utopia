@@ -61,9 +61,14 @@ class Native {
 
   /// Un téléchargement tourne : Android laisse l'appli travailler en arrière-plan ([title] null : c'est fini).
   static Future<void> downloading(String? title, {int percent = -1}) async {
-    if (!_isAndroid || isTv) return;
-    if (title == null && !_downloading) return;
+    if (isTv || title == null && !_downloading) return;
+    final was = _downloading;
     _downloading = title != null;
+    if (!_isAndroid) {
+      // iPhone : l'appli reste éveillée même écran éteint
+      if (was != _downloading) await _ch.invokeMethod('eveil', {'on': _downloading}).catchError((_) => null);
+      return;
+    }
     try {
       await _android.invokeMethod('telecharge', {'title': title, 'percent': percent});
     } catch (_) {}
@@ -80,8 +85,8 @@ class Native {
 
   /// Connexion sans compteur (Wi-Fi, câble). Inconnu : on dit oui.
   static Future<bool> onWifi() async {
-    if (!_isAndroid) return true;
     try {
+      if (!_isAndroid) return (await dlState())['wifi'] != false;
       return await _android.invokeMethod<bool>('wifi') ?? true;
     } catch (_) {
       return true;

@@ -27,10 +27,13 @@ jobs:
           xcrun simctl install $D "$APP"; xcrun simctl launch $D $ID
           sleep 22; echo "== $(tail -1 j.txt | cut -c1-6) : appli cachée" >> j.txt; xcrun simctl launch $D com.apple.Preferences; sleep 45
           echo '== appli rouverte' >> j.txt; xcrun simctl launch $D $ID; sleep 25
+          echo '== serveur qui refuse la session iOS' >> j.txt; xcrun simctl terminate $D $ID; xcrun simctl launch $D $ID; sleep 45
+          echo '== appli cachée (moteur de l appli)' >> j.txt; xcrun simctl launch $D com.apple.Preferences; sleep 45
+          echo '== rouverte' >> j.txt; xcrun simctl launch $D $ID; sleep 12
           DATA=$(xcrun simctl get_app_container $D $ID data); cat j.txt | cut -c1-420
           python3 - "$DATA" <<'P'
           import glob, sys, os
-          for k, n in (('a', 24000000), ('b', 6000000), ('c', 9000000)):
+          for k, n in (('a', 24000000), ('b', 6000000), ('c', 9000000), ('movie_9_*', 60000000)):
               f = glob.glob(sys.argv[1] + f'/**/{k}.mkv', recursive=True); d = open(f[0], 'rb').read() if f else b''
               print(k, len(d), 'ENTIER' if len(d) == n and d == bytes((i * 31 + i // 7) & 255 for i in range(n)) else 'FAUX')
           P

@@ -99,8 +99,33 @@ class Downloads extends ChangeNotifier {
   static bool get supported => debugOn ?? (!kIsWeb && !Native.isTv && (Platform.isAndroid || Platform.isIOS));
 
   /// Le transfert est fait par le téléphone (service Android, session iOS) : il continue appli fermée.
-  /// Le moteur en Dart plus bas ne sert plus qu'aux essais automatiques.
-  static bool get _system => debugOn == null;
+  /// Le moteur en Dart plus bas prend le relais sur iPhone si la session d'iOS n'arrive pas à joindre le serveur.
+  static bool get _system => debugOn == null && !_own;
+  static bool _own = false;
+  bool _ownSure = false; // le nôtre y arrive là où iOS échoue : gardé pour la suite
+  DateTime? _stuck, _seen;
+
+  /// La session d'iOS n'y arrive pas : on continue avec notre moteur, là où le fichier en est.
+  Future<void> _takeOver(String why) async {
+    if (_own) return;
+    ErrorLog.add('téléchargement iOS : $why', StackTrace.empty, where: 'téléchargements');
+    _poll?.cancel();
+    _poll = null;
+    try {
+      await Native.dlQueue(const [], ua: AppState.I.userAgent, wifi: _wifiOnly, pause: true);
+    } catch (_) {}
+    _own = true;
+    _stuck = null;
+    for (final x in _all) {
+      if (x.done) continue;
+      final f = File(path(x)), r = File('${path(x)}.reprise');
+      x.got = await f.exists() ? await f.length() : 0;
+      if (await r.exists()) await r.delete();
+      if (x.state == DlState.run) x.state = DlState.wait;
+    }
+    _changed();
+    unawaited(_pump());
+  }
 
   Directory? _dir;
   final List<DlItem> _all = [];
@@ -150,6 +175,7 @@ class Downloads extends ChangeNotifier {
       if (await f.exists()) {
         final j = jsonDecode(await f.readAsString());
         _wifiOnly = j['wifi'] != false;
+        _own = _ownSure = debugOn == null && Platform.isIOS && j['moteur'] == 'appli';
         final known = {for (final a in AppState.I.accounts) a.id};
         for (final e in j['items'] as List) {
           final x = e is Map ? DlItem.fromJson(e) : null;
@@ -191,7 +217,7 @@ class Downloads extends ChangeNotifier {
         if (d == null) return;
         try {
           final f = File('${d.path}/liste.tmp');
-          await f.writeAsString(jsonEncode({'wifi': _wifiOnly, 'items': [for (final x in _all) x.toJson()]}), flush: true);
+          await f.writeAsString(jsonEncode({'wifi': _wifiOnly, if (_ownSure) 'moteur': 'appli', 'items': [for (final x in _all) x.toJson()]}), flush: true);
           await f.rename('${d.path}/liste.json');
         } catch (e, st) {
           ErrorLog.add(e, st, where: 'téléchargements');
@@ -340,6 +366,7 @@ class Downloads extends ChangeNotifier {
       if (_giving > 0) return; // la file vient de changer : cette réponse est déjà vieille
       _noWifi = j['sansWifi'] == true && _holds == 0;
       var over = false;
+      String? broken;
       for (final MapEntry(:key, :value) in ((j['etats'] as Map?) ?? const {}).entries) {
         final x = _all.where((x) => x.key == key && (x.state == DlState.wait || x.state == DlState.run)).firstOrNull;
         if (x == null || value is! Map) continue;
@@ -352,8 +379,14 @@ class Downloads extends ChangeNotifier {
             x.total = x.got;
             x.error = '';
           case 'error':
-            x.state = DlState.error;
             x.error = asStr(value['pourquoi']);
+            if (Platform.isIOS && !x.error.startsWith('Plus assez') && !x.error.startsWith('Cette vidéo')) {
+              broken = x.error;
+              x.error = '';
+              x.state = DlState.wait;
+              continue;
+            }
+            x.state = DlState.error;
           case 'run':
             x.state = DlState.run;
           default:
@@ -363,6 +396,19 @@ class Downloads extends ChangeNotifier {
           x.speed = 0;
           over = true;
         }
+      }
+      if (Platform.isIOS && _ready) {
+        // iOS réessaie parfois sans fin et sans rien dire : 25 s appli ouverte sans un octet, on prend le relais
+        final now = DateTime.now(), slept = _seen == null || now.difference(_seen!) > const Duration(seconds: 5);
+        _seen = now;
+        final id = AppState.I.current?.id;
+        final waiting = _holds == 0 && !_noWifi && !_all.any((x) => x.state == DlState.run) && _all.any((x) => x.state == DlState.wait && x.account == id);
+        if (!waiting || slept) {
+          _stuck = waiting ? now : null;
+        } else if (now.difference(_stuck ??= now) > const Duration(seconds: 25)) {
+          broken ??= 'aucune réponse';
+        }
+        if (broken != null) return await _takeOver(broken);
       }
       if (over) {
         await _save();
@@ -542,6 +588,7 @@ class Downloads extends ChangeNotifier {
           shown = ms;
           notifyListeners();
           unawaited(Native.downloading(x.sub.isEmpty ? x.title : '${x.title} · ${x.sub}', percent: x.total > 0 ? (x.progress * 100).floor() : -1));
+          if (_own) _ownSure = true;
           if (ms - saved > 10000) {
             saved = ms;
             unawaited(_save());

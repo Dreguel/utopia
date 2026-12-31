@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -245,7 +247,9 @@ class DownloadsScreen extends StatelessWidget {
               if (items.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 18),
-                  child: Text('Garde UTOPIA ouverte (même en arrière-plan) pendant un téléchargement. Si ton abonnement n’accepte qu’un écran à la fois, il occupe cet écran.', style: TextStyle(color: C.muted, fontSize: 12.5, height: 1.4)),
+                  child: Text(Platform.isIOS
+                      ? 'Ça continue quand tu verrouilles ton iPhone ou que tu ouvres une autre appli. Ne balaie pas UTOPIA vers le haut : le téléchargement attendrait que tu la rouvres.'
+                      : 'Ça continue même si tu fermes UTOPIA.', style: TextStyle(color: C.muted, fontSize: 12.5, height: 1.4)),
                 ),
             ],
           );
