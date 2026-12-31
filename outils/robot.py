@@ -40,7 +40,7 @@ def attendre(quoi, test, t=30):
         morts = 0 if vivant() else morts + 1
         if morts > 5: raise Rate(f"l'appli s'est fermée en attendant : {quoi}")
         try: r = test(e)
-        except (KeyError, TypeError): r = None
+        except (KeyError, TypeError, IndexError): r = None
         if r: return e
         time.sleep(.7)
     l = e.get('lecteur'); print('      sélection à cet instant :', json.dumps(e.get('focus'), ensure_ascii=False), flush=True); raise Rate(f'jamais arrivé en {t} s : {quoi}' + (f' ; lecteur {json.dumps(l, ensure_ascii=False)[:300]}' if l else f' ; écran {textes(e)[:12]}'))

@@ -64,22 +64,23 @@ Deno.serve(async (req) => {
   if (req.method !== "GET") return json({}, 405);
   try {
     const u = new URL(req.url);
-    const [e] = await sql`select slug, titre, resume, debut, fin, dossier, episodes, essai, version from utopia.evenements where actif order by debut desc limit 1`;
+    const [e] = await sql`select slug, titre, resume, debut, fin, dossier, episodes, images, essai, version from utopia.evenements where actif order by debut desc limit 1`;
     if (!e) return json({});
     const essai = u.searchParams.get("essai") === e.essai, debut = +new Date(e.debut), fin = +new Date(e.fin);
     if (Date.now() < debut && !essai) return json({ debut, maintenant: Date.now() });
 
     const eps = e.episodes as { titre: string; resume?: string; mot?: string }[];
     const tout = await dossier(e.dossier), fichiers = range(tout.filter((x) => VIDEO.test(x.nom)), eps);
-    // Les images sont dans le même dossier : « affiche », « fond », « image 1 », « image 2 ». Sinon, l'aperçu que Drive fait de la vidéo.
+    // Les images sont dans le même dossier : « affiche », « fond », « image 1 », « image 2 ». Le téléphone les a renommées ? `images` donne { "affiche": "id du fichier" }. Sinon, l'aperçu que Drive fait de la vidéo.
     const images = tout.filter((x) => IMAGE.test(x.nom)).sort((a, b) => age(b.quand) - age(a.quand));
+    const choisie = (mot: string) => images.find((x) => ` ${simple(x.nom)} `.includes(` ${mot} `)) ?? images.find((x) => x.id === e.images?.[mot]);
     const image = (mot: string, secours = 0) => {
-      const id = (images.find((x) => ` ${simple(x.nom)} `.includes(` ${mot} `)) ?? fichiers[secours] ?? fichiers.find((x) => x))?.id;
+      const id = (choisie(mot) ?? fichiers[secours] ?? fichiers.find((x) => x))?.id;
       return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w${mot === "affiche" ? 1000 : 1600}` : "";
     };
     return json({
       slug: e.slug, titre: e.titre, resume: e.resume, debut, fin, maintenant: Date.now(),
-      affiche: image("affiche"), titree: images.some((x) => ` ${simple(x.nom)} `.includes(" affiche ")), fond: image("fond"),
+      affiche: image("affiche"), titree: !!choisie("affiche"), fond: image("fond"),
       episodes: eps.map((x, i) => ({ n: i + 1, titre: x.titre, resume: x.resume ?? "", image: image(`image ${i + 1}`, i), id: fichiers[i]?.id ?? "" })).filter((x) => x.id),
       ...(essai ? { fichiers: tout } : {}),
     });
