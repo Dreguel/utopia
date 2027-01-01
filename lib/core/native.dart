@@ -66,7 +66,7 @@ class Native {
     _downloading = title != null;
     if (!_isAndroid) {
       // iPhone : l'appli reste éveillée même écran éteint
-      if (was != _downloading) await _ch.invokeMethod('eveil', {'on': _downloading}).catchError((_) => null);
+      if (was != _downloading) await keepAwake('dl', _downloading);
       return;
     }
     try {
@@ -332,6 +332,26 @@ class Native {
   static Future<void> setAltIcon(bool alt) async {
     if (!canSwitchIcon) return;
     await _ch.invokeMethod('setIcon', {'alt': alt});
+  }
+
+  static final _awake = <String>{};
+
+  /// iPhone : l'appli continue de tourner écran éteint (téléchargement, diffusion vers une TV).
+  static Future<void> keepAwake(String why, bool on) async {
+    if (!_isIOS) return;
+    final was = _awake.isNotEmpty;
+    on ? _awake.add(why) : _awake.remove(why);
+    if (was == _awake.isNotEmpty) return;
+    try {
+      await _ch.invokeMethod('eveil', {'on': _awake.isNotEmpty});
+    } catch (_) {}
+  }
+
+  /// La page de l'appli dans les Réglages de l'iPhone.
+  static Future<void> openSettings() async {
+    try {
+      await _ios.invokeMethod('reglages');
+    } catch (_) {}
   }
 
   /// Ouvre le lecteur iOS natif (bouton AirPlay intégré).

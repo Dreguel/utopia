@@ -139,7 +139,7 @@ class TvLink {
     if (!s.profileChosen) return 'Choisis un profil sur la TV, puis réessaie.';
     final id = asStr(j['key']), meta = Map<String, dynamic>.from(j['meta'] as Map? ?? {});
     final channel = s.channelById[asInt(j['channel'])];
-    if (channel == null && meta['type'] != 'movie' && meta['type'] != 'episode') return 'La TV ne trouve pas ce titre dans son catalogue.';
+    if (channel == null && meta['type'] != 'movie' && meta['type'] != 'episode' && meta['type'] != 'drive') return 'La TV ne trouve pas ce titre dans son catalogue.';
     final pos = Duration(seconds: asInt(j['pos'])), dur = Duration(seconds: asInt(j['dur']));
     if (channel == null) {
       await s.removeProgress(id);
@@ -205,33 +205,36 @@ class TvLink {
     }
   }
 
+  /// Mes adresses sur le Wi-Fi ou le câble (pas le réseau mobile, pas un VPN).
+  static Future<List<String>> myAddresses() async => [
+        for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4))
+          if (!RegExp(r'^(pdp_ip|rmnet|ccmni|utun|tun|ppp|ipsec|dummy)').hasMatch(n.name))
+            for (final a in n.addresses)
+              if (RegExp(r'^(192\.168|10\.|172\.(1[6-9]|2\d|3[01])\.)').hasMatch(a.address)) a.address,
+      ];
+
   /// Adresses des autres appareils du Wi-Fi (réseau domestique : 254 au plus).
   static Future<List<String>> neighbours() async {
     if (debugTv != null) return const [];
-    final out = <String>{};
-    final mine = <String>{};
-    for (final n in await NetworkInterface.list(type: InternetAddressType.IPv4)) {
-      // Pas les réseaux mobiles ni les VPN : seulement les adresses privées d'une carte Wi-Fi ou Ethernet
-      if (RegExp(r'^(pdp_ip|rmnet|ccmni|utun|tun|ppp|ipsec|dummy)').hasMatch(n.name)) continue;
-      for (final a in n.addresses) {
-        final p = a.address.split('.');
-        final home = p[0] == '192' && p[1] == '168' || p[0] == '10' || p[0] == '172' && (int.parse(p[1]) & 0xF0) == 16;
-        if (!home || p.length != 4) continue;
-        mine.add(a.address);
-        for (var i = 1; i < 255; i++) {
-          out.add('${p[0]}.${p[1]}.${p[2]}.$i');
-        }
-      }
-    }
-    return out.difference(mine).toList();
+    final mine = await myAddresses();
+    final out = {
+      for (final a in mine)
+        for (var i = 1; i < 255; i++) '${a.substring(0, a.lastIndexOf('.'))}.$i',
+    };
+    return out.difference(mine.toSet()).toList();
   }
 
   /// Vrai si quelque chose écoute à cette adresse.
-  static Future<bool> knock(String host, int port, {Duration timeout = const Duration(milliseconds: 1200)}) async {
+  static Future<bool> knock(String host, int port, {Duration timeout = const Duration(milliseconds: 1200), void Function()? onBlocked, void Function()? onReached}) async {
     try {
       final s = await Socket.connect(host, port, timeout: timeout);
       s.destroy();
+      onReached?.call();
       return true;
+    } on SocketException catch (e) {
+      if (e.osError?.errorCode == 61) onReached?.call(); // il a répondu « non » : il est joignable
+      if (e.osError?.errorCode == 65) onBlocked?.call(); // iPhone : « aucune route », l'accès au réseau local est refusé
+      return false;
     } catch (_) {
       return false;
     }

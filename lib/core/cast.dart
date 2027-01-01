@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bonsoir/bonsoir.dart';
-import 'package:cast/cast.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_state.dart';
 import 'errors.dart';
 import 'cast_proxy.dart';
+import 'chromecast.dart';
 import 'native.dart';
 import 'tv_link.dart';
 
@@ -23,7 +23,7 @@ class CastTarget {
   final String name;
   final String model;
   final TargetKind kind;
-  final CastDevice? chromecast;
+  final CcDevice? chromecast;
   final String? dlnaControlUrl;
   final String host; // TV avec UTOPIA
 
@@ -44,7 +44,7 @@ class CastTarget {
 
 class CastDiscovery {
   /// Cherche les appareils et renvoie la liste au fur et à mesure.
-  static Stream<List<CastTarget>> search({Duration duration = const Duration(seconds: 10)}) {
+  static Stream<List<CastTarget>> search({Duration duration = const Duration(seconds: 20)}) {
     final found = <String, CastTarget>{};
     late StreamController<List<CastTarget>> ctrl;
     void add(CastTarget t) {
@@ -55,17 +55,20 @@ class CastDiscovery {
     }
 
     Future<void> Function()? stopChromecast;
+    var over = false;
     ctrl = StreamController<List<CastTarget>>(
       onListen: () async {
         ctrl.add(const []);
         stopChromecast = await _chromecast(add);
         unawaited(_dlna(add, duration));
-        unawaited(_neighbours(add, () => found.values));
+        unawaited(_neighbours(add, () => found.values, () => over));
         await Future.delayed(duration);
         await stopChromecast?.call();
+        over = true;
         if (!ctrl.isClosed) await ctrl.close();
       },
       onCancel: () async {
+        over = true;
         await stopChromecast?.call();
       },
     );
@@ -74,46 +77,63 @@ class CastDiscovery {
 
   /// Fait le tour du Wi-Fi, adresse par adresse. C'est le seul moyen de trouver la TV qui a UTOPIA, et ça
   /// rattrape les Chromecast que l'annonce réseau ne donne pas (iPhone, box qui bloque les annonces).
-  static Future<void> _neighbours(void Function(CastTarget) add, Iterable<CastTarget> Function() found) async {
-    try {
-      final hosts = await TvLink.neighbours();
-      final cc = <String>[];
-      var next = 0;
-      Future<void> walk() async {
-        while (next < hosts.length) {
-          final h = hosts[next++];
-          await Future.wait([
-            TvLink.knock(h, TvLink.port).then((on) async {
-              if (!on) return;
-              final j = await TvLink.ask(h, '/bonjour');
-              if (j?['app'] == 'utopia' && j?['name'] != null) {
-                add(CastTarget(id: 'utopia:$h', name: '${j!['name']}', model: 'UTOPIA', kind: TargetKind.utopia, host: h));
-              } else if (j != null) {
-                ErrorLog.add('UTOPIA trouvée sur $h, mais avec un autre abonnement', null, where: 'info');
-              }
-            }),
-            TvLink.knock(h, 8009).then((on) {
-              if (on) cc.add(h);
-            }),
-          ]);
-        }
-      }
+  ///
+  /// Plusieurs tours : au premier, l'iPhone est peut-être encore en train de demander l'accès au réseau local.
+  static Future<void> _neighbours(void Function(CastTarget) add, Iterable<CastTarget> Function() found, bool Function() over) async {
+    final seen = <String>{};
+    Future<void> chromecast(String h) async {
+      if (!seen.add('cc:$h')) return;
+      var name = 'Chromecast ($h)';
+      try {
+        final r = await http.get(Uri.parse('http://$h:8008/setup/eureka_info?params=name')).timeout(const Duration(seconds: 2));
+        final n = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['name'];
+        if (n is String && n.isNotEmpty) name = n;
+      } catch (_) {}
+      final known = found().any((t) => t.kind == TargetKind.chromecast && (t.name == name || t.chromecast?.host == h));
+      if (!known) add(CastTarget(id: 'cc:$h', name: name, model: 'Chromecast', kind: TargetKind.chromecast, chromecast: CcDevice(name: name, host: h)));
+    }
 
-      await Future.wait([for (var i = 0; i < 40; i++) walk()]);
-      for (final h in cc) {
-        var name = 'Chromecast ($h)';
-        try {
-          final r = await http.get(Uri.parse('http://$h:8008/setup/eureka_info?params=name')).timeout(const Duration(seconds: 2));
-          final n = (jsonDecode(utf8.decode(r.bodyBytes)) as Map)['name'];
-          if (n is String && n.isNotEmpty) name = n;
-        } catch (_) {}
-        final known = found().any((t) => t.kind == TargetKind.chromecast && (t.name == name || t.chromecast?.host == h));
-        if (!known) add(CastTarget(id: 'cc:$h', name: name, model: 'Chromecast', kind: TargetKind.chromecast, chromecast: CastDevice(serviceName: h, name: name, host: h, port: 8009)));
+    Future<void> utopia(String h) async {
+      if (seen.contains('u:$h')) return;
+      final j = await TvLink.ask(h, '/bonjour');
+      if (j?['app'] != 'utopia') return;
+      seen.add('u:$h');
+      if (j!['name'] != null) {
+        add(CastTarget(id: 'utopia:$h', name: '${j['name']}', model: 'UTOPIA', kind: TargetKind.utopia, host: h));
+      } else {
+        otherAccount = true;
+        ErrorLog.add('UTOPIA trouvée sur $h, mais avec un autre abonnement', null, where: 'info');
+      }
+    }
+
+    blocked = otherAccount = false;
+    try {
+      for (var tour = 0; tour < 6 && !over(); tour++) {
+        final hosts = await TvLink.neighbours();
+        if (hosts.isEmpty && tour == 0) ErrorLog.add('Cast : pas de réseau Wi-Fi', null, where: 'info');
+        var next = 0, refused = 0, reached = 0;
+        Future<void> walk() async {
+          while (next < hosts.length && !over()) {
+            final h = hosts[next++];
+            await Future.wait([
+              TvLink.knock(h, TvLink.port, onBlocked: () => refused++, onReached: () => reached++).then((on) => on ? utopia(h) : null),
+              TvLink.knock(h, 8009).then((on) => on ? chromecast(h) : null),
+            ]);
+          }
+        }
+
+        await Future.wait([for (var i = 0; i < 40; i++) walk()]);
+        // Tout le voisinage injoignable, même la box : c'est l'iPhone qui interdit le réseau local
+        blocked = Platform.isIOS && hosts.isNotEmpty && reached == 0 && refused > hosts.length * .9;
+        await Future<void>.delayed(const Duration(seconds: 1));
       }
     } catch (e, st) {
       ErrorLog.add(e, st, where: 'cast/voisins');
     }
   }
+
+  /// Dernière recherche : l'iPhone refuse l'accès au réseau local ; une TV a UTOPIA mais avec un autre abonnement.
+  static bool blocked = false, otherAccount = false;
 
   /// Chromecast via mDNS. Les appareils sont « résolus » un par un : Android ne sait pas
   /// en résoudre plusieurs à la fois, c'est ce qui faisait disparaître des appareils.
@@ -169,13 +189,7 @@ class CastDiscovery {
               name: name,
               model: attrs['md'] ?? 'Chromecast',
               kind: TargetKind.chromecast,
-              chromecast: CastDevice(
-                serviceName: service.name,
-                name: name,
-                host: host,
-                port: service.port,
-                extras: attrs,
-              ),
+              chromecast: CcDevice(name: name, host: host, port: service.port, model: attrs['md'] ?? 'Chromecast'),
             ));
           }
           next();
@@ -320,12 +334,11 @@ class CastController extends ChangeNotifier {
   Timer? _poll;
 
   // Chromecast
-  CastSession? _session;
-  StreamSubscription? _stateSub, _msgSub;
-  Timer? _loadFallback;
-  int _reqId = 1;
+  CcLink? _link;
+  StreamSubscription? _msgSub;
+  Timer? _launchTimer;
   int? _mediaSessionId;
-  bool _launched = false, _loaded = false;
+  String? _transport, _appSession;
   Map<String, dynamic>? _pendingLoad;
   ({String url, String host, int tries})? _source;
   CastProxy? _proxy;
@@ -340,13 +353,11 @@ class CastController extends ChangeNotifier {
       _source = (url: s.url, host: s.host, tries: 1);
       ErrorLog.add('Chromecast : adresse directe refusée, passage par le téléphone', null, where: 'info');
       _proxy = await CastProxy.start(s.host, AppState.I.userAgent);
-      if (_proxy != null && _session != null) {
-        final via = _proxy!.urlFor(s.url);
-        // « MP4 » : le Chromecast regarde alors dans le fichier au lieu de refuser un MKV d'après son nom
-        final type = contentTypeFor(s.url) == 'application/x-mpegURL' ? 'application/x-mpegURL' : 'video/mp4';
-        load['media'] = {...load['media'] as Map, 'contentId': via, 'contentUrl': via, 'contentType': type};
+      if (_proxy != null && _link != null) {
+        _through(load, s.url);
         playerState = '';
-        _ccSend(CastSession.kNamespaceMedia, load);
+        _mediaSessionId = null;
+        _ccSend(CcLink.media, load);
         _wait();
         return;
       }
@@ -354,10 +365,17 @@ class CastController extends ChangeNotifier {
     _fail("Le Chromecast ne sait pas lire ce fichier (souvent un MKV ou un son AC3). Ouvre UTOPIA sur la TV et choisis-la dans la liste : là, tout passe.");
   }
 
-  /// Ni image ni refus au bout de 25 s : même chose qu'un refus.
+  void _through(Map<String, dynamic> load, String url) {
+    final via = _proxy!.urlFor(url);
+    // « MP4 » : le Chromecast regarde alors dans le fichier au lieu de refuser un MKV d'après son nom
+    final type = contentTypeFor(url) == 'application/x-mpegURL' ? 'application/x-mpegURL' : 'video/mp4';
+    load['media'] = {...load['media'] as Map, 'contentId': via, 'contentUrl': via, 'contentType': type};
+  }
+
+  /// Ni image ni refus au bout de 20 s : même chose qu'un refus.
   void _wait() {
     _patience?.cancel();
-    _patience = Timer(const Duration(seconds: 25), () {
+    _patience = Timer(const Duration(seconds: 20), () {
       if (playerState != 'PLAYING' && playerState != 'PAUSED') _ccRefused();
     });
   }
@@ -405,6 +423,8 @@ class CastController extends ChangeNotifier {
     currentTime = startAt;
     duration = 0;
     notifyListeners();
+    // iPhone verrouillé : sans ça, la télécommande (et le relais) s'arrêtent au bout de 30 s
+    if (t.kind != TargetKind.utopia) unawaited(Native.keepAwake('cast', true));
     if (t.kind == TargetKind.utopia) {
       await _startUtopia(t.host, {'key': key, 'meta': meta, 'channel': channel, 'pos': startAt.round(), 'dur': length.round()});
     } else if (t.kind == TargetKind.chromecast) {
@@ -417,6 +437,8 @@ class CastController extends ChangeNotifier {
   void _fail(String msg) {
     _poll?.cancel();
     _patience?.cancel();
+    _launchTimer?.cancel();
+    unawaited(Native.keepAwake('cast', false));
     status = CastStatus.error;
     error = msg;
     notifyListeners();
@@ -462,10 +484,9 @@ class CastController extends ChangeNotifier {
 
   // ---------------- Chromecast ----------------
   Future<void> _startChromecast(
-      CastDevice device, String url, String title, String subtitle, String image, bool live, double startAt) async {
-    _launched = false;
-    _loaded = false;
+      CcDevice device, String url, String title, String subtitle, String image, bool live, double startAt) async {
     _mediaSessionId = null;
+    _transport = _appSession = null;
     _source = (url: url, host: device.host, tries: 0);
     _pendingLoad = {
       'type': 'LOAD',
@@ -489,42 +510,70 @@ class CastController extends ChangeNotifier {
       },
     };
     try {
-      final session = await CastSessionManager().startSession(device);
-      _session = session;
-      _stateSub = session.stateStream.listen((s) {
-        if (s == CastSessionState.connected && !_launched) {
-          _launched = true;
-          _ccSend(CastSession.kNamespaceReceiver, {'type': 'LAUNCH', 'appId': _appId});
-          _loadFallback = Timer(const Duration(seconds: 8), _ccLoad);
-        } else if (s.toString().toLowerCase().contains('closed')) {
-          if (status != CastStatus.idle && status != CastStatus.error) {
-            status = CastStatus.idle;
-            notifyListeners();
-          }
+      // Une liste HLS exige une autorisation que les serveurs IPTV n'envoient jamais : par le téléphone tout de suite
+      if (contentTypeFor(url) == 'application/x-mpegURL') {
+        _proxy = await CastProxy.start(device.host, AppState.I.userAgent);
+        if (_proxy != null) {
+          _through(_pendingLoad!, url);
+          _source = (url: url, host: device.host, tries: 1);
         }
-      });
-      _msgSub = session.messageStream.listen((m) {
+      }
+      final mine = target;
+      final link = await CcLink.open(device.host, device.port);
+      if (target != mine || status != CastStatus.connecting) return unawaited(link.close());
+      _link = link;
+      _msgSub = link.messages.listen((m) {
         try {
-          _ccMessage(Map<String, dynamic>.from(m as Map));
-        } catch (_) {}
+          _ccMessage(m);
+        } catch (e, st) {
+          ErrorLog.add(e, st, where: 'cast/message');
+        }
+      }, onDone: () {
+        if (_link != link || status == CastStatus.idle || status == CastStatus.error) return;
+        _fail('La connexion avec ${device.name} est coupée.');
+      });
+      void launch() => link.send(CcLink.home, CcLink.receiver, {'type': 'LAUNCH', 'appId': _appId});
+      launch();
+      _launchTimer = Timer(const Duration(seconds: 8), () {
+        if (_transport != null) return;
+        launch(); // une TV en veille rate parfois la première demande
+        _launchTimer = Timer(const Duration(seconds: 12), () {
+          if (_transport == null) _fail('${device.name} ne répond pas. Allume la TV, puis réessaie.');
+        });
       });
     } catch (e, st) {
       ErrorLog.add(e, st, where: 'cast/connexion');
-      _fail('Connexion impossible à ${device.name}');
+      _fail('Connexion impossible à ${device.name}. Vérifie que le téléphone est sur le même Wi-Fi.');
     }
   }
 
   void _ccMessage(Map<String, dynamic> msg) {
     final type = msg['type'];
     if (type == 'RECEIVER_STATUS') {
-      final apps = (msg['status'] is Map ? msg['status']['applications'] : null);
-      final running = apps is List && apps.any((a) => a is Map && a['appId'] == _appId);
-      if (running && !_loaded) Timer(const Duration(milliseconds: 1500), _ccLoad);
+      final apps = msg['status'] is Map ? msg['status']['applications'] : null;
+      // (la TV affiche peut-être déjà autre chose : on ne parle qu'à notre lecteur)
+      final app = apps is List ? apps.whereType<Map>().where((a) => a['appId'] == _appId).firstOrNull : null;
+      if (app == null) {
+        if (_transport != null && status == CastStatus.playing) _fail('Lecture arrêtée sur la TV.');
+        return;
+      }
+      if (_transport != null) return;
+      _transport = '${app['transportId']}';
+      _appSession = '${app['sessionId']}';
+      _launchTimer?.cancel();
+      _link?.join(_transport!);
+      _ccSend(CcLink.media, _pendingLoad!);
+      _wait();
+      _poll?.cancel();
+      _poll = Timer.periodic(const Duration(seconds: 5), (_) => _ccSend(CcLink.media, {'type': 'GET_STATUS'}));
+    } else if (type == 'LAUNCH_ERROR') {
+      _fail('La TV a refusé d’ouvrir le lecteur (${msg['reason'] ?? 'sans raison'}).');
     } else if (type == 'MEDIA_STATUS') {
       final list = msg['status'];
       if (list is List && list.isNotEmpty && list.first is Map) {
         final s = Map<String, dynamic>.from(list.first as Map);
-        _mediaSessionId = (s['mediaSessionId'] as num?)?.toInt() ?? _mediaSessionId;
+        final id = (s['mediaSessionId'] as num?)?.toInt();
+        _mediaSessionId = id ?? _mediaSessionId;
         playerState = (s['playerState'] as String?) ?? playerState;
         currentTime = (s['currentTime'] as num?)?.toDouble() ?? currentTime;
         _timeAt = DateTime.now();
@@ -533,39 +582,27 @@ class CastController extends ChangeNotifier {
         if (playerState == 'IDLE' && s['idleReason'] == 'ERROR') {
           _ccRefused();
           return;
+        } else if (playerState == 'IDLE' && s['idleReason'] == 'FINISHED') {
+          _fail('Lecture terminée.');
+          return;
         } else if (status != CastStatus.error) {
           status = CastStatus.playing;
         }
         notifyListeners();
       }
-    } else if (type == 'LOAD_FAILED') {
+    } else if (type == 'LOAD_FAILED' || type == 'INVALID_REQUEST' && _mediaSessionId == null) {
       _ccRefused();
     }
   }
 
-  void _ccLoad() {
-    if (_loaded || _pendingLoad == null || _session == null) return;
-    _loaded = true;
-    _loadFallback?.cancel();
-    _ccSend(CastSession.kNamespaceMedia, _pendingLoad!);
-    _wait();
-    _poll?.cancel();
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
-      _ccSend(CastSession.kNamespaceMedia, {'type': 'GET_STATUS'});
-    });
-  }
-
   void _ccSend(String ns, Map<String, dynamic> payload) {
-    try {
-      _session?.sendMessage(ns, {...payload, 'requestId': _reqId++});
-    } catch (e, st) {
-      ErrorLog.add(e, st, where: 'cast/envoi');
-    }
+    final to = _transport;
+    if (to != null) _link?.send(to, ns, payload);
   }
 
   void _ccMedia(String type, [Map<String, dynamic> extra = const {}]) {
     if (_mediaSessionId == null) return;
-    _ccSend(CastSession.kNamespaceMedia, {'type': type, 'mediaSessionId': _mediaSessionId, ...extra});
+    _ccSend(CcLink.media, {'type': type, 'mediaSessionId': _mediaSessionId, ...extra});
   }
 
   // ---------------- DLNA ----------------
@@ -756,7 +793,8 @@ class CastController extends ChangeNotifier {
   Future<double> stop({bool notify = true, bool leave = false}) async {
     final pos = position;
     _poll?.cancel();
-    _loadFallback?.cancel();
+    _launchTimer?.cancel();
+    unawaited(Native.keepAwake('cast', false));
     _patience?.cancel();
     _source = null;
     _proxy?.close();
@@ -765,19 +803,16 @@ class CastController extends ChangeNotifier {
     if (target?.kind == TargetKind.dlna && status != CastStatus.idle) {
       await _soapQuiet('Stop', '');
     }
-    if (_session != null) {
-      try {
-        _ccMedia('STOP');
-      } catch (_) {}
-      try {
-        await (_session as dynamic).close();
-      } catch (_) {}
-    }
-    await _stateSub?.cancel();
+    final link = _link;
+    _link = null;
     await _msgSub?.cancel();
-    _session = null;
-    _stateSub = null;
     _msgSub = null;
+    if (link != null) {
+      // On ferme notre lecteur sur la TV, elle revient à son accueil
+      if (_appSession != null) link.send(CcLink.home, CcLink.receiver, {'type': 'STOP', 'sessionId': _appSession});
+      await link.close();
+    }
+    _transport = _appSession = null;
     status = CastStatus.idle;
     playerState = '';
     if (notify) notifyListeners();
