@@ -46,7 +46,7 @@ async function tout(action,cats,fait,dit){
 async function charge(dit){
   var C=D.compte;dit('Chaînes…');var n={};
   n.rc=rayons(await catalogue(C,'get_live_categories'));n.chaines=await tout('get_live_streams',n.rc,tele,function(x){dit('Chaînes : '+x)});
-  n.chaines=n.chaines.filter(function(x){return !/^[#=\-\s*]{2,}/.test(x.n)});
+  n.chaines=n.chaines.filter(function(x){return !/^[#=\-\s*]{2,}/.test(x.n)}).map(function(x,i){return[x,i]});var ou={};n.chaines.forEach(function(p){var c=cleChaine(p[0]);if(ou[c]==null)ou[c]=p[1]});n.chaines=n.chaines.sort(function(a,b){return ou[cleChaine(a[0])]-ou[cleChaine(b[0])]||rangQ(a[0].n)-rangQ(b[0].n)}).map(function(p){return p[0]});
   dit('Films…');n.rf=rayons(await catalogue(C,'get_vod_categories'));n.films=await tout('get_vod_streams',n.rf,film,function(x){dit('Films : '+x)});
   dit('Séries…');n.rs=rayons(await catalogue(C,'get_series_categories'));n.series=await tout('get_series',n.rs,serie,function(x){dit('Séries : '+x)});
   if(!n.films.length&&!n.chaines.length&&!n.series.length)throw Error('Le catalogue est vide');
@@ -62,10 +62,33 @@ function prend(n){['films','series','chaines','rf','rs','rc','quand'].forEach(fu
 var ADULTE=/\bxxx\b|adult|\+ ?18|18 ?\+|porn/i,LOURD=/\b(4k|uhd|2160p?|dolby|dv|hdr)/i;
 function versions(x){return D.ver[simple(x.t)+'|'+x.a]||[x]}
 // Une seule affiche par titre
-function uniques(l,max){var v={},r=[];for(var i=0;i<l.length&&!(max&&r.length>=max);i++){var x=l[i],c=x.k[0]==='f'?simple(x.t)+'|'+x.a:x.k[0]==='s'?simple(x.t)+x.a:x.k;if(!v[c]){v[c]=1;r.push(x)}}return r}
+function uniques(l,max){var v={},r=[];for(var i=0;i<l.length&&!(max&&r.length>=max);i++){var x=l[i],c=x.k[0]==='f'?simple(x.t)+'|'+x.a:x.k[0]==='s'?simple(x.t)+x.a:cleChaine(x);if(!v[c]){v[c]=1;r.push(x)}}return r}
 function url(genre,id,ext){var c=D.compte;return c.s+'/'+genre+'/'+encodeURIComponent(c.n)+'/'+encodeURIComponent(c.p)+'/'+id+'.'+ext}
-// Reprises : clé -> {p:position,d:durée,q:quand, et pour un épisode : s,t,e,x}
-var V=S.lis('vus',{}),F=S.lis('favoris',[]);
-function retiens(k,v){V[k]=Object.assign(V[k]||{},v,{q:Date.now()});var l=Object.keys(V);if(l.length>300)l.sort(function(a,b){return V[a].q-V[b].q}).slice(0,l.length-300).forEach(function(x){delete V[x]});S.met('vus',V)}
-function part(k){var v=V[k];return v&&v.d?v.p/v.d:0}function fini(k){return part(k)>.93}
-function aime(k){var i=F.indexOf(k);if(i<0)F.unshift(k);else F.splice(i,1);S.met('favoris',F);return i<0}
+// Reprises, liste et chaînes récentes : même forme que dans l'appli, pour que la synchro marche dans les deux sens.
+// P : 'movie:12' ou 'ep:34' -> {type,pos,dur,done,at,…}   F : ['movie:12','series:5','live:9']   R : [numéros de chaînes]
+var P={},F=[],R=[],PROFIL=null;
+function cle(x){return({f:'movie:',s:'series:',c:'live:',e:'ep:'})[x.k[0]]+x.id}
+function parCle(c){var i=c.indexOf(':'),g=({movie:'f',series:'s',live:'c'})[c.slice(0,i)];return g?D.par[g+c.slice(i+1)]:null}
+function bac(){return PROFIL?PROFIL.code:'ici'}
+function ouvreBac(){var b=S.lis('bac.'+bac(),null)||{};P=b.p||{};F=b.f||[];R=b.r||[]}
+function gardeBac(){var l=Object.keys(P);if(l.length>400)l.sort(function(a,b){return P[a].at-P[b].at}).slice(0,l.length-400).forEach(function(x){delete P[x]});S.met('bac.'+bac(),{p:P,f:F,r:R})}
+function fiche0(x){if(x.k[0]==='f')return{type:'movie',id:x.id,ext:x.e,title:x.n,image:x.i};var s=D.par[x.serie]||{};
+  return{type:'episode',seriesId:s.id||0,title:s.n||x.t,image:s.f||s.i||'',poster:s.i||'',sub:'S'+x.s+' · É'+x.ep+'  '+nomEp(x).replace(/^\d+\. /,''),epId:x.id,season:x.s,ep:x.ep}}
+function retiens(x,pos,dur,fini){var ep=x.k[0]==='e';if(!(dur>=60))return;if(!fini&&pos/dur>(ep&&dur<1200?.8:.94))fini=true;if(!fini&&pos<=20)return;
+  P[cle(x)]=Object.assign({},P[cle(x)],fiche0(x),{pos:fini?0:Math.floor(pos),dur:Math.floor(dur),done:!!fini,at:Date.now()});gardeBac()}
+// Épisode fini : le suivant prend sa place dans « Continuer à regarder »
+function prepare(x){var v=P[cle(x)];if(v&&v.done)return;P[cle(x)]=Object.assign({},v,fiche0(x),{pos:Math.max(1,v&&+v.pos||0),dur:v&&+v.dur||(x.d>60?x.d:2700),done:false,at:Date.now()+1});gardeBac()}
+function pos(x){var v=P[cle(x)];return v&&!v.done?+v.pos||0:0}
+function part(x){var v=P[cle(x)];return v&&!v.done&&v.dur?v.pos/v.dur:0}function fini(x){var v=P[cle(x)];return!!(v&&v.done)}
+function marque(x,vu){if(vu)P[cle(x)]=Object.assign({},P[cle(x)],fiche0(x),{pos:0,done:true,at:Date.now()});else delete P[cle(x)];gardeBac();synchroBientot()}
+function aime(x){var c=cle(x),i=F.indexOf(c);if(i<0)F.unshift(c);else F.splice(i,1);gardeBac();synchroBientot();return i<0}
+function recente(x){var i=R.indexOf(x.id);if(i>=0)R.splice(i,1);R.unshift(x.id);R=R.slice(0,20);gardeBac()}
+// Le dernier épisode commencé de chaque série, et les films en cours
+function enCoursTout(){var vu={},r=[];Object.keys(P).filter(function(k){var v=P[k];return v&&!v.done&&v.pos>0}).sort(function(a,b){return P[b].at-P[a].at}).forEach(function(k){var v=P[k],x=v.type==='episode'?D.par['s'+v.seriesId]:v.type==='movie'?D.par['f'+(v.id||k.split(':')[1])]:null;if(x&&!vu[x.k]){vu[x.k]=1;r.push({x:x,v:v,k:k})}});return r}
+function dernierEp(x){var m=null;for(var k in P){var v=P[k];if(v&&v.type==='episode'&&+v.seriesId===x.id&&(!m||v.at>m.at))m=Object.assign({cle:k},v)}return m}
+// Chaînes : une ligne par chaîne, la FHD devant, les autres qualités en secours
+function sansQualite(t){return simple(String(t).replace(/\b(4k|uhd|fhd|full ?hd|hd|sd|hevc|h265|raw|1080p?|720p?|50 ?fps)\b/ig,' '))}
+function rangQ(n){return/\bfhd|1080/i.test(n)?0:/\bhd\b|720/i.test(n)?1:/4k|uhd/i.test(n)?3:/\bsd\b/i.test(n)?4:2}
+function pays(n){var m=/^\W*([A-Z]{2,3})\s*[|:\-–\/\]]/.exec(n);return m?m[1]:''}
+function cleChaine(x){return pays(x.n)+'|'+(sansQualite(x.t)||x.k)}
+function secours(x){var c=cleChaine(x);return D.chaines.filter(function(y){return y.k!==x.k&&cleChaine(y)===c}).sort(function(a,b){return rangQ(a.n)-rangQ(b.n)})}
