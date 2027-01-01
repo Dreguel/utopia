@@ -1,0 +1,18 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>UTOPIA : test TV (téléphone)</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:auto;max-width:560px;background:#08070d;color:#fff;font:17px/1.45 -apple-system,system-ui,sans-serif;padding:28px 20px 60px}h1{font-size:26px;margin:0 0 6px}p{color:#b9b6c6}label{display:block;margin:16px 0 6px;font-weight:600}input{width:100%;font:inherit;padding:14px;border-radius:12px;border:1px solid #3a364a;background:#15131e;color:#fff}button{width:100%;margin-top:22px;padding:15px;border:0;border-radius:14px;font:inherit;font-weight:700;background:#fff;color:#08070d}button:disabled{opacity:.5}#code{font:800 52px/1.1 ui-monospace,monospace;letter-spacing:8px;color:#2dd4bf;margin:10px 0}</style></head><body>
+<h1>Test sur la TV</h1><p>Entre les mêmes identifiants que dans UTOPIA. Tu auras un code à taper sur la TV.</p>
+<form id="f"><label for="s">Adresse du serveur</label><input id="s" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="url" placeholder="http://exemple.com:8080">
+<label for="n">Nom d'utilisateur</label><input id="n" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+<label for="p">Mot de passe</label><input id="p" type="password" required autocomplete="off"><button id="go">Avoir un code</button></form>
+<div id="r" aria-live="polite"></div><p style="font-size:14px">Ils sont chiffrés avec ton code, et effacés dès que la TV les a lus. Le code sert une seule fois.</p>
+<script src="commun.js"></script><script>
+var $=function(i){return document.getElementById(i)};
+$('f').onsubmit=async function(v){v.preventDefault();var b=$('go'),R=$('r');R.textContent='';var s=$('s').value.trim();if(!/^https?:\/\//.test(s))s='http://'+s;
+  try{s=new URL(s).origin}catch(e){R.textContent='Adresse du serveur incorrecte';return}
+  b.disabled=true;b.textContent='Vérification…';
+  try{var c={s:s,n:$('n').value.trim(),p:$('p').value.trim()},a=await catalogue(c,'');if(!a.user_info||a.user_info.auth==0)throw Error('identifiants refusés');
+    var code=Array.from(crypto.getRandomValues(new Uint32Array(6))).map(function(x){return LETTRES[x%LETTRES.length]}).join('');await depose(code,c);
+    R.innerHTML='<p>Sur la TV, tape ce code :</p><div id="code"></div>';$('code').textContent=code}
+  catch(e){R.textContent='Raté : '+e.message}
+  b.disabled=false;b.textContent='Avoir un nouveau code'};
+</script></body></html>

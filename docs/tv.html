@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>UTOPIA : test TV</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<style>*{box-sizing:border-box}body{margin:0;background:#08070d;color:#fff;font:22px/1.4 sans-serif;padding:3vh 4vw}h1{font-size:34px;margin:0 0 6px}p{color:#b9b6c6;margin:6px 0}input{font:800 40px monospace;letter-spacing:8px;width:330px;padding:12px;border-radius:12px;border:3px solid #555;background:#15131e;color:#fff;text-transform:uppercase}button{font:700 26px sans-serif;padding:16px 30px;border:3px solid transparent;border-radius:14px;background:#fff;color:#08070d;margin-left:16px}input:focus,button:focus{outline:none;border-color:#2dd4bf}#deux{display:flex;margin-top:18px}#deux>*{width:50%}video{width:100%;height:46vh;background:#000;border-radius:12px}ul{list-style:none;margin:0;padding:0 0 0 28px}li{margin:0 0 10px;font-size:22px}.ok:before{content:'\2713  ';color:#34d399}.non:before{content:'\2717  ';color:#f87171}.att:before{content:'\2026  ';color:#fbbf24}#info{font-size:15px;color:#8a879a;word-break:break-all}#fin{font-size:28px;font-weight:700;margin-top:14px}</style></head><body>
+<h1>UTOPIA : test de ta TV</h1><p id="aide">Sur ton téléphone, ouvre <b>dreguel.github.io/utopia/tel.html</b>, puis tape ici le code.</p>
+<form id="f"><input id="c" maxlength="6" autocomplete="off" autofocus><button id="go">Tester</button></form>
+<div id="deux"><div><video id="v" playsinline></video><div id="fin"></div></div><ul id="r"></ul></div><p id="info"></p>
+<script src="commun.js"></script><script>
+var $=function(i){return document.getElementById(i)},V=$('v');
+var ver=(navigator.userAgent.match(/Chrom\w*\/(\d+)/)||[])[1];
+$('info').textContent='Navigateur '+(ver||'?')+' · installation '+(typeof Hisense_installApp)+' / '+(typeof HiUtils_createRequest)+' · '+navigator.userAgent;
+function ligne(k,t){var l=document.createElement('li');l.className=k;l.textContent=t;$('r').appendChild(l);return l}
+function attends(ms){return new Promise(function(r){setTimeout(r,ms)})}
+// Une vidéo « marche » si l'image avance vraiment pendant 3 secondes
+function lit(url,max){return new Promise(function(fini){var d=Date.now(),t0=-1,lu=0,top=0;V.src=url;V.load();var p=V.play(),muet=false;
+  if(p&&p.catch)p.catch(function(e){if(e&&e.name==='NotAllowedError'){muet=true;V.muted=true;V.play().catch(function(){})}});
+  var h=setInterval(function(){if(V.error)return stop(false,'erreur '+V.error.code+' '+(V.error.message||'').slice(0,90));
+    if(V.currentTime>0&&t0<0){t0=V.currentTime;top=Date.now()}if(t0>=0)lu=V.currentTime-t0;
+    if(lu>3)return stop(true,'');if(Date.now()-d>max)return stop(false,t0<0?'ne démarre pas':'se bloque')},250);
+  function stop(ok,m){clearInterval(h);fini({ok:ok,m:m,s:Math.round(((top||Date.now())-d)/100)/10,img:V.videoWidth,h:V.videoHeight,son:V.webkitAudioDecodedByteCount,muet:muet})}})}
+function vide(){V.pause();V.removeAttribute('src');V.load();return attends(2500)}
+$('f').onsubmit=async function(v){v.preventDefault();var code=propre($('c').value);if(code.length!==6)return;
+  // le clic « autorise » la lecture avec le son
+  V.play().catch(function(){});$('go').disabled=true;$('r').textContent='';$('fin').textContent='';var bons={};
+  try{
+    var c=await retire(code);if(!c)throw Error('Code inconnu ou déjà utilisé. Refais-en un sur le téléphone.');$('f').style.display='none';$('aide').textContent='Écoute aussi si le son sort bien.';
+    var L=function(x){return Array.isArray(x)?x:[]},e=encodeURIComponent,cv=L(await catalogue(c,'get_vod_categories')),cl=L(await catalogue(c,'get_live_categories'));
+    ligne('ok','Catalogue : '+cv.length+' rayons de films, '+cl.length+' groupes de chaînes');
+    var mkv,mp4,tv;
+    for(var i=0;i<Math.min(8,cv.length)&&!(mkv&&mp4);i++){var f=L(await catalogue(c,'get_vod_streams',{category_id:cv[i].category_id}));mkv=mkv||f.find(function(x){return x.container_extension==='mkv'});mp4=mp4||f.find(function(x){return x.container_extension==='mp4'})}
+    var g=cl.find(function(k){return /\bfr\b|france|g[ée]n[ée]ral/i.test(k.category_name)})||cl[0];
+    if(g)tv=L(await catalogue(c,'get_live_streams',{category_id:g.category_id})).find(function(x){return x.stream_id&&!/^[#=\-\s*]/.test(x.name||'')});
+    var id='/'+e(c.n)+'/'+e(c.p)+'/',t=[];
+    if(tv){t.push(['Chaîne (HLS)','chaine',c.s+'/live'+id+tv.stream_id+'.m3u8',tv.name]);t.push(['Chaîne (TS)','chaine',c.s+'/live'+id+tv.stream_id+'.ts',tv.name])}
+    if(mp4)t.push(['Film MP4','film',c.s+'/movie'+id+mp4.stream_id+'.mp4',mp4.name]);if(mkv)t.push(['Film MKV','mkv',c.s+'/movie'+id+mkv.stream_id+'.mkv',mkv.name]);
+    for(var k=0;k<t.length;k++){var x=t[k],l=ligne('att',x[0]+' : '+x[3]),q=await lit(x[2],30000);
+      var d=q.ok?'démarre en '+q.s+' s, image '+q.img+'×'+q.h+(q.muet?', son coupé par la TV':q.son===0?', PAS DE SON':''):q.m;
+      if(q.ok&&x[1]!=='chaine'&&V.duration>1200){V.currentTime=900;await attends(9000);d+=V.currentTime>901?', avance rapide OK':', avance rapide ratée'}
+      l.className=q.ok?'ok':'non';l.textContent=x[0]+' : '+d;if(q.ok)bons[x[1]]=1;await vide()}
+    $('fin').textContent=bons.chaine&&bons.film&&bons.mkv?'Tout passe : UTOPIA peut marcher sur cette TV.':bons.chaine||bons.film||bons.mkv?'Une partie passe. Prends cet écran en photo.':'Aucune vidéo ne passe. Prends cet écran en photo.';
+  }catch(z){ligne('non',z.message);$('f').style.display='';$('go').disabled=false}};
+</script></body></html>
