@@ -31,3 +31,10 @@ Si `storage.googleapis.com` et `pub.dev` répondent : installer Flutter (même v
 - « Mes vidéos » pas sur l'accueil. « Tu regardes toujours ? » jamais pour les films.
 - V1 gardée sous l'étiquette `v1-derniere`. Pas de logos de marques ni de vraies affiches dans le dépôt.
 - Supabase : seulement le coin `utopia` ; ne pas toucher au reste.
+
+## Version TV VIDAA (web, `main/docs/tele/`)
+Page servie par GitHub Pages (dreguel.github.io/utopia/tele), connexion du téléphone par `docs/lier/`. Chromium 111, JS sans outil de construction. Modifier sur `main` (worktree, `[skip ci]`), puis monter le `?v=` partout dans `tele/index.html` : les TV se rechargent seules.
+- `donnees.js` catalogue et reprises (même forme que `AppState.progress`), `synchro.js` même salle que `sync.dart` (on fusionne, on ne crée ni n'efface jamais une salle), `langues.js` pistes, `lecteur.js`, `appli.js`. Si `sync.dart` ou `room.dart` change, changer aussi `synchro.js`.
+- Priorités d'André : langues et sous-titres, puis fluidité ; intros, apparence et extras retirés si ça allège. Pas d'événement du 31 décembre.
+- Comptes rendus techniques de la TV : salles `d1a6…` en clair dans `utopia.salles` (effacées après 6 h), jamais de titre ni de compte.
+- Essai local : `outils/essai_tele.py` (avec `serveur.py` et un `http.server` sur `docs`).
