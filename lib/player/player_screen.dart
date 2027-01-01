@@ -21,6 +21,7 @@ import '../core/spare.dart';
 import '../core/subs_online.dart';
 import '../core/tmdb.dart' show Tmdb, cleanTitle;
 import '../core/cast.dart';
+import '../core/cast_proxy.dart';
 import '../core/downloads.dart';
 import '../core/native.dart';
 import '../core/models.dart';
@@ -2462,10 +2463,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
     _dropThumbs();
     await player.stop();
     var at = pos;
+    // AirPlay : l'Apple TV va chercher la vidéo elle-même, sans dire qui elle est ; le serveur la refusait.
+    // Elle la demande donc au téléphone, qui la demande au serveur.
+    final relay = pip || (await TvLink.myAddresses()).isEmpty ? null : await CastProxy.start('', AppState.I.userAgent);
     try {
       final t = await Native.playNative(
-        url,
-        userAgent: AppState.I.userAgent,
+        relay?.urlFor(url) ?? url,
+        userAgent: relay == null ? AppState.I.userAgent : '',
         start: isLive ? 0 : pos.inMilliseconds / 1000,
         pip: pip,
       );
@@ -2474,6 +2478,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       ErrorLog.add('AirPlay : $e', null, where: 'info');
       if (mounted) _explainAirPlay();
     }
+    relay?.close();
     if (!mounted) return;
     setState(() => casting = false);
     if (!isLive) {
@@ -3702,11 +3707,24 @@ class _CastPickerState extends State<_CastPicker> {
                 subtitle: Text('Le mieux : ouvre UTOPIA sur ta TV, elle apparaîtra ici', style: TextStyle(color: C.muted, fontSize: 12)),
               )
             else ...[
-              if (devices.isEmpty)
+              if (CastDiscovery.blocked)
+                ListTile(
+                  leading: Icon(Icons.lock_outline_rounded, color: C.danger),
+                  title: const Text("L'iPhone bloque la recherche"),
+                  subtitle: const Text('Touche ici, puis active « Réseau local » et reviens chercher.'),
+                  onTap: Native.openSettings,
+                )
+              else if (CastDiscovery.otherAccount && !devices.any((d) => d.kind == TargetKind.utopia))
+                ListTile(
+                  leading: Icon(Icons.info_outline_rounded, color: C.muted),
+                  title: const Text('Une TV a UTOPIA, avec un autre abonnement'),
+                  subtitle: const Text('Il faut le même abonnement sur la TV et sur ce téléphone.'),
+                )
+              else if (devices.isEmpty)
                 ListTile(
                   leading: Icon(Icons.portable_wifi_off_rounded, color: C.muted),
-                  title: Text('Aucun appareil trouvé'),
-                  subtitle: Text("Ouvre UTOPIA sur la TV et vérifie que les deux sont sur le même Wi-Fi. Sur iPhone : Réglages > Confidentialité > Réseau local, UTOPIA doit être coché."),
+                  title: const Text('Aucun appareil trouvé'),
+                  subtitle: const Text('Allume la TV, ouvre UTOPIA dessus et vérifie que les deux sont sur le même Wi-Fi.'),
                 ),
               ListTile(
                 autofocus: devices.isEmpty,

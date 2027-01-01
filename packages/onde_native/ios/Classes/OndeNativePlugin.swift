@@ -129,6 +129,9 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
       Telechargements.I.recoit(a["file"] as? [[String: Any]] ?? [], ua: a["ua"] as? String ?? "", wifi: a["wifi"] as? Bool ?? true, pause: a["pause"] as? Bool ?? false) { c in
         DispatchQueue.main.async { result(c) }
       }
+    case "reglages":
+      if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+      result(true)
     case "eveil":
       Eveil.I.regle((call.arguments as? [String: Any])?["on"] as? Bool ?? false)
       result(true)
@@ -280,6 +283,16 @@ public class OndeNativePlugin: NSObject, FlutterPlugin {
         player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
       }
       player.play()
+      // On a touché « AirPlay » : la liste des appareils s'ouvre toute seule
+      if !pip, let hote = controller.contentOverlayView {
+        let choix = AVRoutePickerView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
+        choix.prioritizesVideoDevices = true
+        choix.alpha = 0.02
+        hote.addSubview(choix)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+          (choix.subviews.first { $0 is UIButton } as? UIButton)?.sendActions(for: .touchUpInside)
+        }
+      }
     }
     // Fichier refusé : on ferme et on le dit, au lieu de laisser une image barrée
     let item = player.currentItem
