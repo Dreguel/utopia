@@ -187,3 +187,8 @@ async function demarre(neuf){if(charge_)return;voile(true);$('etat').textContent
     pile=[{v:'vide'}];PAGES.vide=function(p){p.appendChild(el('vide','Le catalogue ne charge pas : '+e.message+'.'));var b=el('bts');b.style.padding='0 1.4rem';b.appendChild(bouton('Réessayer',function(){demarre(true)}));b.appendChild(bouton('Changer de compte',function(){D.compte=null;S.ote('compte');menuVers('lier')}));p.appendChild(b)};dessine()}}
 addEventListener('pagehide',function(){if(L.on)note(true)});document.addEventListener('visibilitychange',function(){if(document.hidden&&L.on)ferme()});
 demarre();
+// Mises à jour toutes seules : si une nouvelle version est en ligne, la page se recharge (jamais pendant une vidéo)
+var version=(document.querySelector('script[src^="appli.js"]').src.match(/v=(\d+)/)||[])[1],verifie_=0;
+async function majAuto(){if(Date.now()-verifie_<600000)return;verifie_=Date.now();try{var t=await(await fetch('index.html?'+Date.now(),{cache:'no-store'})).text(),n=(t.match(/appli\.js\?v=(\d+)/)||[])[1];
+  if(n&&+n>+version&&!L.on&&!charge_&&$('boite').hidden&&D.compte&&S.lis('maj',0)!==n){S.met('maj',n);location.replace(location.pathname+'?'+n)}}catch(e){}}
+setTimeout(majAuto,5000);setInterval(majAuto,1800000);document.addEventListener('visibilitychange',function(){if(!document.hidden)majAuto()});
