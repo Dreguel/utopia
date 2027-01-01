@@ -13,7 +13,7 @@ async function retire(code){var s=await salle(code),j=await rpc('utopia_lire',{p
   await rpc('utopia_effacer',{p_id:s.id});return d}
 var derniere=0;
 // Doucement : le fournisseur refuse quand on demande trop vite. Trois essais, de plus en plus espacés.
-async function catalogue(c,action,plus){
+async function catalogue(c,action,plus,max){
   for(var essai=0;;essai++){
     var libre=derniere+1500-Date.now();if(libre>0)await new Promise(function(r){setTimeout(r,libre)});
     derniere=Date.now();var j=null,faute='';
@@ -22,5 +22,5 @@ async function catalogue(c,action,plus){
       if(j&&!r.ok)faute=({fournisseur:'le fournisseur refuse',injoignable:'le fournisseur ne répond pas',adresse:'adresse du serveur incorrecte'}[j.erreur]||'erreur '+r.status)+(j.detail?' ('+j.detail+')':'');
       if(!faute)return j;if(j&&j.erreur==='adresse')throw Error(faute)
     }catch(e){if(!faute)faute=e.message;if(j&&j.erreur==='adresse')throw e}
-    if(essai>=3)throw Error(faute);
+    if(essai>=(max==null?3:max))throw Error(faute);
     await new Promise(function(r){setTimeout(r,[4000,10000,20000][essai])})}}
