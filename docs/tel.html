@@ -5,7 +5,7 @@
 <label for="n">Nom d'utilisateur</label><input id="n" required autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
 <label for="p">Mot de passe</label><input id="p" type="password" required autocomplete="off"><button id="go">Avoir un code</button></form>
 <div id="r" aria-live="polite"></div><p style="font-size:14px">Ils sont chiffrés avec ton code, et effacés dès que la TV les a lus. Le code sert une seule fois.</p>
-<script src="commun.js"></script><script>
+<script src="commun.js?2"></script><script>
 var $=function(i){return document.getElementById(i)};
 $('f').onsubmit=async function(v){v.preventDefault();var b=$('go'),R=$('r');R.textContent='';var s=$('s').value.trim();if(!/^https?:\/\//.test(s))s='http://'+s;
   try{s=new URL(s).origin}catch(e){R.textContent='Adresse du serveur incorrecte';return}

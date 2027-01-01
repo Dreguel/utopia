@@ -11,6 +11,16 @@ async function depose(code,donnees){var s=await salle(code),iv=crypto.getRandomV
 async function retire(code){var s=await salle(code),j=await rpc('utopia_lire',{p_id:s.id,p_rev:0});if(!j||!j.contenu)return null;
   var t=Uint8Array.from(atob(j.contenu),function(c){return c.charCodeAt(0)}),d=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:t.slice(0,12)},s.cle,t.slice(12))));
   await rpc('utopia_effacer',{p_id:s.id});return d}
-async function catalogue(c,action,plus){var r=await fetch(BASE+'/functions/v1/utopia-catalogue',{method:'POST',headers:{'content-type':'application/json',apikey:CLE},body:JSON.stringify(Object.assign({serveur:c.s,nom:c.n,passe:c.p,action:action},plus||{}))}),x=await r.text(),j;
-  try{j=JSON.parse(x)}catch(e){throw Error('réponse illisible')}
-  if(!r.ok)throw Error({fournisseur:'le fournisseur refuse notre serveur',injoignable:'le fournisseur ne répond pas',adresse:'adresse du serveur incorrecte'}[j.erreur]||'erreur '+r.status);return j}
+var derniere=0;
+// Doucement : le fournisseur refuse quand on demande trop vite. Trois essais, de plus en plus espacés.
+async function catalogue(c,action,plus){
+  for(var essai=0;;essai++){
+    var libre=derniere+1500-Date.now();if(libre>0)await new Promise(function(r){setTimeout(r,libre)});
+    derniere=Date.now();var j=null,faute='';
+    try{var r=await fetch(BASE+'/functions/v1/utopia-catalogue',{method:'POST',headers:{'content-type':'application/json',apikey:CLE},body:JSON.stringify(Object.assign({serveur:c.s,nom:c.n,passe:c.p,action:action},plus||{}))});
+      var x=await r.text();try{j=JSON.parse(x)}catch(e){faute='réponse illisible'}
+      if(j&&!r.ok)faute=({fournisseur:'le fournisseur refuse',injoignable:'le fournisseur ne répond pas',adresse:'adresse du serveur incorrecte'}[j.erreur]||'erreur '+r.status)+(j.detail?' ('+j.detail+')':'');
+      if(!faute)return j;if(j&&j.erreur==='adresse')throw Error(faute)
+    }catch(e){if(!faute)faute=e.message;if(j&&j.erreur==='adresse')throw e}
+    if(essai>=3)throw Error(faute);
+    await new Promise(function(r){setTimeout(r,[4000,10000,20000][essai])})}}
