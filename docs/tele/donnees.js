@@ -19,7 +19,7 @@ function rayon(n){var s=String(n||'').replace(/^\W*(?:([A-Z]{2,3})\s*[|:\-–/\]
 function chaine(n){var s=String(n||'').replace(/^\W*(?:[A-Z]{2,3}\s*[|:\-–/\]]\s*)+/,'').replace(/[|★●•►◄▶✦]+/g,' ').replace(/\s+/g,' ').trim();return s||String(n||'').trim()}
 function simple(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 function film(x){return{k:'f'+x.stream_id,id:+x.stream_id,n:String(x.name||''),t:titre(x.name),a:annee(x.name||''),i:image(x.stream_icon),c:String(x.category_id),e:x.container_extension||'mp4',q:+x.added||0,r:+x.rating||0}}
-function serie(x){return{k:'s'+x.series_id,id:+x.series_id,n:String(x.name||''),t:titre(x.name),a:String(x.year||x.releaseDate||x.release_date||'').slice(0,4),i:image(x.cover),c:String(x.category_id),q:+x.last_modified||0,r:+x.rating||0,f:image(x.backdrop_path),p:String(x.plot||'').slice(0,400)}}
+function serie(x){return{k:'s'+x.series_id,id:+x.series_id,n:String(x.name||''),t:titre(x.name),a:String(x.year||x.releaseDate||x.release_date||'').slice(0,4),i:image(x.cover),c:String(x.category_id),q:+x.last_modified||0,r:+x.rating||0,f:image(x.backdrop_path),tm:+(x.tmdb||x.tmdb_id)||0,p:String(x.plot||'').slice(0,400)}}
 function tele(x){return{k:'c'+x.stream_id,id:+x.stream_id,n:String(x.name||''),t:chaine(x.name),i:image(x.stream_icon),c:String(x.category_id)}}
 function rayons(l){return liste(l).map(function(x){return{id:String(x.category_id),n:rayon(x.category_name)}})}
 // Lit une énorme liste au fil de l'eau, objet par objet : la TV n'a jamais tout le fichier en mémoire
@@ -56,13 +56,19 @@ function prend(n){['films','series','chaines','rf','rs','rc','quand'].forEach(fu
   function garde(r,l){var v={};l.forEach(function(x){v[x.c]=1});return r.filter(function(x){return v[x.id]})}D.rf=garde(D.rf,D.films);D.rs=garde(D.rs,D.series);D.rc=garde(D.rc,D.chaines);
   var non={};[['f',D.rf],['s',D.rs],['c',D.rc]].forEach(function(p){p[1].forEach(function(r){if(ADULTE.test(r.n))non[p[0]+r.id]=1})});
   D.ok=function(x){return !non[x.k[0]+x.c]};
+  // Calculé une fois puis gardé avec le catalogue : refaire ça à chaque page coûtait cher à la TV
+  D.films.forEach(function(x){if(!x.u)x.u=simple(x.t)+'|'+x.a});D.series.forEach(function(x){if(!x.u)x.u=simple(x.t)+x.a});D.chaines.forEach(function(x){if(!x.u)x.u=cleChaine(x)});
+  var neuf=function(a,b){return b.q-a.q};D.films.sort(neuf);D.series.sort(neuf);D.memo={};
   // Un film en plusieurs qualités = une seule affiche, la version FHD devant (la TV refuse certains fichiers 4K)
-  D.ver={};D.films.forEach(function(x){var c=simple(x.t)+'|'+x.a;(D.ver[c]=D.ver[c]||[]).push(x)});
+  D.ver={};D.films.forEach(function(x){var c=x.u;(D.ver[c]=D.ver[c]||[]).push(x)});
   for(var c in D.ver)if(D.ver[c].length>1)D.ver[c].sort(function(a,b){return LOURD.test(a.n)-LOURD.test(b.n)})}
 var ADULTE=/\bxxx\b|adult|\+ ?18|18 ?\+|porn/i,LOURD=/\b(4k|uhd|2160p?|dolby|dv|hdr)/i;
-function versions(x){return D.ver[simple(x.t)+'|'+x.a]||[x]}
+function versions(x){return D.ver[x.u]||[x]}
+// Listes déjà préparées (vidées quand le catalogue change)
+function memo(k,f){return D.memo[k]||(D.memo[k]=f())}
+function duRayon(g,id){return(memo('par'+g,function(){var r={};(g==='f'?D.films:g==='s'?D.series:D.chaines).forEach(function(x){(r[x.c]=r[x.c]||[]).push(x)});return r})[id]||[])}
 // Une seule affiche par titre
-function uniques(l,max){var v={},r=[];for(var i=0;i<l.length&&!(max&&r.length>=max);i++){var x=l[i],c=x.k[0]==='f'?simple(x.t)+'|'+x.a:x.k[0]==='s'?simple(x.t)+x.a:cleChaine(x);if(!v[c]){v[c]=1;r.push(x)}}return r}
+function uniques(l,max){var v={},r=[];for(var i=0;i<l.length&&!(max&&r.length>=max);i++){var x=l[i],c=x.u;if(!v[c]){v[c]=1;r.push(x)}}return r}
 function url(genre,id,ext){var c=D.compte;return c.s+'/'+genre+'/'+encodeURIComponent(c.n)+'/'+encodeURIComponent(c.p)+'/'+id+'.'+ext}
 // Reprises, liste et chaînes récentes : même forme que dans l'appli, pour que la synchro marche dans les deux sens.
 // P : 'movie:12' ou 'ep:34' -> {type,pos,dur,done,at,…}   F : ['movie:12','series:5','live:9']   R : [numéros de chaînes]
@@ -91,4 +97,4 @@ function sansQualite(t){return simple(String(t).replace(/\b(4k|uhd|fhd|full ?hd|
 function rangQ(n){return/\bfhd|1080/i.test(n)?0:/\bhd\b|720/i.test(n)?1:/4k|uhd/i.test(n)?3:/\bsd\b/i.test(n)?4:2}
 function pays(n){var m=/^\W*([A-Z]{2,3})\s*[|:\-–\/\]]/.exec(n);return m?m[1]:''}
 function cleChaine(x){return pays(x.n)+'|'+(sansQualite(x.t)||x.k)}
-function secours(x){var c=cleChaine(x);return D.chaines.filter(function(y){return y.k!==x.k&&cleChaine(y)===c}).sort(function(a,b){return rangQ(a.n)-rangQ(b.n)})}
+function secours(x){return D.chaines.filter(function(y){return y.k!==x.k&&y.u===x.u}).sort(function(a,b){return rangQ(a.n)-rangQ(b.n)})}
