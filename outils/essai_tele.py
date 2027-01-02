@@ -2,7 +2,7 @@ import json,sys,time,urllib.parse,urllib.request
 from playwright.sync_api import sync_playwright
 import hashlib,gzip,base64,os,re as _re
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-K={};REV={}
+K={};REV={};GEN=[]
 def propre(c): return _re.sub('[1IL]','J',_re.sub('[0O]','Q',_re.sub('[^A-Z0-9]','',c.upper())))
 def salle(code,sel):
     k=hashlib.pbkdf2_hmac('sha256',propre(code).encode(),('utopia|'+sel).encode(),80000,64);return k[32:].hex(),k[:32]
@@ -22,6 +22,7 @@ def rpc(r):
         o={'ok':bon,'rev':REV.get(i,0)}
     elif f=='utopia_lire': o={'contenu':K[b['p_id']],'rev':REV[b['p_id']]} if b['p_id'] in K else None
     elif f=='utopia_effacer': K.pop(b['p_id'],None);o=None
+    elif f=='utopia-generique': GEN.append(b);o={'recap':[{'start_ms':2000,'end_ms':20000}],'intro':[{'start_ms':30000,'end_ms':60000}],'credits':[{'start_ms':200000,'end_ms':None}]}
     else:
         q={k:v for k,v in b.items() if k not in('serveur','nom','passe','action')};q.update(username=b['nom'],password=b['passe'])
         if b['action']: q['action']=b['action']

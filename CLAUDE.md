@@ -39,3 +39,4 @@ Page servie par GitHub Pages (dreguel.github.io/utopia/tele), connexion du tél�
 - Comptes rendus techniques de la TV : salles `d1a6…` en clair dans `utopia.salles` (effacées après 6 h), jamais de titre ni de compte.
 - Essai local : `outils/essai_tele.py` (avec `serveur.py` et un `http.server` sur `docs`).
 - La TV est très faible : jamais de défilement du navigateur, de masque CSS, d'ombre ni d'agrandissement ; on déplace des calques (`defX`/`defY`). Comparer le coût par touche avec une trace avant de publier, et tester avec des titres très longs.
+- Génériques : fonction Supabase `utopia-generique` (relais TheIntroDB, source déployée seulement), sinon appris quand on saute l'intro à la main (`intro.<série>`). Listes préparées dans `D.memo` (vidées par `prend`).
